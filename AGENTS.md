@@ -18,6 +18,7 @@
 - 계약은 docs/architecture/openapi.yaml에 기록한다. 변경 후 `pnpm api:generate`를 실행하고 생성 타입, 호출 코드와 API 테스트를 함께 확인한다. schema.ts는 직접 편집하지 않는다.
 - 서버 전용 Drizzle 스키마나 환경값을 웹 패키지에 노출하지 않는다. 관객 응답에서 비공개 메모와 연락처를 제외하고 서버에서 공연별 권한을 확인한다.
 - DB 변경은 [API 지침](apps/api/AGENTS.md)을 따른다. 서비스 경계, 정합성, 배포 방식의 변경은 docs/adr에 기록한다.
+- 설계·기획 문서의 원본은 docs다. docs 변경이 main에 병합되면 Notion의 STAGE 페이지 아래 같은 문서를 갱신하고 페이지 맨 위에 원본 경로와 반영한 커밋을 적는다. Notion에서 직접 고치지 않는다.
 
 ## 검증
 
