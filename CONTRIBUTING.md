@@ -72,12 +72,12 @@ type(scope): 요약
 | `infra` | Compose, Docker, Terraform |
 | `repo` | 워크스페이스, 공통 설정, 협업 규칙 |
 | `domain` | 여러 기능에 걸친 도메인 모델, 용어, 요구사항 |
-| `auth` | 인증과 공연별 권한 |
-| `club` | 동아리, 구성원, 아티스트 |
+| `auth` | 계정, 구성원과 공연별 권한 |
+| `club` | 동아리와 아티스트 |
 | `show` | 공연, 큐시트, 공연 페이지 |
 | `booking` | 예매 |
 | `ticket` | 티켓 발급, 조회, 취소 |
-| `checkin` | QR 검표와 입장 기록 |
+| `checkin` | QR 검표, 현장 발급, 입장 기록 |
 | `live` | 실시간 큐시트와 공연 진행 |
 | `notification` | 알림과 발송 대기 이벤트 |
 | `stats` | 발급·입장 통계와 출연자 링크 유입 |

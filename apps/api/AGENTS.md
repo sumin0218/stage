@@ -1,6 +1,6 @@
 # STAGE API
 
-- NestJS 모듈을 공연, 예매, 검표 등 사용자 흐름별로 만든다. Fastify 환경을 유지하고 Express 전용 요청·응답 타입에 의존하지 않는다.
+- NestJS 모듈은 [컨텍스트와 모듈 경계](../../docs/architecture/contexts.md)를 따른다. 다른 컨텍스트의 테이블을 직접 쿼리하지 않고 그 컨텍스트가 내보낸 파사드만 부른다. Fastify 환경을 유지하고 Express 전용 요청·응답 타입에 의존하지 않는다.
 - 개발과 테스트는 tsx를 사용한다. 생성자 의존성은 @Inject로 명시하고 실제 앱과 같은 어댑터에서 app.inject로 HTTP 계약을 테스트한다.
 - 환경값은 src/config.ts에서 검증한다. DATABASE_URL, SQL 오류 원문, 개인정보는 응답이나 로그로 보내지 않는다.
 - PostgreSQL 연결은 DatabaseService의 풀을 공유한다. 연결이 없으면 DB가 필요한 요청은 명확하게 실패시킨다. 프로세스 상태 확인은 DB 장애와 분리한다.
