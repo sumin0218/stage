@@ -1,0 +1,10 @@
+{
+  "name": "@stage/eslint-config",
+  "private": true,
+  "exports": "./index.mjs",
+  "dependencies": {
+    "eslint": "^9.39.1",
+    "eslint-config-next": "16.5.3",
+    "typescript": "5.9.3"
+  }
+}

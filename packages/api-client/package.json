@@ -1,0 +1,12 @@
+{
+  "name": "@stage/api-client",
+  "private": true,
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@stage/typescript-config": "workspace:*",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "extends": "@stage/typescript-config/base.json",
+  "include": [
+    "src"
+  ]
+}

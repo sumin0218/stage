@@ -1,0 +1,33 @@
+{
+  "name": "stage",
+  "private": true,
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:api": "pnpm --filter @stage/api dev",
+    "test:api": "pnpm --filter @stage/api test",
+    "build:api": "pnpm --filter @stage/api build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "build": "turbo run build --concurrency=1",
+    "api:generate": "openapi-typescript docs/architecture/openapi.yaml -o packages/api-client/src/schema.ts",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:api",
+    "e2e": "playwright test",
+    "infra:up": "docker compose -f infra/compose.yaml up -d",
+    "infra:down": "docker compose -f infra/compose.yaml down",
+    "db:check": "pnpm --filter @stage/api db:check",
+    "db:generate": "pnpm --filter @stage/api db:generate",
+    "db:migrate": "pnpm --filter @stage/api db:migrate",
+    "dev:web": "turbo run dev --filter=@stage/web --filter=@stage/studio"
+  },
+  "devDependencies": {
+    "turbo": "2.11.17",
+    "openapi-typescript": "7.13.0",
+    "@playwright/test": "1.66.1",
+    "typescript": "5.9.3",
+    "@types/node": "^22.0.0"
+  }
+}

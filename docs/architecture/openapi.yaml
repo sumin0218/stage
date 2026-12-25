@@ -1,0 +1,45 @@
+openapi: 3.0.3
+info:
+  title: STAGE API
+  version: 0.2.0
+paths:
+  /actuator/health:
+    get:
+      operationId: getHealth
+      responses:
+        '200':
+          description: API is responding, independent of PostgreSQL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Up'
+  /readyz:
+    get:
+      operationId: getReadiness
+      responses:
+        '200':
+          description: PostgreSQL accepted a query
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Up'
+        '503':
+          description: PostgreSQL is unavailable or not configured
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [DOWN]
+components:
+  schemas:
+    Up:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [UP]
