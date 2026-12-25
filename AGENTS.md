@@ -5,6 +5,13 @@
 - [기획서](docs/planning/README.md)와 변경할 앱의 AGENTS.md에서 사용자 흐름과 완료 조건을 확인한다. 계획과 실측 결과를 구분한다.
 - 변경 목록을 살피고 관련 없는 작업을 보존한다. Node.js 22.14 이상, pnpm 10.32.1과 Turborepo를 사용한다. 의존성은 해당 워크스페이스에 추가하고 잠금 파일은 pnpm으로 갱신한다.
 
+## 브랜치와 PR
+
+- [기여 가이드](CONTRIBUTING.md)의 이슈, 브랜치, PR, CI, Squash and Merge 흐름을 따른다. main에 직접 커밋하거나 푸시하지 않는다.
+- 연결할 이슈를 먼저 확인하고 없으면 만든다. 최신 main에서 `{type}/{issue-number}-{description}` 브랜치를 만들고 한 브랜치에서 한 이슈만 다룬다.
+- 커밋 메시지와 PR 제목은 `type(scope): 한국어 요약`으로 쓴다. PR 본문은 템플릿을 채우고 `Closes #N`으로 이슈를 연결한다.
+- 병합은 CI가 통과하고 사용자가 요청한 뒤 Squash and Merge로 한다. 푸시한 커밋을 다시 쓰거나 강제 푸시하지 않는다.
+
 ## 변경 위치
 
 - 관객은 apps/web, 운영진은 apps/studio, 공유 화면은 packages/ui, NestJS와 Fastify 서버는 apps/api에서 작업한다.
