@@ -19,4 +19,4 @@ flowchart LR
 
 API 내부에서는 환경값을 Zod로 검사하고 DatabaseService가 pg 연결 풀을 생성한다. DATABASE_URL이 없으면 연결 풀 없이 시작한다. 종료 시 풀을 닫는다. 두 경로 모두 내부 설정과 쿼리 오류를 반환하지 않는다.
 
-[OpenAPI 명세](openapi.yaml)를 바꾼 뒤 `pnpm api:generate`를 실행한다. [기획서](../planning/README.md)의 공연과 예매 데이터 모델은 후속 설계 대상이다. API 안의 모듈은 [컨텍스트와 모듈 경계](contexts.md)를 따른다.
+[OpenAPI 명세](openapi.yaml)를 바꾼 뒤 `pnpm api:generate`를 실행한다. API 안의 모듈은 [컨텍스트와 모듈 경계](contexts.md)를, 테이블과 제약조건은 [ERD](erd.md)를 따른다.

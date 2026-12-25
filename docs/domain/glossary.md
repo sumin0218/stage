@@ -5,7 +5,7 @@
 ## 표기 규칙
 
 - 코드 이름은 TypeScript 기준이다. 타입은 PascalCase 단수형(`Segment`), 필드와 동작은 camelCase(`plannedStartAt`, `reclaim`), 열거값은 UPPER_SNAKE_CASE(`CHECKED_IN`)로 쓴다.
-- 시각은 `~At`, 길이는 `~Duration`으로 끝낸다. 시간 단위와 DB 이름(snake_case, 테이블 단·복수형)은 [ERD 설계](https://github.com/sumin0218/stage/issues/6)에서, API 경로 형식은 [API 명세 설계](https://github.com/sumin0218/stage/issues/8)에서 정한다.
+- 시각은 `~At`, 길이는 `~Duration`으로 끝낸다. 길이는 초 단위 정수다. DB 이름은 snake_case이고 테이블은 복수형이다([ERD](../architecture/erd.md#표기-규칙)). API 경로 형식은 [API 명세 설계](https://github.com/sumin0218/stage/issues/8)에서 정한다.
 - `Stage`는 서비스 이름과 겹치므로 단독 타입 이름으로 쓰지 않는다.
 - 코드 이름이 `—`인 용어는 문서에서만 쓰고 코드에서는 옆에 적은 개념으로 표현한다.
 - (이후)는 MVP 다음 후보다. 이름만 미리 정한다.
@@ -44,7 +44,7 @@
 | 출연 | `Appearance` | 무대 하나와 아티스트 한 명의 연결. 한 무대에 여러 아티스트가, 한 아티스트가 여러 무대에 출연할 수 있다. |
 | 예상 길이 | `expectedDuration` | 무대가 시작해서 끝날 때까지 걸릴 것으로 잡은 시간. |
 | 전환 시간 | `changeoverDuration` | 무대가 끝나고 다음 무대가 시작하기까지 장비와 출연자를 바꾸는 시간. |
-| 운영 전용 정보 | — | 마이크 수, 음향 파일명, 조명 요청, 전환 메모, 운영진 메모, 리허설 순서, 출연자 준비 상태. 운영 API에만 담는다. 필드 이름은 ERD에서 정한다. |
+| 운영 전용 정보 | — | 마이크 수 `micCount`, 음향 파일명 `soundFileName`, 조명 요청 `lightingRequest`, 전환 메모 `changeoverNote`, 운영진 메모 `staffNote`, 리허설 순서 `rehearsalPosition`, 출연자 준비 상태 `performerReady`. 운영 API에만 담는다. |
 | 셋리스트 | `Setlist` | 관객 API가 돌려주는 큐시트의 공개 부분. 운영 전용 정보를 빼며 따로 편집하지 않는다. |
 
 ## 실시간 진행
@@ -95,6 +95,7 @@
 | 티켓 유형 | `TicketType` | 일반 예매 `GENERAL`, 출연자 초대 `PERFORMER_INVITE`, 관계자 초대 `GUEST_INVITE`, 현장 입장 `WALK_IN`. |
 | 티켓 상태 | `TicketStatus` | 발급 `ISSUED`, 취소 `CANCELED`, 입장 완료 `CHECKED_IN`. `ISSUED`에서 나머지 둘 중 하나로 한 번만 바뀐다. |
 | 유효 티켓 | — | 취소되지 않은 티켓. 상태가 `ISSUED`나 `CHECKED_IN`이다. |
+| 유효 티켓 수 | `validCount` | 재고가 티켓 유형마다 저장하는 유효 티켓 개수. 발급하면 하나 늘고 취소하면 하나 준다. |
 | 발급 | `issue` | 티켓을 만들어 관객에게 주는 일. 발급 수 `issuedCount`는 지금까지 발급한 티켓 수이며 취소된 티켓도 센다. |
 | 취소 | `cancel` | 입장 전 티켓을 무효로 만드는 일. 되돌리지 않으며 다시 받으려면 새 티켓을 발급한다. |
 | 입장 완료 | `CHECKED_IN` | 검표로 입장이 승인된 티켓의 상태. 첫 입장 시각 `checkedInAt`을 남긴다. |
