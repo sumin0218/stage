@@ -73,12 +73,16 @@ type(scope): 요약
 | `repo` | 워크스페이스, 공통 설정, 협업 규칙 |
 | `domain` | 여러 기능에 걸친 도메인 모델, 용어, 요구사항 |
 | `auth` | 인증과 공연별 권한 |
+| `club` | 동아리, 구성원, 아티스트 |
+| `show` | 공연, 큐시트, 공연 페이지 |
 | `booking` | 예매 |
 | `ticket` | 티켓 발급, 조회, 취소 |
 | `checkin` | QR 검표와 입장 기록 |
 | `live` | 실시간 큐시트와 공연 진행 |
+| `notification` | 알림과 발송 대기 이벤트 |
+| `stats` | 발급·입장 통계와 출연자 링크 유입 |
 
-공연·큐시트 관리처럼 표에 없는 기능 영역은 [도메인 용어 사전](https://github.com/sumin0218/stage/issues/2)에서 영문 이름을 정한 뒤 추가한다.
+기능 영역의 scope는 NestJS 모듈 이름과 같다. 표에 없는 영역은 [도메인 용어 사전](docs/domain/glossary.md#영역-이름)에 영문 이름을 먼저 정한 뒤 추가한다.
 
 ~~~text
 feat(booking): 선착순 예매 기능 구현
