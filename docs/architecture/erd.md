@@ -1,6 +1,6 @@
 # ERD
 
-[Aggregate와 비즈니스 규칙](../domain/aggregates.md)의 규칙을 PostgreSQL 테이블, 키, 제약조건으로 옮긴다. 테이블은 [컨텍스트](contexts.md#컨텍스트-목록)별로 나눠 적었다. 테이블마다 쓰는 컨텍스트는 그 데이터를 가진 컨텍스트 하나다. 용어는 [도메인 용어 사전](../domain/glossary.md)을 따르고, 결정 이유와 검토한 대안은 [ADR 0005](../adr/0005-data-model.md)에 있다. [Drizzle 스키마](https://github.com/sumin0218/stage/issues/7)는 이 문서를 그대로 옮긴다.
+[Aggregate와 비즈니스 규칙](../domain/aggregates.md)의 규칙을 PostgreSQL 테이블, 키, 제약조건으로 옮긴다. 테이블은 [컨텍스트](contexts.md#컨텍스트-목록)별로 나눠 적었다. 테이블마다 쓰는 컨텍스트는 그 데이터를 가진 컨텍스트 하나다. 용어는 [도메인 용어 사전](../domain/glossary.md)을 따르고, 결정 이유와 검토한 대안은 [ADR 0005](../adr/0005-data-model.md)에 있다. [Drizzle 스키마](#drizzle-스키마)는 이 문서를 그대로 옮긴다.
 
 ## 표기 규칙
 
@@ -628,6 +628,24 @@ WHERE (t.status = 'CHECKED_IN') <> (c.ticket_id IS NOT NULL);
 
 R11의 쿼리는 순번이 겹치지 않고 1 이상이라는 제약조건 위에서 성립한다. R12는 부분 UNIQUE가 막지만, 제약조건을 빼먹은 마이그레이션도 잡도록 함께 센다.
 
+## Drizzle 스키마
+
+이 문서의 테이블과 제약조건을 옮긴 파일이다. 경로는 apps/api 기준이다.
+
+| 대상 | 위치 |
+| --- | --- |
+| 테이블과 열거형 | 그 데이터를 가진 컨텍스트 폴더의 `{컨텍스트}.schema.ts`. 예매·티켓은 `src/ticketing/ticketing.schema.ts`다. `src/database/schema.ts`가 모아 내보낸다 |
+| 공통 열과 CHECK | `src/database/columns.ts`. 식별자, 시각, 주소 이름 형식, 소문자 이메일 |
+| 생성한 마이그레이션 | `drizzle/0000_initial_schema.sql` |
+| 직접 쓴 마이그레이션 | `drizzle/0001_deferrable_position_and_live_log_guard.sql`. `segments_show_id_position_key`(DEFERRABLE INITIALLY DEFERRED)와 진행 이력 트리거 |
+| 제약조건 테스트 | `test/db/constraints.test.ts`. 트랜잭션마다 롤백한다 |
+
+- 그림에 적지 않은 NULL 허용은 이렇게 정했다. 조건이 붙은 열(게시할 때 필요, 출연자 초대만, 현장 발급은 없음, 초대권의 `invite_link_id`, 진행 이력의 종류별 열), 선택 입력(소개, 장소 안내, 유의사항, 포스터, 사진, 포인트 컬러, 출연자 준비를 뺀 운영 전용 정보), 나중에 채우거나 비우는 열(`verified_at`, `published_at`, `started_at`, `ended_at`, `used_at`, `revoked_at`, `canceled_at`, `processed_at`, `booking_opens_at`, `last_error_code`, `payload`)과 요청 키의 `ticket_id`는 NULL을 허용한다. 나머지는 NOT NULL이다.
+- 상태 열의 기본값은 첫 상태(`DRAFT`, `SCHEDULED`, `ACTIVE`, `ISSUED`, `PENDING`)다. 횟수, 큐시트 버전, 배정량, 유효 티켓 수, 전환 시간은 0, 공개 동의와 출연자 준비는 거짓, 테마는 `UNDERGROUND`다. 예매 방식, 정원, 초대 한도, 예상 길이에는 기본값이 없다.
+- 행을 만든 시각(`created_at`, `issued_at`, `checked_in_at`, `recorded_at`)과 `next_attempt_at`의 기본값은 `now()`다. `updated_at`은 Drizzle이 UPDATE할 때 `now()`로 바꾼다.
+- UUID v7 식별자는 Drizzle이 넣으므로 SQL로 직접 넣는 행은 식별자를 함께 넣는다. 유입 테이블의 UUID v4는 DB 기본값 `gen_random_uuid()`다.
+- 진행 이력 트리거는 `live_logs is append-only: UPDATE rejected`처럼 거부한 작업을 적은 오류를 낸다.
+
 ## 정한 것
 
 다른 문서에서 ERD 설계로 미룬 질문의 결정이다.
@@ -645,7 +663,7 @@ R11의 쿼리는 순번이 겹치지 않고 1 이상이라는 제약조건 위�
 
 ## 다시 볼 것
 
-- Drizzle은 DEFERRABLE 제약조건과 트리거를 표현하지 못한다. [Drizzle 스키마](https://github.com/sumin0218/stage/issues/7)에서 `drizzle-kit generate --custom`으로 만든 마이그레이션에 직접 쓰고 리뷰한다.
+- Drizzle이 DEFERRABLE 제약조건이나 트리거를 지원하면 직접 쓴 마이그레이션의 내용을 스키마 정의로 옮길지 검토한다.
 - PostgreSQL 18로 올리면 UUID v7을 DB 기본값 `uuidv7()`로 만든다.
 - 인증 이메일당 유효 티켓 한 장(R28)은 같은 메일함으로 가는 다른 주소(`+` 별칭)까지 막지 못한다. 실제 공연에서 문제가 되면 이메일 정규화 규칙을 정한다.
 - 관객 정보 삭제 일정이 정해지면 개인정보 열의 정리 방법을 더한다.

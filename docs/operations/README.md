@@ -22,6 +22,20 @@ Node.js 22.14 이상과 pnpm 10.32.1을 준비한다. 루트에서 `pnpm install
 
 ## 마이그레이션과 컨테이너
 
-스키마 확정 후 apps/api/src/database/schema.ts에 테이블을 정의한다. `pnpm db:generate`로 만든 SQL을 검토하고, 대상 DATABASE_URL을 확인한 뒤 `pnpm db:migrate`를 실행한다. 현재는 테이블과 초기 마이그레이션이 없다.
+테이블은 컨텍스트 폴더의 `{컨텍스트}.schema.ts`에 있고 apps/api/src/database/schema.ts가 모아 내보낸다. 마이그레이션은 apps/api/drizzle에 있다. 0000은 Drizzle이 생성한 테이블이고, 0001은 Drizzle이 표현하지 못하는 순번의 DEFERRABLE UNIQUE와 진행 이력 트리거를 직접 쓴 것이다([ERD](../architecture/erd.md#drizzle-스키마)).
+
+1. 스키마를 바꾼 뒤 `pnpm db:generate --name {변경 내용}`으로 SQL을 만들고 검토한다. 직접 써야 하는 SQL은 `pnpm db:generate --custom --name {변경 내용}`으로 빈 파일을 만들어 넣는다. 적용한 마이그레이션은 고치지 않는다.
+2. 개발 DB와 다른 Compose 프로젝트로 테스트 DB를 띄운다. 프로젝트 이름이 다르므로 볼륨도 따로 생긴다.
+3. 대상 DATABASE_URL을 확인한 뒤 `pnpm db:migrate`로 적용하고 `pnpm test:db`로 제약조건을 확인한다. DB 테스트는 트랜잭션마다 롤백하므로 행을 남기지 않는다.
+4. 다 쓴 테스트 DB는 볼륨까지 지운다.
+
+~~~sh
+POSTGRES_PORT=55432 POSTGRES_PASSWORD=stage-test docker compose -p stage-test -f infra/compose.yaml up -d --wait postgres
+DATABASE_URL=postgresql://stage:stage-test@127.0.0.1:55432/stage pnpm db:migrate
+DATABASE_URL=postgresql://stage:stage-test@127.0.0.1:55432/stage pnpm test:db
+docker compose -p stage-test -f infra/compose.yaml down -v
+~~~
+
+CI는 빈 PostgreSQL에 마이그레이션을 적용한 뒤 `pnpm test:db`를 실행한다. 커밋한 마이그레이션이 스키마와 달라 `pnpm db:generate`가 새 파일을 만들면 실패한다.
 
 루트에서 `docker build -f infra/docker/api.Dockerfile -t stage-api:local .`로 API 이미지를 만든다. 컨테이너는 8080에서 요청을 받는다. 컨테이너의 127.0.0.1은 컨테이너 자신을 가리키므로 DB는 컨테이너에서 접근 가능한 주소를 사용한다.

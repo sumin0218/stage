@@ -25,8 +25,21 @@ jobs:
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
       - run: pnpm api:generate && git diff --exit-code -- packages/api-client/src/schema.ts
+      - name: Check that committed migrations match the Drizzle schema
+        run: |
+          pnpm db:generate
+          git status --porcelain -- apps/api/drizzle
+          test -z "$(git status --porcelain -- apps/api/drizzle)"
       - run: pnpm check
       - run: pnpm db:check
+        env:
+          DATABASE_URL: postgresql://stage:stage-ci@127.0.0.1:5432/stage
+      - name: Apply migrations to the empty PostgreSQL
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: postgresql://stage:stage-ci@127.0.0.1:5432/stage
+      - name: Test DB constraints
+        run: pnpm test:db
         env:
           DATABASE_URL: postgresql://stage:stage-ci@127.0.0.1:5432/stage
       - run: pnpm build

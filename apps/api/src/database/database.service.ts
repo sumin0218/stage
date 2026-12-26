@@ -19,7 +19,7 @@ export class DatabaseService implements OnModuleDestroy {
       query_timeout: 1500,
     });
     this.pool.on('error', () => this.logger.error('Idle PostgreSQL connection lost'));
-    this.db = drizzle(this.pool, { schema });
+    this.db = drizzle(this.pool, { schema, casing: 'snake_case' });
   }
 
   async isReady(): Promise<boolean> {

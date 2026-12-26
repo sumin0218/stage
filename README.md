@@ -30,11 +30,11 @@ pnpm dev
 
 1. 루트의 `.env.example`을 `.env`로 복사합니다. 기존 파일이 있으면 필요한 값만 추가합니다.
 2. Docker Compose에서 `pnpm infra:up`을 실행합니다. 로컬 PostgreSQL과 Redis가 시작됩니다. Redis는 향후 실시간 이벤트 전달을 위한 선택 사항입니다.
-3. PostgreSQL이 준비되면 `pnpm db:check`로 실제 쿼리를 실행합니다. 이미 실행 중인 API는 환경 파일을 변경한 뒤 재시작합니다.
+3. PostgreSQL이 준비되면 `pnpm db:check`로 실제 쿼리를 실행하고 `pnpm db:migrate`로 테이블을 만듭니다. 이미 실행 중인 API는 환경 파일을 변경한 뒤 재시작합니다.
 4. [localhost:8080/readyz](http://localhost:8080/readyz)가 200을 반환하는지 확인합니다. DB 주소가 없거나 연결에 실패하면 503을 반환합니다.
 5. 로컬 서비스를 중지할 때는 `pnpm infra:down`을 실행합니다.
 
-DB 주소와 포트를 바꾸는 방법은 [운영 문서](docs/operations/README.md)에 있습니다. 도메인 스키마와 마이그레이션은 아직 없습니다.
+DB 주소와 포트를 바꾸는 방법과 테스트 DB에서 마이그레이션을 확인하는 방법은 [운영 문서](docs/operations/README.md)에 있습니다. 테이블은 [ERD](docs/architecture/erd.md)를 따릅니다.
 
 ## 저장소 구성
 
@@ -50,8 +50,10 @@ DB 주소와 포트를 바꾸는 방법은 [운영 문서](docs/operations/READM
 | `pnpm build` | API와 두 웹 앱 프로덕션 빌드 |
 | `pnpm build:api` · `pnpm test:api` | API만 빌드 또는 테스트 |
 | `pnpm api:generate` | OpenAPI에서 TypeScript 타입 생성 |
+| `pnpm db:generate` · `pnpm db:migrate` | Drizzle 스키마에서 마이그레이션 생성, DATABASE_URL의 DB에 적용 |
+| `pnpm test:db` | 마이그레이션을 적용한 격리된 DB에서 제약조건 테스트 |
 | `pnpm exec playwright install chromium` | 브라우저 설치 |
 | `pnpm e2e` | 빌드된 세 앱을 실행해 모바일 화면과 API 연결 확인 |
 | `k6 run tests/load/health.js` | 실행 중인 API의 상태 확인 경로에 10초간 요청 전송 |
 
-E2E는 먼저 `pnpm build`를 실행하고 3000, 3001, 8080 포트를 비운 뒤 진행하세요. [CI](.github/workflows/ci.yml)는 PostgreSQL 연결과 OpenAPI 타입 변경도 검사합니다.
+E2E는 먼저 `pnpm build`를 실행하고 3000, 3001, 8080 포트를 비운 뒤 진행하세요. [CI](.github/workflows/ci.yml)는 빈 PostgreSQL에 마이그레이션을 적용해 DB 테스트를 실행하고, OpenAPI 타입과 마이그레이션이 원본과 맞는지도 검사합니다.

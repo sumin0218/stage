@@ -21,6 +21,7 @@
     "db:check": "pnpm --filter @stage/api db:check",
     "db:generate": "pnpm --filter @stage/api db:generate",
     "db:migrate": "pnpm --filter @stage/api db:migrate",
+    "test:db": "pnpm --filter @stage/api test:db",
     "dev:web": "turbo run dev --filter=@stage/web --filter=@stage/studio"
   },
   "devDependencies": {

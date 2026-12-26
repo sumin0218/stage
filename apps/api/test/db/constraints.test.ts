@@ -1,0 +1,312 @@
+// Constraint tests against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db).
+// Every test runs in a transaction that is rolled back, so no rows are left behind.
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { after, describe, test } from 'node:test';
+import { and, DrizzleQueryError, eq, sql } from 'drizzle-orm';
+import { requireDatabaseUrl } from '../../src/config.js';
+import { DatabaseService } from '../../src/database/database.service.js';
+import {
+  accounts,
+  checkIns,
+  clubMembers,
+  clubs,
+  cueSheets,
+  gates,
+  idempotencyKeys,
+  inventories,
+  inviteLinks,
+  liveLogs,
+  segments,
+  showStaff,
+  shows,
+  ticketAllocations,
+  tickets,
+  ticketType,
+} from '../../src/database/schema.js';
+
+const database = new DatabaseService(requireDatabaseUrl());
+const db = database.db!;
+after(() => database.onModuleDestroy());
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+class Rollback extends Error {}
+
+async function inRollback(run: (tx: Tx) => Promise<void>) {
+  await assert.rejects(
+    db.transaction(async (tx) => {
+      await run(tx);
+      throw new Rollback();
+    }),
+    Rollback,
+  );
+}
+
+function causeOf(error: unknown) {
+  return (error instanceof DrizzleQueryError ? error.cause : error) as { code?: string; constraint?: string; message: string };
+}
+
+// Runs the statement in a savepoint and expects PostgreSQL to reject it through the named constraint.
+async function rejects(tx: Tx, constraint: string, run: (sp: Tx) => Promise<unknown>) {
+  await assert.rejects(
+    tx.transaction(async (sp) => {
+      await run(sp);
+    }),
+    (error) => {
+      assert.equal(causeOf(error).constraint, constraint);
+      return true;
+    },
+  );
+}
+
+const token = () => randomBytes(32).toString('base64url');
+
+async function seedShow(tx: Tx, prefix: string) {
+  const [lead] = await tx
+    .insert(accounts)
+    .values({ email: `${prefix}-lead@example.com`, name: 'Lead', passwordHash: 'not-a-real-hash' })
+    .returning();
+  const [club] = await tx.insert(clubs).values({ slug: `${prefix}-club`, name: 'Club' }).returning();
+  await tx.insert(clubMembers).values({ clubId: club.id, accountId: lead.id, role: 'ADMIN' });
+  const [show] = await tx
+    .insert(shows)
+    .values({ clubId: club.id, slug: `${prefix}-show`, name: 'Show', ticketingMode: 'FREE_GENERAL_ADMISSION' })
+    .returning();
+  await tx.insert(cueSheets).values({ showId: show.id });
+  await tx.insert(inventories).values({ showId: show.id, capacity: 40 });
+  await tx
+    .insert(ticketAllocations)
+    .values(ticketType.enumValues.map((type) => ({ showId: show.id, ticketType: type, allocation: 10 })));
+  const [gate] = await tx.insert(gates).values({ showId: show.id, name: 'Main' }).returning();
+  return { leadId: lead.id, clubId: club.id, showId: show.id, gateId: gate.id };
+}
+
+const generalTicket = (showId: string, verifiedEmail: string) => ({
+  showId,
+  ticketType: 'GENERAL' as const,
+  verifiedEmail,
+  qrToken: token(),
+});
+
+describe('ticket issuance', () => {
+  test('one valid ticket per verified email per show (R28)', () =>
+    inRollback(async (tx) => {
+      const a = await seedShow(tx, 'a');
+      const b = await seedShow(tx, 'b');
+      const [first] = await tx.insert(tickets).values(generalTicket(a.showId, 'fan@example.com')).returning();
+
+      await rejects(tx, 'tickets_show_id_verified_email_key', (sp) =>
+        sp.insert(tickets).values(generalTicket(a.showId, 'fan@example.com')),
+      );
+      await rejects(tx, 'tickets_verified_email_check', (sp) =>
+        sp.insert(tickets).values(generalTicket(a.showId, 'Fan@example.com')),
+      );
+
+      // Another show, or the same show after cancellation, may issue to the same email.
+      await tx.insert(tickets).values(generalTicket(b.showId, 'fan@example.com'));
+      await tx
+        .update(tickets)
+        .set({ status: 'CANCELED', canceledAt: sql`statement_timestamp()` })
+        .where(eq(tickets.id, first.id));
+      await tx.insert(tickets).values(generalTicket(a.showId, 'fan@example.com'));
+    }));
+
+  test('valid tickets never exceed the allocation (R23)', () =>
+    inRollback(async (tx) => {
+      const { showId } = await seedShow(tx, 'a');
+      const general = and(eq(ticketAllocations.showId, showId), eq(ticketAllocations.ticketType, 'GENERAL'));
+      await tx.update(ticketAllocations).set({ allocation: 1 }).where(general);
+      await tx
+        .update(ticketAllocations)
+        .set({ validCount: sql`${ticketAllocations.validCount} + 1` })
+        .where(general);
+
+      await rejects(tx, 'ticket_allocations_valid_count_allocation_check', (sp) =>
+        sp
+          .update(ticketAllocations)
+          .set({ validCount: sql`${ticketAllocations.validCount} + 1` })
+          .where(general),
+      );
+      await rejects(tx, 'ticket_allocations_valid_count_check', (sp) =>
+        sp.update(ticketAllocations).set({ validCount: -1 }).where(general),
+      );
+    }));
+
+  test('an invite link issues at most one ticket of its own type and show (R27)', () =>
+    inRollback(async (tx) => {
+      const a = await seedShow(tx, 'a');
+      const [link] = await tx
+        .insert(inviteLinks)
+        .values({
+          showId: a.showId,
+          ticketType: 'GUEST_INVITE',
+          token: token(),
+          expiresAt: sql`now() + interval '7 days'`,
+          createdByAccountId: a.leadId,
+        })
+        .returning();
+      const guest = (verifiedEmail: string) => ({
+        showId: a.showId,
+        ticketType: 'GUEST_INVITE' as const,
+        verifiedEmail,
+        qrToken: token(),
+        inviteLinkId: link.id,
+      });
+
+      await rejects(tx, 'tickets_invite_link_id_show_id_ticket_type_fkey', (sp) =>
+        sp.insert(tickets).values({ ...guest('first@example.com'), ticketType: 'PERFORMER_INVITE' }),
+      );
+      await rejects(tx, 'tickets_ticket_type_invite_link_id_check', (sp) =>
+        sp.insert(tickets).values({ ...generalTicket(a.showId, 'first@example.com'), inviteLinkId: link.id }),
+      );
+
+      await tx.insert(tickets).values(guest('first@example.com'));
+      await rejects(tx, 'tickets_invite_link_id_key', (sp) => sp.insert(tickets).values(guest('second@example.com')));
+    }));
+
+  test('QR tokens are unique and walk-in tickets carry no email or QR (R28, R30)', () =>
+    inRollback(async (tx) => {
+      const { showId } = await seedShow(tx, 'a');
+      const [first] = await tx.insert(tickets).values(generalTicket(showId, 'first@example.com')).returning();
+
+      await rejects(tx, 'tickets_qr_token_key', (sp) =>
+        sp.insert(tickets).values({ ...generalTicket(showId, 'second@example.com'), qrToken: first.qrToken }),
+      );
+      await rejects(tx, 'tickets_ticket_type_verified_email_check', (sp) =>
+        sp.insert(tickets).values({ showId, ticketType: 'GENERAL', qrToken: token() }),
+      );
+      await rejects(tx, 'tickets_ticket_type_verified_email_check', (sp) =>
+        sp.insert(tickets).values({ showId, ticketType: 'WALK_IN', status: 'CHECKED_IN', verifiedEmail: 'x@example.com' }),
+      );
+      await tx.insert(tickets).values({ showId, ticketType: 'WALK_IN', status: 'CHECKED_IN' });
+    }));
+
+  test('a request key keeps one ticket per show (R31)', () =>
+    inRollback(async (tx) => {
+      const { showId } = await seedShow(tx, 'a');
+      const [ticket] = await tx.insert(tickets).values(generalTicket(showId, 'fan@example.com')).returning();
+      await tx.insert(idempotencyKeys).values({ showId, key: 'request-1', ticketId: ticket.id });
+
+      await rejects(tx, 'idempotency_keys_pkey', (sp) =>
+        sp.insert(idempotencyKeys).values({ showId, key: 'request-1', ticketId: ticket.id }),
+      );
+    }));
+});
+
+describe('check-in', () => {
+  test('a ticket has at most one check-in (R32)', () =>
+    inRollback(async (tx) => {
+      const { showId, gateId, leadId } = await seedShow(tx, 'a');
+      const [ticket] = await tx.insert(tickets).values(generalTicket(showId, 'fan@example.com')).returning();
+      const checkIn = { ticketId: ticket.id, showId, gateId, method: 'QR' as const, checkedInByAccountId: leadId };
+      await tx.insert(checkIns).values(checkIn);
+
+      await rejects(tx, 'check_ins_pkey', (sp) => sp.insert(checkIns).values({ ...checkIn, method: 'MANUAL' }));
+    }));
+
+  test('a check-in keeps the ticket and the gate in one show (R33)', () =>
+    inRollback(async (tx) => {
+      const a = await seedShow(tx, 'a');
+      const b = await seedShow(tx, 'b');
+      const [ticketB] = await tx.insert(tickets).values(generalTicket(b.showId, 'fan@example.com')).returning();
+
+      await rejects(tx, 'check_ins_ticket_id_show_id_fkey', (sp) =>
+        sp.insert(checkIns).values({
+          ticketId: ticketB.id,
+          showId: a.showId,
+          gateId: a.gateId,
+          method: 'QR',
+          checkedInByAccountId: a.leadId,
+        }),
+      );
+      await rejects(tx, 'check_ins_gate_id_show_id_fkey', (sp) =>
+        sp.insert(checkIns).values({
+          ticketId: ticketB.id,
+          showId: b.showId,
+          gateId: a.gateId,
+          method: 'QR',
+          checkedInByAccountId: a.leadId,
+        }),
+      );
+    }));
+});
+
+describe('show and live progress', () => {
+  test('a show role needs membership in the club that runs the show (R4)', () =>
+    inRollback(async (tx) => {
+      const a = await seedShow(tx, 'a');
+      const b = await seedShow(tx, 'b');
+      await tx.insert(showStaff).values({ showId: a.showId, accountId: a.leadId, clubId: a.clubId, role: 'LEAD' });
+
+      await rejects(tx, 'show_staff_club_id_account_id_fkey', (sp) =>
+        sp.insert(showStaff).values({ showId: a.showId, accountId: b.leadId, clubId: a.clubId, role: 'DOOR_STAFF' }),
+      );
+      await rejects(tx, 'show_staff_show_id_club_id_fkey', (sp) =>
+        sp.insert(showStaff).values({ showId: a.showId, accountId: b.leadId, clubId: b.clubId, role: 'DOOR_STAFF' }),
+      );
+    }));
+
+  test('segment positions are unique at commit and one segment is live (R11, R12)', () =>
+    inRollback(async (tx) => {
+      const { showId } = await seedShow(tx, 'a');
+      const [first, second] = await tx
+        .insert(segments)
+        .values([
+          { showId, position: 1, title: 'Opening', expectedDuration: 600 },
+          { showId, position: 2, title: 'Closing', expectedDuration: 600 },
+        ])
+        .returning();
+
+      // Swapping positions overlaps for a moment; the deferred constraint checks the final state.
+      await tx.update(segments).set({ position: 2 }).where(eq(segments.id, first.id));
+      await tx.update(segments).set({ position: 1 }).where(eq(segments.id, second.id));
+      await tx.execute(sql`SET CONSTRAINTS segments_show_id_position_key IMMEDIATE`);
+      await tx.execute(sql`SET CONSTRAINTS segments_show_id_position_key DEFERRED`);
+
+      await rejects(tx, 'segments_show_id_position_key', async (sp) => {
+        await sp.update(segments).set({ position: 1 }).where(eq(segments.id, first.id));
+        await sp.execute(sql`SET CONSTRAINTS segments_show_id_position_key IMMEDIATE`);
+      });
+
+      const live = { status: 'LIVE' as const, startedAt: sql`statement_timestamp()` };
+      await tx.update(segments).set(live).where(eq(segments.id, first.id));
+      await rejects(tx, 'segments_show_id_key', (sp) => sp.update(segments).set(live).where(eq(segments.id, second.id)));
+    }));
+
+  test('live logs reject update, delete and truncate (R18)', () =>
+    inRollback(async (tx) => {
+      const { showId, leadId } = await seedShow(tx, 'a');
+      const [log] = await tx
+        .insert(liveLogs)
+        .values({
+          showId,
+          sequence: 1,
+          kind: 'START',
+          segmentId: randomUUID(),
+          effectiveAt: sql`statement_timestamp()`,
+          actorAccountId: leadId,
+        })
+        .returning();
+
+      for (const [operation, run] of [
+        ['UPDATE', (sp: Tx) => sp.update(liveLogs).set({ sequence: 2 }).where(eq(liveLogs.id, log.id))],
+        ['DELETE', (sp: Tx) => sp.delete(liveLogs).where(eq(liveLogs.id, log.id))],
+        ['TRUNCATE', (sp: Tx) => sp.execute(sql`TRUNCATE live_logs`)],
+      ] as const) {
+        await assert.rejects(
+          tx.transaction(async (sp) => {
+            await run(sp);
+          }),
+          (error) => {
+            assert.equal(causeOf(error).message, `live_logs is append-only: ${operation} rejected`);
+            return true;
+          },
+        );
+      }
+
+      await rejects(tx, 'live_logs_show_id_sequence_key', (sp) =>
+        sp.insert(liveLogs).values({ showId, sequence: 1, kind: 'SKIP', segmentId: log.segmentId, actorAccountId: leadId }),
+      );
+    }));
+});
