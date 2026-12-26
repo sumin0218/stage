@@ -8,3 +8,8 @@ onlyBuiltDependencies:
 # Wait a day before installing a newly published version. Packages hijacked on npm are
 # usually found and pulled within hours. Dependabot's cooldown (7 days) stays behind this.
 minimumReleaseAge: 1440
+# drizzle-kit 0.31 still loads @esbuild-kit/esm-loader, which pins esbuild 0.18.
+# esbuild <= 0.24.2 lets any website read responses from its dev server (GHSA-67mh-4wv8-2f99).
+# Remove this once drizzle-kit drops @esbuild-kit.
+overrides:
+  "@esbuild-kit/core-utils>esbuild": ^0.25.0
