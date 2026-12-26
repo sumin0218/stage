@@ -1,6 +1,8 @@
-import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Inject, Res } from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
 import { DatabaseService } from './database/database.service.js';
 
+// Health paths answer with Up and Down (openapi.yaml), not with a problem.
 @Controller()
 export class HealthController {
   constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
@@ -11,9 +13,10 @@ export class HealthController {
   }
 
   @Get('readyz')
-  async ready() {
+  async ready(@Res({ passthrough: true }) reply: FastifyReply) {
     if (!(await this.database.isReady())) {
-      throw new ServiceUnavailableException({ status: 'DOWN' });
+      void reply.status(503);
+      return { status: 'DOWN' };
     }
     return { status: 'UP' };
   }

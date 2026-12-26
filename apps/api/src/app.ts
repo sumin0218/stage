@@ -1,11 +1,15 @@
 import 'reflect-metadata';
+import type { NestApplicationOptions, Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
+import { ProblemFilter } from './common/problem.filter.js';
 
-export async function createApp() {
+// Tests pass their own root module to get the same adapter, filter and settings as the real app.
+export async function createApp(rootModule: Type = AppModule, options: NestApplicationOptions = {}) {
   const app = await NestFactory.create<NestFastifyApplication>(
-    AppModule, new FastifyAdapter(), { abortOnError: false },
+    rootModule, new FastifyAdapter(), { abortOnError: false, ...options },
   );
+  app.useGlobalFilters(new ProblemFilter());
   return app;
 }
