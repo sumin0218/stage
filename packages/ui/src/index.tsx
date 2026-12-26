@@ -1,4 +1,11 @@
-export function StageCover({ studio, online }: { studio: boolean; online: boolean }) {
+import type { ReactNode } from "react";
+
+export function StageCover({ studio, online, message, children }: {
+  studio: boolean;
+  online: boolean;
+  message?: string;
+  children?: ReactNode;
+}) {
   return (
     <main data-studio={studio}>
       <header><strong>STAGE</strong><span>{studio ? "STUDIO" : "LIVE"}</span></header>
@@ -8,7 +15,8 @@ export function StageCover({ studio, online }: { studio: boolean; online: boolea
             <i key={i} style={{ height: height * 9 + "%" }} />)}
         </div>
         <h1>{studio ? "공연 스튜디오" : "다가오는 공연"}</h1>
-        <p>{studio ? "아직 등록한 공연이 없어요." : "아직 공개된 공연이 없어요."}</p>
+        <p>{message ?? (studio ? "아직 등록한 공연이 없어요." : "아직 공개된 공연이 없어요.")}</p>
+        {children}
       </section>
       <footer><span>STAGE / {studio ? "02" : "01"}</span>
         <span data-online={online}>{online ? "API 연결됨" : "API 연결 확인 필요"}</span>

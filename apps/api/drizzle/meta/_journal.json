@@ -15,6 +15,13 @@
       "when": 1798255768959,
       "tag": "0001_deferrable_position_and_live_log_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798279677152,
+      "tag": "0002_account_sessions",
+      "breakpoints": true
     }
   ]
 }

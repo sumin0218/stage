@@ -17,6 +17,13 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U stage -d stage"
           --health-interval 5s --health-timeout 3s --health-retries 10
+      # The notification worker sends the e2e verification mail here; the test reads it back.
+      mailpit:
+        image: axllent/mailpit:v1.35
+        ports: ['1025:1025', '8025:8025']
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -48,3 +55,7 @@ jobs:
       - run: docker compose -f infra/compose.yaml config -q
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
+        env:
+          DATABASE_URL: postgresql://stage:stage-ci@127.0.0.1:5432/stage
+          SMTP_URL: smtp://127.0.0.1:1025
+          MAILPIT_URL: http://127.0.0.1:8025

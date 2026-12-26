@@ -12,7 +12,9 @@ Node.js 22.14 이상과 pnpm 10.32.1을 준비한다. 루트에서 `pnpm install
 | SMTP_URL | 루트 .env 또는 알림 작업자 환경 | 미설정 시 알림 작업자가 시작하지 않는다. 로컬은 smtp://127.0.0.1:1025 |
 | MAIL_FROM | 루트 .env 또는 알림 작업자 환경 | STAGE <no-reply@stage.localhost> |
 | MAILPIT_SMTP_PORT, MAILPIT_UI_PORT | 루트 .env | 로컬 Compose의 메일 서버 포트. 1025, 8025 |
+| TRUST_PROXY | 루트 .env 또는 API 프로세스 환경 | 미설정 시 API에 직접 연결한 주소를 클라이언트 주소로 본다. 배포에서는 운영진 웹 서버와 그 앞 프록시의 주소나 CIDR을 쉼표로 적는다. 로그인 시도 제한이 이 주소로 센다([API 설계](../architecture/api.md#운영진-로그인)) |
 | STAGE_API_URL | 두 웹 앱의 .env.local 또는 프로세스 환경 | http://127.0.0.1:8080 |
+| MAILPIT_URL | e2e를 실행하는 셸 | http://127.0.0.1:8025 |
 
 루트 .env.example을 복사한 뒤 포트나 암호를 바꾸면 DATABASE_URL도 함께 수정한다. 기존 PostgreSQL 볼륨은 첫 초기화 시 지정한 암호를 유지한다. 운영 자격 증명을 저장소에 넣지 않는다.
 
@@ -34,13 +36,32 @@ Node.js 22.14 이상과 pnpm 10.32.1을 준비한다. 루트에서 `pnpm install
 
 컨테이너에서는 API와 같은 이미지에 명령만 `node dist/worker.js`로 바꿔 실행한다. 운영 메일 서비스는 AWS 배포 구성(#58)에서 정한다.
 
+## e2e
+
+`pnpm e2e`는 빌드한 API, 알림 작업자, 두 웹 앱을 띄우고 Playwright로 390px 화면을 확인한다. 계정 만들기 흐름(UC-01)은 작업자가 Mailpit에 보낸 인증 메일에서 인증 코드를 읽는다.
+
+1. `pnpm build`로 빌드하고 8080, 3000, 3001 포트를 비워 둔다.
+2. 마이그레이션을 적용한 DB의 DATABASE_URL과 Mailpit의 SMTP_URL을 설정한다. Mailpit 화면 주소가 http://127.0.0.1:8025 가 아니면 MAILPIT_URL도 설정한다.
+3. 처음 한 번 `pnpm exec playwright install chromium`으로 Playwright가 쓰는 브라우저를 받는다.
+4. `pnpm e2e`를 실행한다. 테스트가 만든 계정은 지우지 않으므로 개발 DB 대신 테스트 DB를 쓴다.
+
+~~~sh
+POSTGRES_PORT=55432 POSTGRES_PASSWORD=stage-test MAILPIT_SMTP_PORT=51025 MAILPIT_UI_PORT=58025 \
+  docker compose -p stage-test -f infra/compose.yaml up -d --wait
+DATABASE_URL=postgresql://stage:stage-test@127.0.0.1:55432/stage pnpm db:migrate
+DATABASE_URL=postgresql://stage:stage-test@127.0.0.1:55432/stage SMTP_URL=smtp://127.0.0.1:51025 \
+  MAILPIT_URL=http://127.0.0.1:58025 pnpm e2e
+~~~
+
+CI는 PostgreSQL과 Mailpit 서비스 컨테이너를 띄워 같은 순서로 실행한다.
+
 ## 마이그레이션과 컨테이너
 
-테이블은 컨텍스트 폴더의 `{컨텍스트}.schema.ts`에 있고 apps/api/src/database/schema.ts가 모아 내보낸다. 마이그레이션은 apps/api/drizzle에 있다. 0000은 Drizzle이 생성한 테이블이고, 0001은 Drizzle이 표현하지 못하는 순번의 DEFERRABLE UNIQUE와 진행 이력 트리거를 직접 쓴 것이다([ERD](../architecture/erd.md#drizzle-스키마)).
+테이블은 컨텍스트 폴더의 `{컨텍스트}.schema.ts`에 있고 apps/api/src/database/schema.ts가 모아 내보낸다. 마이그레이션은 apps/api/drizzle에 있다. 0000은 Drizzle이 생성한 테이블이고, 0001은 Drizzle이 표현하지 못하는 순번의 DEFERRABLE UNIQUE와 진행 이력 트리거를 직접 쓴 것이다. 0002는 Drizzle이 생성한 세션 테이블이다([ERD](../architecture/erd.md#drizzle-스키마)).
 
 1. 스키마를 바꾼 뒤 `pnpm db:generate --name {변경 내용}`으로 SQL을 만들고 검토한다. 직접 써야 하는 SQL은 `pnpm db:generate --custom --name {변경 내용}`으로 빈 파일을 만들어 넣는다. 적용한 마이그레이션은 고치지 않는다.
 2. 개발 DB와 다른 Compose 프로젝트로 테스트 DB를 띄운다. 프로젝트 이름이 다르므로 볼륨도 따로 생긴다.
-3. 대상 DATABASE_URL을 확인한 뒤 `pnpm db:migrate`로 적용하고 `pnpm test:db`로 제약조건을 확인한다. DB 테스트는 트랜잭션마다 롤백하므로 행을 남기지 않는다.
+3. 대상 DATABASE_URL을 확인한 뒤 `pnpm db:migrate`로 적용하고 `pnpm test:db`로 제약조건을 확인한다. DB 테스트는 트랜잭션마다 롤백하므로 행을 남기지 않는다. 동시 요청을 확인하는 테스트만 행을 커밋하고 끝나면 지운다. 그래서 테스트 파일은 하나씩 실행한다.
 4. 다 쓴 테스트 DB는 볼륨까지 지운다.
 
 ~~~sh
