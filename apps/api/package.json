@@ -4,8 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch src/main.ts",
+    "dev:worker": "tsx watch src/worker.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
+    "start:worker": "node dist/worker.js",
     "test": "tsx --test test/*.test.ts",
     "test:db": "tsx --test test/db/*.test.ts",
     "typecheck": "tsc --noEmit",
@@ -21,6 +23,7 @@
     "dotenv": "^17.2.3",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.10",
+    "nodemailer": "10.6.11",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
