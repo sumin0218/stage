@@ -1,6 +1,7 @@
 import { Catch, HttpException, Logger, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AppError, publicProblemFields, studioOnlyProblemFields } from './app-error.js';
+import { describeError as describe } from './describe-error.js';
 import { errorCatalog, type ErrorCode } from './error-codes.js';
 
 // Framework errors (unknown route, malformed JSON, oversized body) carry only an HTTP status.
@@ -85,22 +86,6 @@ function isStudio(request: FastifyRequest) {
 // The route pattern, not the URL, so path values and query strings stay out of the log.
 function where(request: FastifyRequest) {
   return `${request.method} ${request.routeOptions?.url ?? '(no route)'} request ${request.id}`;
-}
-
-// Error names, SQLSTATE codes and constraint names down the cause chain. Messages are left out:
-// a query error message holds the SQL text and its parameters, which can include emails and tokens.
-function describe(error: unknown): string {
-  const parts: string[] = [];
-  for (let current = error, depth = 0; current && depth < 5; depth++) {
-    const { code, constraint } = current as { code?: unknown; constraint?: unknown };
-    // The class name: DrizzleQueryError keeps the plain name "Error".
-    let part = current instanceof Error ? current.constructor.name : typeof current;
-    if (typeof code === 'string') part += ` ${code}`;
-    if (typeof constraint === 'string') part += ` constraint=${constraint}`;
-    parts.push(part);
-    current = (current as { cause?: unknown }).cause;
-  }
-  return parts.join(' <- ');
 }
 
 // Stack frames without the first lines, which repeat the message.

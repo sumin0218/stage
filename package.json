@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "turbo run dev",
     "dev:api": "pnpm --filter @stage/api dev",
+    "dev:worker": "pnpm --filter @stage/api dev:worker",
     "test:api": "pnpm --filter @stage/api test",
     "build:api": "pnpm --filter @stage/api build",
     "lint": "turbo run lint",

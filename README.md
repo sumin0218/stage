@@ -31,10 +31,12 @@ pnpm dev
 ## PostgreSQL 연결
 
 1. 루트의 `.env.example`을 `.env`로 복사합니다. 기존 파일이 있으면 필요한 값만 추가합니다.
-2. Docker Compose에서 `pnpm infra:up`을 실행합니다. 로컬 PostgreSQL과 Redis가 시작됩니다. Redis는 향후 실시간 이벤트 전달을 위한 선택 사항입니다.
+2. Docker Compose에서 `pnpm infra:up`을 실행합니다. 로컬 PostgreSQL, Redis와 메일 확인용 Mailpit이 시작됩니다. Redis는 향후 실시간 이벤트 전달을 위한 선택 사항입니다.
 3. PostgreSQL이 준비되면 `pnpm db:check`로 실제 쿼리를 실행하고 `pnpm db:migrate`로 테이블을 만듭니다. 이미 실행 중인 API는 환경 파일을 변경한 뒤 재시작합니다.
 4. [localhost:8080/readyz](http://localhost:8080/readyz)가 200을 반환하는지 확인합니다. DB 주소가 없거나 연결에 실패하면 503을 반환합니다.
 5. 로컬 서비스를 중지할 때는 `pnpm infra:down`을 실행합니다.
+
+인증 메일은 다른 터미널에서 `pnpm dev:worker`로 알림 작업자를 실행하면 [localhost:8025](http://localhost:8025)의 Mailpit에 도착합니다.
 
 DB 주소와 포트를 바꾸는 방법과 테스트 DB에서 마이그레이션을 확인하는 방법은 [운영 문서](docs/operations/README.md)에 있습니다. 테이블은 [ERD](docs/architecture/erd.md)를 따릅니다.
 

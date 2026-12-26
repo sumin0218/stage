@@ -446,9 +446,17 @@ erDiagram
 - 입구는 대표 운영진이 공연 전에 만들고, 입장 담당은 검표할 때 입구를 고르기만 한다([API 설계](api.md#정한-것)).
 - 수동 입장은 연결이 돌아온 뒤 책임자가 입력한 기록이고, 대조한 결과를 `result`에 남긴다. `CHECKED_IN`이면 같은 트랜잭션에서 티켓을 입장 완료로 바꾸고 `method = 'MANUAL'`인 입장 기록을 넣는다. 이미 입장 완료이거나 취소된 티켓은 바꾸지 않고 `ALREADY_CHECKED_IN`이나 `CANCELED`로 표시한다(R34).
 - 책임자가 종이에 무엇을 적을지는 리허설에서 정한다(UC-19). 대조하려면 티켓을 찾아야 하므로 `ticket_id`는 비울 수 없다.
-- 알림 작업자는 `status = 'PENDING' AND next_attempt_at <= statement_timestamp()`인 이벤트를 `FOR UPDATE SKIP LOCKED`로 가져온다. 보낸 뒤 `status = 'PENDING'`일 때만 `SENT`로 바꾼다(R36). 실패하면 `attempt_count`를 올리고 `next_attempt_at`을 미루며, 정한 횟수를 넘으면 `FAILED`로 멈춘다.
-- 처리를 마친 이벤트는 `payload`를 비운다. 받는 사람 이메일과 인증 코드가 메일을 보낸 뒤 DB에 남지 않는다. `last_error_code`에는 메일 서비스의 오류 코드만 적고 응답 원문은 적지 않는다.
+- 알림 작업자는 `status = 'PENDING' AND next_attempt_at <= statement_timestamp()`인 이벤트 가운데 보낼 수 있는 종류를 한 번에 하나씩 `FOR UPDATE SKIP LOCKED`로 가져온다. 메일을 보내는 동안 행 잠금을 쥐고, 보낸 뒤 `status = 'PENDING'`일 때만 `SENT`로 바꾼다(R36). 작업자가 아직 보내지 못하는 종류(#40 전의 `TICKET_ISSUED`)는 `PENDING`으로 남는다.
+- 실패하면 `attempt_count`를 올리고 `next_attempt_at`을 미룬다. 기다리는 시간은 30초에서 시작해 네 배씩 늘고 한 시간을 넘지 않는다. 여덟 번째 실패에서 `FAILED`로 멈춘다. 받는 사람이나 메일 내용을 거부한 5xx 응답은 다시 보내도 같으므로 바로 `FAILED`가 된다. 발신자나 로그인 거부, 연결 실패는 설정을 고치거나 메일 서비스가 돌아오면 지나가므로 다시 시도한다.
+- 만료된 인증 코드는 보내지 않고 `FAILED`로 멈춘다. 메일 서비스가 오래 멈췄다 돌아와도 쓸 수 없는 코드가 한꺼번에 나가지 않는다.
+- 처리를 마친 이벤트는 `payload`를 비운다. 받는 사람 이메일과 인증 코드가 메일을 보낸 뒤 DB에 남지 않는다. `last_error_code`에는 메일 서비스의 오류 코드(`SMTP_451`, `ECONNECTION`)나 작업자가 정한 코드(`EXPIRED`, `INVALID_PAYLOAD`)만 적고 응답 원문은 적지 않는다.
 - 발송 대기 이벤트는 다른 테이블을 가리키지 않는다. 작업자가 다른 컨텍스트를 부르지 않도록 메일에 쓸 값을 `payload`에 모두 담는다([공유하는 식별자](contexts.md#공유하는-식별자)).
+
+| `kind` | `payload` | 기록하는 곳 |
+| --- | --- | --- |
+| `EMAIL_VERIFICATION` | `to`, `verificationCode`, `purpose`(`ACCOUNT`, `ATTENDEE`), `expiresAt` | `auth`의 인증 코드 보내기(UC-01, UC-24–UC-26) |
+| `TICKET_ISSUED` | #40에서 정한다 | 예매·티켓의 발급(UC-24, UC-25) |
+
 - 인덱스: `check_ins(show_id, gate_id)`, `manual_entries(show_id)`, `outbox_events(next_attempt_at) WHERE status = 'PENDING'`, `visit_referrals(show_id, artist_id)`.
 
 ## 열거형
