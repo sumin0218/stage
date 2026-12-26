@@ -15,19 +15,35 @@ const showResolved = args.includes('--all');
 const requested = args.map(Number).filter(Number.isInteger);
 const numbers = requested.length
   ? requested
-  : JSON.parse(gh(['pr', 'list', '--state', 'all', '--limit', '200', '--json', 'number'])).map((pr) => pr.number);
+  : JSON.parse(gh(['pr', 'list', '--state', 'all', '--limit', '1000', '--json', 'number'])).map((pr) => pr.number);
 
-const query = `query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      number title state headRefOid mergeStateStatus
-      comments(last: 100) { nodes { author { login } body } }
-      reviewThreads(first: 100) {
-        nodes { id isResolved path line originalLine comments(first: 1) { nodes { author { login } body url } } }
-      }
-    }
-  }
+const graphql = (query, number, cursor) => {
+  const args = ['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner.login}`, '-f', `name=${name}`, '-F', `number=${number}`];
+  if (cursor) args.push('-f', `cursor=${cursor}`);
+  return JSON.parse(gh(args)).data.repository.pullRequest;
+};
+
+const details = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { number title state headRefOid mergeStateStatus } }
 }`;
+
+// Every node of a pull request connection, page by page. Stopping at the first page would hide
+// a thread or the summary comment on a long pull request and report it as clean.
+function all(connection, fields, number) {
+  const query = `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+    repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+      ${connection}(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { ${fields} } }
+    } }
+  }`;
+  const nodes = [];
+  let cursor;
+  do {
+    const page = graphql(query, number, cursor)[connection];
+    nodes.push(...page.nodes);
+    cursor = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : undefined;
+  } while (cursor);
+  return nodes;
+}
 
 // The summary comment carries the state as JSON in an HTML comment:
 // <!-- codex-review-state:v1 {"code_review":{"commit_sha":"…","status":"completed",…}} -->
@@ -50,13 +66,16 @@ function finding(body) {
 }
 
 for (const number of numbers) {
-  const pr = JSON.parse(
-    gh(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner.login}`, '-f', `name=${name}`, '-F', `number=${number}`]),
-  ).data.repository.pullRequest;
-  const comments = pr.comments.nodes;
+  const pr = graphql(details, number);
+  const comments = all('comments', 'author { login } body', number);
+  const reviewThreads = all(
+    'reviewThreads',
+    'id isResolved path line originalLine comments(first: 1) { nodes { author { login } body url } }',
+    number,
+  );
   const state = reviewState(comments);
   const limited = comments.some((c) => isCodex(c.author?.login) && /usage limits/i.test(c.body));
-  const threads = pr.reviewThreads.nodes.filter((t) => isCodex(t.comments.nodes[0]?.author?.login));
+  const threads = reviewThreads.filter((t) => isCodex(t.comments.nodes[0]?.author?.login));
   const open = threads.filter((t) => !t.isResolved);
 
   const reviewed = state?.commit_sha?.slice(0, 7) ?? '-';
