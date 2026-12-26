@@ -15,7 +15,7 @@
 
 - 식별자는 UUID v7이다. PostgreSQL 17에는 UUID v7 함수가 없으므로 API가 Drizzle의 `$defaultFn`으로 만들어 넣는다. 연결 테이블과 공연마다 한 행인 테이블은 식별자를 따로 두지 않고 복합 기본 키를 쓴다.
 - 유입 테이블만 UUID v4를 쓴다. UUID v7에는 만든 시각이 들어 있어, 같은 트랜잭션에서 발급한 티켓과 이어 볼 수 있기 때문이다(R37).
-- QR 토큰과 초대 링크 토큰은 식별자와 따로 만든다. 32바이트 보안 난수를 base64url로 쓴 43자다. 관객과 대표 운영진에게 다시 보여 줘야 하므로 원문을 저장한다. 인증 비밀값(코드나 링크 값)은 해시만 저장한다. 세 값 모두 로그와 오류 응답에 넣지 않는다.
+- QR 토큰과 초대 링크 토큰은 식별자와 따로 만든다. 32바이트 보안 난수를 base64url로 쓴 43자다. 관객과 대표 운영진에게 다시 보여 줘야 하므로 원문을 저장한다. 인증 비밀값(인증 코드와 인증 토큰)은 해시만 저장한다. 세 값 모두 로그와 오류 응답에 넣지 않는다.
 - 이메일은 소문자로 바꿔 저장하고 CHECK(`email = lower(email)`)로 확인한다. 대소문자만 바꾼 이메일로 계정을 하나 더 만들거나(R1) 티켓을 한 장 더 받는(R28) 일을 막는다.
 - 규칙을 판단하는 시각(예매 오픈, 초대 링크와 인증의 만료)과 진행 기록의 시각은 잠금을 얻은 뒤의 `statement_timestamp()`로 정한다. `now()`는 트랜잭션을 시작한 시각이라 잠금을 기다린 시간을 반영하지 못한다. `created_at` 같은 기록 시각의 기본값은 `now()`다.
 - 시각은 UTC로 저장하고 화면에서 한국 시간으로 보여 준다.
@@ -72,7 +72,7 @@ erDiagram
     uuid id PK
     verification_purpose purpose
     text email "소문자"
-    text secret_hash "코드나 링크 값의 해시"
+    text secret_hash "인증 코드나 인증 토큰의 해시"
     integer attempt_count
     timestamptz expires_at
     timestamptz verified_at "성공한 시각"
@@ -129,8 +129,8 @@ erDiagram
 - 주소 이름은 `^[a-z0-9]+(-[a-z0-9]+)*$` 형식에 60자 이하다. 소문자만 받으므로 대소문자만 다른 주소 이름이 생기지 않는다. 동아리, 아티스트, 공연이 같은 형식을 쓴다.
 - 공연 스태프 한 행은 역할 하나다. 한 계정이 한 공연에서 여러 역할을 맡으면 행이 여럿이다(UC-05). R2는 그 동아리의 `ADMIN` 행을, R3은 그 공연의 `LEAD` 행을 잠근 뒤 센다.
 - `show_staff.club_id`는 공연을 연 동아리다. (`show_id`, `club_id`) 외래 키가 이 값을 공연과 맞추고, (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받는다. 공연 역할을 남긴 채 구성원을 지우면 이 외래 키가 막는다(R4).
-- 이메일 인증은 `verified_at IS NULL`이고 만료 전이며 `attempt_count`가 정한 횟수보다 작을 때만 조건부 UPDATE로 성공한다(R5). 틀린 시도는 `attempt_count`를 올린다.
-- 로그인은 이메일과 비밀번호로 한다. 비밀번호는 argon2id 해시만 저장한다. 공연 당일 메일이 늦어도 스태프가 로그인할 수 있어야 하기 때문이다. 로그인 상태를 유지하는 방식은 [API 명세 설계](https://github.com/sumin0218/stage/issues/8)에서 정한다.
+- 이메일 인증은 `verified_at IS NULL`이고 만료 전이며 `attempt_count`가 정한 횟수보다 작을 때만 조건부 UPDATE로 성공한다(R5). 틀린 시도는 `attempt_count`를 올린다. 성공한 UPDATE는 `secret_hash`를 인증 토큰의 해시로 바꾸고 `expires_at`을 30분 뒤로 옮긴다. 그 뒤로는 `verified_at`이 있고 만료 전인 행만 인증 토큰으로 받는다([API 설계](api.md#이메일-인증)).
+- 로그인은 이메일과 비밀번호로 한다. 비밀번호는 argon2id 해시만 저장한다. 공연 당일 메일이 늦어도 스태프가 로그인할 수 있어야 하기 때문이다. 로그인 상태는 해시만 저장하는 세션 토큰으로 유지한다([API 설계](api.md#운영진-로그인)). 세션 테이블 `account_sessions`는 로그인을 구현할 때 마이그레이션과 함께 더한다.
 - 계정은 이메일 인증에 성공한 뒤 만든다(UC-01). 그래서 계정에는 인증 여부를 나타내는 열이 없다.
 - 인덱스: `club_members(account_id)`, `show_staff(account_id)`, `show_staff(club_id, account_id)`, `email_verifications(email)`.
 
@@ -443,6 +443,7 @@ erDiagram
 
 - 입장 기록의 기본 키가 티켓이므로 티켓 하나에 입장 기록은 하나다(R32). 검표, 현장 발급, 수동 입장 대조가 모두 이 테이블에 쓰고 `method`로 나눈다. 입구별 입장 현황과 현장 발급 집계가 이 열을 센다.
 - 복합 외래 키가 입장 기록의 티켓과 입구를 같은 공연으로 맞춘다. 다른 공연의 티켓으로 입장 기록을 만들 수 없다.
+- 입구는 대표 운영진이 공연 전에 만들고, 입장 담당은 검표할 때 입구를 고르기만 한다([API 설계](api.md#정한-것)).
 - 수동 입장은 연결이 돌아온 뒤 책임자가 입력한 기록이고, 대조한 결과를 `result`에 남긴다. `CHECKED_IN`이면 같은 트랜잭션에서 티켓을 입장 완료로 바꾸고 `method = 'MANUAL'`인 입장 기록을 넣는다. 이미 입장 완료이거나 취소된 티켓은 바꾸지 않고 `ALREADY_CHECKED_IN`이나 `CANCELED`로 표시한다(R34).
 - 책임자가 종이에 무엇을 적을지는 리허설에서 정한다(UC-19). 대조하려면 티켓을 찾아야 하므로 `ticket_id`는 비울 수 없다.
 - 알림 작업자는 `status = 'PENDING' AND next_attempt_at <= statement_timestamp()`인 이벤트를 `FOR UPDATE SKIP LOCKED`로 가져온다. 보낸 뒤 `status = 'PENDING'`일 때만 `SENT`로 바꾼다(R36). 실패하면 `attempt_count`를 올리고 `next_attempt_at`을 미루며, 정한 횟수를 넘으면 `FAILED`로 멈춘다.
@@ -667,4 +668,4 @@ R11의 쿼리는 순번이 겹치지 않고 1 이상이라는 제약조건 위�
 - PostgreSQL 18로 올리면 UUID v7을 DB 기본값 `uuidv7()`로 만든다.
 - 인증 이메일당 유효 티켓 한 장(R28)은 같은 메일함으로 가는 다른 주소(`+` 별칭)까지 막지 못한다. 실제 공연에서 문제가 되면 이메일 정규화 규칙을 정한다.
 - 관객 정보 삭제 일정이 정해지면 개인정보 열의 정리 방법을 더한다.
-- 로그인 상태를 유지하는 방식과 입구를 만드는 권한은 [API 명세 설계](https://github.com/sumin0218/stage/issues/8)에서 정한다.
+- 로그인을 구현할 때 `account_sessions`(세션 토큰 해시, 계정, 만료 시각, 마지막 사용 시각)를 더한다([API 설계](api.md#운영진-로그인)).

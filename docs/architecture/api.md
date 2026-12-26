@@ -1,0 +1,376 @@
+# API 설계
+
+[OpenAPI 명세](openapi.yaml)의 모든 경로에 함께 적용하는 규칙이다. 경로마다의 요청과 응답은 명세에 있다. 용어는 [도메인 용어 사전](../domain/glossary.md)을, 규칙 번호(R1–R37)는 [Aggregate와 비즈니스 규칙](../domain/aggregates.md)을, 유스케이스 번호는 [요구사항과 유스케이스](../domain/use-cases.md)를 따른다. 결정 이유와 검토한 대안은 [ADR 0006](../adr/0006-api-contract.md)에 있다.
+
+## 경로 규칙
+
+- 관객 API는 `/public`, 운영 API는 `/studio`로 시작한다([관객 API와 운영 API](contexts.md#관객-api와-운영-api)). 상태 확인 경로 `/actuator/health`, `/readyz`는 그대로 둔다.
+- 경로에 버전을 넣지 않는다. 세 앱이 한 저장소에서 같은 명세로 만든 타입을 쓰고 함께 배포된다.
+- 경로의 리소스 이름은 kebab-case 복수형이다(`/invite-links`, `/check-ins`). 경로 변수와 JSON 필드는 용어 사전의 코드 이름을 camelCase로 쓴다(`{showId}`, `cueSheetVersion`).
+- 공연 페이지와 출연자 페이지만 주소 이름으로 찾는다(`/public/clubs/{clubSlug}/shows/{showSlug}`). 나머지 경로는 응답에 담긴 `showId` 같은 식별자로 부른다.
+- 상태를 바꾸는 명령은 대상 아래의 동사 경로에 POST로 보낸다(`/segments/{segmentId}/start`, `/publish`, `/cancel`). 동사는 용어 사전의 동작 이름이다.
+- QR 토큰, 초대 링크 토큰, 인증 코드, 인증 토큰, 세션 토큰, 이메일은 경로와 쿼리에 넣지 않고 본문이나 헤더로 보낸다. 접근 로그에 남지 않게 하기 위해서다.
+- 시각은 UTC ISO 8601 문자열(`2026-12-26T10:30:00Z`)이고, 길이와 지연은 초 단위 정수다.
+- 만들면 201, 명령과 조회는 200, 지우면 204로 답한다. 요청 키나 인증 이메일로 이미 있던 티켓을 돌려줄 때는 200이다.
+- 목록은 예매 명단만 커서로 나눈다(`cursor`, `limit`, `nextCursor`). 나머지 목록은 공연 하나 크기라 한 번에 준다.
+
+## 인증과 권한
+
+두 웹 앱은 서버에서 API를 부른다([실행 구조](README.md)). 세션 토큰과 인증 토큰은 웹 서버가 httpOnly, Secure, SameSite=Lax 쿠키에 담아 두고 API 요청의 `Authorization: Bearer` 헤더로 옮긴다. 브라우저 스크립트, URL, 분석 로그에는 넣지 않는다. API는 쿠키를 읽지 않으므로, 쿠키를 받는 웹 서버가 요청의 Origin을 확인한다. 브라우저가 API에 직접 연결하는 곳은 토큰이 필요 없는 [실시간 진행 화면](#실시간-진행-화면)뿐이다.
+
+| 대상 | 받는 방법 | 담는 곳 | 만료 |
+| --- | --- | --- | --- |
+| 관객 | 이메일 인증으로 받은 인증 토큰 | 예매, 초대 링크 사용, 다시 열기, 취소 | 인증 코드를 확인한 뒤 30분 |
+| 운영진과 스태프 | 로그인으로 받은 세션 토큰 | `/studio`의 나머지 경로 | 마지막으로 쓴 뒤 7일, 로그인한 뒤 30일 가운데 이른 때 |
+| 계정을 만드는 사람 | 이메일 인증으로 받은 인증 토큰 | 계정 만들기 요청의 본문 | 인증 코드를 확인한 뒤 30분 |
+
+### 이메일 인증
+
+이메일 인증은 링크가 아니라 여섯 자리 인증 코드로 한다(A2를 정했다).
+
+~~~mermaid
+sequenceDiagram
+  participant W as 관객 웹 서버
+  participant A as API
+  participant M as 알림 작업자
+  W->>A: POST /public/email-verifications {email}
+  A-->>W: 202 {verificationId, expiresAt, resendAvailableAt}
+  A--)M: 발송 대기 이벤트 EMAIL_VERIFICATION
+  M--)W: 인증 메일(인증 코드)
+  W->>A: POST /public/email-verifications/{verificationId}/confirm {verificationCode}
+  A-->>W: 200 {verificationToken, expiresAt}
+  W->>A: POST /public/shows/{showId}/bookings (Authorization: Bearer 인증 토큰)
+~~~
+
+- 인증 코드는 10분 동안 다섯 번까지 입력할 수 있다(R5). 틀리면 남은 횟수를 알린다.
+- 같은 이메일의 인증 요청은 60초에 한 번, 24시간에 열 번까지 받는다. 넘으면 `RATE_LIMITED`와 `Retry-After`로 답한다. 새 코드를 보내면 그 이메일의 확인 전 코드는 모두 만료된다. 이메일 하나를 노려 코드를 맞히는 시도를 하루 50번 안으로 묶는다.
+- 확인에 성공하면 인증 행의 코드 해시를 인증 토큰의 해시로 바꾸고 만료 시각을 30분 뒤로 옮긴다([ERD](erd.md#계정과-권한-동아리)). 인증 토큰은 인증 ID를 담고 있어 서버가 기본 키로 행을 찾는다.
+- 인증 토큰은 만료 전까지 여러 번 쓴다. 예매한 뒤 바로 다시 열거나 취소할 수 있다.
+- 관객 인증(`ATTENDEE`)의 토큰은 관객 API에서만, 계정 인증(`ACCOUNT`)의 토큰은 계정 만들기에서만 쓴다.
+- 관객 인증 요청은 그 이메일에 티켓이 있는지와 관계없이 202로 답한다. 계정 인증 요청은 계정이 있는 이메일이면 `EMAIL_ALREADY_REGISTERED`로 답해 로그인으로 안내한다(UC-01).
+
+### 운영진 로그인
+
+- 계정은 계정 인증 토큰, 이름, 비밀번호로 만들고 바로 로그인한다(UC-01). 비밀번호는 argon2id 해시로만 저장한다.
+- 로그인하면 세션 토큰을 받는다. QR 토큰처럼 32바이트 보안 난수를 base64url로 쓴 43자이고, 서버는 해시만 저장한다.
+- 사용 시각은 한 시간에 한 번까지만 갱신한다. 공연 당일 계속 쓰는 동안에는 만료되지 않는다.
+- 로그아웃하면 세션을 지운다. 다른 기기의 세션은 남는다.
+- 로그인 실패가 이어지면 `RATE_LIMITED`로 늦춘다. 공연 당일 다른 사람이 일부러 틀려 스태프를 막지 못하도록 이메일 하나만 보고 잠그지 않는다. 기준은 로그인 구현에서 정한다.
+- 세션을 저장할 `account_sessions` 테이블은 로그인 구현(UC-01)에서 [ERD](erd.md)와 마이그레이션에 함께 더한다.
+
+### 공연별 권한
+
+운영 경로마다 필요한 역할을 명세의 `x-stage-roles`에 적었다. 그 가운데 하나만 있으면 된다.
+
+| 값 | 뜻 |
+| --- | --- |
+| `ACCOUNT` | 로그인한 계정 |
+| `CLUB_MEMBER` | 그 동아리의 구성원. 동아리 역할은 묻지 않는다 |
+| `ADMIN` | 그 동아리의 동아리 관리자 |
+| `SHOW_STAFF` | 그 공연에서 공연 역할이 하나라도 있는 계정 |
+| `LEAD`, `STAGE_MANAGER`, `DOOR_STAFF` | 그 공연에서 그 공연 역할을 받은 계정 |
+
+- 서버는 요청마다 DB에서 그 동아리와 공연의 역할을 확인한다. 세션에는 역할을 담지 않는다. 그래서 역할을 회수하거나 구성원을 제외하면 다음 요청부터 막힌다.
+- 대표 운영진도 진행 명령과 검표를 하려면 무대 담당이나 입장 담당 역할을 함께 받는다([역할별 운영 API](contexts.md#역할별-운영-api)).
+- 세션 토큰이 없거나 만료되면 401 `UNAUTHENTICATED`, 역할이 없으면 403 `FORBIDDEN`, 공연이 없으면 404 `NOT_FOUND`다. 관객 API는 작성 중인 공연도 404로 답해 있는지조차 알리지 않는다.
+
+## 오류 응답
+
+오류는 `application/problem+json`으로 보낸다. [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) 형식에 `code`를 더했고 `type`은 쓰지 않는다.
+
+~~~json
+{
+  "code": "CUE_SHEET_VERSION_CONFLICT",
+  "title": "다른 사람이 먼저 큐시트를 저장했습니다.",
+  "status": 409,
+  "cueSheet": { "cueSheetVersion": 6, "segments": [] }
+}
+~~~
+
+- 화면은 `code`로만 분기한다. `title`은 코드마다 정한 짧은 문장이고, `detail`은 상황을 더 설명할 때만 담는다.
+- 응답에는 비밀값(QR 토큰, 초대 링크 토큰, 인증 코드와 토큰, 세션 토큰), SQL 오류 원문, 관객 이메일을 넣지 않는다.
+- 관객 API는 `Problem`을, 운영 API는 운영 필드를 더한 `StudioProblem`을 쓴다. 운영 필드는 관객 응답에 섞이지 않는다.
+
+### 오류 코드
+
+공통
+
+| 코드 | HTTP | 언제 | 함께 담는 필드 |
+| --- | --- | --- | --- |
+| `VALIDATION_FAILED` | 400 | 요청 형식이 맞지 않는다. 요청 키가 없는 예매도 여기에 든다 | `errors` |
+| `UNAUTHENTICATED` | 401 | 세션 토큰이나 인증 토큰이 없거나 만료됐다 | — |
+| `INVALID_CREDENTIALS` | 401 | 로그인 이메일과 비밀번호가 맞지 않는다 | — |
+| `FORBIDDEN` | 403 | 그 동아리나 공연에서 필요한 역할이 없다 | — |
+| `NOT_FOUND` | 404 | 경로의 대상이 없거나 관객에게 보이지 않는다 | — |
+| `REFERENCE_NOT_FOUND` | 422 | 본문이 가리키는 대상이 없다. 동아리에 없는 아티스트, 공연에 없는 무대나 입구, 출연자가 아닌 아티스트 | `field` |
+| `ALREADY_EXISTS` | 409 | 주소 이름(R6, R8), 입구 이름, 구성원이 이미 있다 | `field` |
+| `RATE_LIMITED` | 429 | 요청이 너무 잦다 | `Retry-After` 헤더 |
+| `INTERNAL_ERROR` | 500 | 서버 오류 | — |
+| `SERVICE_UNAVAILABLE` | 503 | DB에 연결할 수 없다 | — |
+
+계정과 동아리
+
+| 코드 | HTTP | 언제 | 함께 담는 필드 |
+| --- | --- | --- | --- |
+| `EMAIL_ALREADY_REGISTERED` | 409 | 계정이 있는 이메일로 계정을 만들려 한다(R1) | — |
+| `VERIFICATION_CODE_MISMATCH` | 422 | 인증 코드가 틀렸다 | `remainingAttempts` |
+| `VERIFICATION_EXPIRED` | 410 | 인증 코드가 만료됐거나 시도 횟수를 넘었거나 이미 확인했다(R5). 새 코드를 요청한다 | — |
+| `ACCOUNT_NOT_FOUND` | 422 | 계정이 없는 이메일을 구성원으로 추가하려 한다(UC-02) | — |
+| `NOT_CLUB_MEMBER` | 422 | 그 동아리 구성원이 아닌 계정에 공연 역할을 주려 한다(R4) | — |
+| `LAST_ADMIN` | 409 | 마지막 동아리 관리자를 해제하거나 제외하려 한다(R2) | — |
+| `LAST_LEAD` | 409 | 마지막 대표 운영진의 역할을 회수하거나 그 계정을 제외하려 한다(R3) | `showIds` |
+| `ARTIST_IN_USE` | 409 | 출연, 초대 한도, 초대 링크, 유입이 남은 아티스트를 지우려 한다(R7) | — |
+
+공연과 큐시트
+
+| 코드 | HTTP | 언제 | 함께 담는 필드 |
+| --- | --- | --- | --- |
+| `INVALID_SHOW_STATUS` | 409 | 지금 공연 상태에서 할 수 없다. 게시 전의 진행·검표, 종료 뒤의 편집·예매·취소·검표, 다시 게시(R9, R16, R33) | `showStatus` |
+| `PUBLISH_REQUIREMENTS_MISSING` | 422 | 게시하는 데 필요한 일시나 공연장이 없다 | `missingFields` |
+| `TICKETING_MODE_LOCKED` | 409 | 게시한 뒤 예매 방식을 바꾸려 한다(R10) | — |
+| `TICKETING_DISABLED` | 409 | 예매 없는 공연에서 티켓 기능을 부른다 | — |
+| `CUE_SHEET_VERSION_CONFLICT` | 409 | 요청자가 본 큐시트 버전이 최신이 아니다(R14) | `cueSheet` 또는 `live` |
+| `SEGMENT_ORDER_LOCKED` | 409 | 시작했거나 생략한 무대를 옮기거나 지우거나, 그 앞에 무대를 넣으려 한다(R13) | — |
+| `LIVE_REORDER_REQUIRED` | 409 | 진행이 시작된 공연에서 큐시트 저장으로 무대의 앞뒤를 바꾸려 한다 | — |
+| `PERFORMER_NOT_FOUND` | 404 | 그 공연에 출연이 없는 아티스트의 출연자 페이지를 연다(UC-20) | — |
+
+실시간 진행
+
+| 코드 | HTTP | 언제 | 함께 담는 필드 |
+| --- | --- | --- | --- |
+| `NOT_NEXT_SEGMENT` | 409 | 다음 무대가 아닌 무대를 시작하거나 생략하려 한다(R15) | `live` |
+| `LIVE_STATE_CONFLICT` | 409 | 요청자가 본 현재 무대나 마지막 진행 이력이 지금과 다르다(R15, R20) | `live` |
+| `SEGMENT_NOT_LIVE` | 409 | 공연 중이 아닌 무대를 종료하려 한다 | `live` |
+| `LIVE_SEGMENT_EXISTS` | 409 | 공연 중인 무대가 있는데 공연을 종료하려 한다(R16) | — |
+| `CORRECTION_NOT_ALLOWED` | 409 | 아직 정정하지 않은 가장 최근 시작·종료·생략 기록이 아닌 기록을 되돌리려 한다(R20) | `live` |
+| `CORRECTION_TIME_INVALID` | 422 | 고친 시각이 앞뒤 기록과 겹치거나, 시각이 없는 기록의 시각을 고치려 한다(R21) | — |
+
+예매·티켓
+
+| 코드 | HTTP | 언제 | 함께 담는 필드 |
+| --- | --- | --- | --- |
+| `INVENTORY_NOT_CONFIGURED` | 409 | 티켓 배정 설정 전에 초대 링크나 현장 발급을 요청한다 | — |
+| `CAPACITY_EXCEEDED` | 422 | 배정량 합이 정원을 넘는다(R22) | — |
+| `INVITE_QUOTA_OVER_ALLOCATION` | 422 | 초대 한도 합이 출연자 초대 배정량을 넘는다(R24) | — |
+| `ALLOCATION_BELOW_USAGE` | 409 | 배정량을 그 유형의 유효 티켓과 확보분보다 작게 줄이려 한다(R23) | `ticketType`, `minimum` |
+| `INSUFFICIENT_REMAINING` | 409 | 초대 링크 만들기나 현장 발급에서 그 유형의 잔량이 모자란다(R23) | `ticketType`, `remaining` |
+| `INVITE_QUOTA_EXCEEDED` | 409 | 출연자의 초대 한도를 넘는 초대 링크를 만들려 한다(R24) | `artistId`, `remaining` |
+| `BOOKING_NOT_OPEN` | 409 | 예매 오픈 전이거나 일반 예매 배정량이 없다(R26) | `bookingOpensAt` |
+| `SOLD_OUT` | 409 | 일반 예매 잔량이 0이다(R23) | — |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | 같은 요청 키에 다른 인증 이메일을 담았다(R31) | — |
+| `INVITE_LINK_UNAVAILABLE` | 410 | 만료됐거나 사용됐거나 무효가 된 초대 링크다(R27) | `reason` |
+
+검표와 티켓 상태
+
+| 코드 | HTTP | 언제 | 함께 담는 필드 |
+| --- | --- | --- | --- |
+| `ALREADY_CHECKED_IN` | 409 | 입장 완료된 티켓을 검표하거나 취소하려 한다(D3, R29) | `ticketType`, `checkedInAt`, `gateName` |
+| `TICKET_CANCELED` | 409 | 취소된 티켓을 검표하거나 다시 취소하려 한다(R29) | `ticketType` |
+| `TICKET_WRONG_SHOW` | 409 | 다른 공연의 티켓을 검표한다(R33) | — |
+| `TICKET_NOT_FOUND` | 404 | 알 수 없는 QR 토큰이거나, 그 인증 이메일의 티켓이 없다 | — |
+
+관객이 다시 취소하면 `TICKET_CANCELED`, 입장한 뒤 취소하면 `ALREADY_CHECKED_IN`을 받는다. 관객 응답에는 `ticketType`, `checkedInAt`, `gateName`을 담지 않는다.
+
+## 요청 키
+
+일반 예매(`POST /public/shows/{showId}/bookings`)와 현장 발급(`POST /studio/shows/{showId}/walk-ins`)은 `Idempotency-Key` 헤더가 있어야 한다.
+
+- 값은 16–64자의 영문, 숫자, `-`, `_`다. 화면은 예매나 발급 버튼을 누를 때 UUID v4를 하나 만들고, 응답을 받지 못해 다시 보낼 때 같은 값을 쓴다.
+- 키는 공연마다 따로다. 공연이 끝날 때까지 지우지 않는다([ERD](erd.md#정한-것)).
+- 같은 키로 다시 보내면 처음 돌려준 티켓을 200으로 돌려준다. 그 사이 티켓이 취소됐으면 취소된 티켓을 돌려주고 새로 발급하지 않는다(R31).
+- 같은 키에 다른 인증 이메일을 담으면 `IDEMPOTENCY_KEY_REUSED`로 거부한다. 현장 발급에는 이메일이 없어 키만 본다.
+- 매진처럼 발급하지 못한 요청은 키가 남지 않는다. 같은 키로 다시 보내면 처음부터 다시 판단한다.
+- 같은 키의 요청이 동시에 오면 나중 요청은 앞 요청이 끝나기를 기다렸다가 그 티켓을 받는다.
+- 초대 링크 사용은 링크가 한 번만 쓰이므로(R27) 요청 키가 없다. 같은 인증 이메일로 다시 보내면 그 링크로 받은 티켓을 돌려준다.
+
+## 큐시트 버전
+
+- 큐시트 조회(`GET /studio/shows/{showId}/cue-sheet`)는 `cueSheetVersion`을 함께 준다.
+- 큐시트 저장(`PUT /studio/shows/{showId}/cue-sheet`)은 요청자가 본 `cueSheetVersion`과 무대 전체를 보낸다. 배열 순서가 순번이다. `segmentId`가 없는 무대는 새 무대이고, 보내지 않은 기존 무대는 지운다.
+- 서버는 큐시트 루트를 잠근 뒤 버전을 비교하고, 같으면 R13을 지금 상태로 검사한 뒤 반영하며 버전을 하나 올린다(R14). 다르면 `CUE_SHEET_VERSION_CONFLICT`와 최신 큐시트(`cueSheet`)를 돌려준다.
+- 응답을 받지 못해 같은 저장을 다시 보내면 버전이 이미 올라 충돌이 된다. 화면은 받은 최신 큐시트에서 자기 변경이 반영됐는지 확인한다.
+- 공연 중 순서 변경은 큐시트 저장이 아니라 진행 명령(`POST /studio/shows/{showId}/segments/{segmentId}/reorder`)으로 한다. 순서 변경과 그 진행 이력을 함께 커밋해야 하는데(R19), 큐시트 저장을 받는 `show`는 진행 이력을 쓰지 않기 때문이다. 그래서 시작했거나 생략한 무대가 있으면 큐시트 저장은 기존 무대의 앞뒤를 바꾸지 못한다(`LIVE_REORDER_REQUIRED`). 새 무대를 넣거나 시작하지 않은 무대를 지우거나 내용을 고치는 저장은 된다.
+- 순서 변경도 요청자가 본 큐시트 버전을 담고 버전을 올린다. 충돌하면 최신 진행 상태(`live`)를 돌려준다.
+- 무대 시작·종료·생략과 정정은 버전을 보내지도 올리지도 않는다.
+
+## 진행 명령
+
+진행 명령은 모두 큐시트 루트를 잠근 뒤 판단하고, 결과로 최신 진행 상태(`StudioLiveStatus`)를 200으로 돌려준다. 게시되지 않았거나 종료된 공연에는 `INVALID_SHOW_STATUS`로 답한다(R16).
+
+| 명령 | 경로 | 요청에 담는 것 | 이미 그 상태일 때 | 거부 |
+| --- | --- | --- | --- | --- |
+| 시작 | `POST …/segments/{segmentId}/start` | 요청자가 본 현재 무대 `currentSegmentId`(없으면 null) | 공연 중이면 기록 없이 현재 상태 | 본 현재 무대가 다르면 `LIVE_STATE_CONFLICT`, 다음 무대가 아니면 `NOT_NEXT_SEGMENT` |
+| 종료 | `POST …/segments/{segmentId}/end` | — | 완료면 기록 없이 현재 상태 | 공연 중이 아니면 `SEGMENT_NOT_LIVE` |
+| 생략 | `POST …/segments/{segmentId}/skip` | — | 생략이면 기록 없이 현재 상태 | 다음 무대가 아니면 `NOT_NEXT_SEGMENT` |
+| 순서 변경 | `POST …/segments/{segmentId}/reorder` | `cueSheetVersion`, 옮길 순번 `position` | — | `CUE_SHEET_VERSION_CONFLICT`, `SEGMENT_ORDER_LOCKED` |
+| 정정 | `POST …/live-logs/{logId}/correct` | 요청자가 본 `lastSequence`, 시각만 고치면 `effectiveAt` | — | `LIVE_STATE_CONFLICT`, `CORRECTION_NOT_ALLOWED`, `CORRECTION_TIME_INVALID` |
+
+- 정정 요청에 `effectiveAt`이 없으면 상태를 되돌리는 정정(R20), 있으면 시각만 고치는 정정(R21)이다. 시각 정정은 시작과 종료 기록에만 한다.
+- 진행 명령과 큐시트 저장이 커밋되면 `live`가 [실시간 진행 화면](#실시간-진행-화면)에 새 스냅숏을 보낸다(Q4).
+
+## 실시간 진행 화면
+
+관객 화면은 `GET /public/shows/{showId}/live/stream`에 SSE(`text/event-stream`)로 연결한다. 같은 내용을 한 번만 받는 `GET /public/shows/{showId}/live`도 있다. 서버에서 첫 화면을 그리거나 [과제 C](../planning/README.md#과제-c-실시간-공연-상태-전달)에서 폴링과 비교할 때 쓴다. 이벤트 하나의 이름과 데이터는 명세의 `LiveStreamEvent`다.
+
+| 이벤트 | 데이터 | 보내는 때 |
+| --- | --- | --- |
+| `snapshot` | `LiveView`. 현재 무대, 다음 무대, 지연, 큐시트 버전, 무대마다 상태·예정 시각·예상 시각 | 연결 직후, 진행 명령·큐시트 저장이 커밋된 뒤, 그리고 30초마다 |
+| `ended` | `LiveEnded`. 공연 ID와 종료 시각 | 공연이 종료되면 한 번 보내고 연결을 닫는다 |
+
+~~~text
+retry: 4750
+event: snapshot
+data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegmentId":"…","nextSegmentId":"…","delay":720,"generatedAt":"2026-12-26T10:37:00Z","segments":[…]}
+
+~~~
+
+- 스냅숏은 바뀐 부분이 아니라 지금 상태 전체다. 무대 하나가 시작되면 뒤 무대의 예상 시각이 모두 바뀌므로 변경분도 전체와 크기가 비슷하다. 화면은 받은 스냅숏으로 이전 상태를 덮어쓴다.
+- 재동기화는 다시 연결했을 때 서버가 먼저 보내는 스냅숏으로 한다. 이벤트 ID와 `Last-Event-ID`로 놓친 이벤트를 다시 보내지 않는다.
+- 30초마다 보내는 스냅숏이 연결 확인을 겸한다. 현재 무대가 예상 길이를 넘기면 진행 명령이 없어도 예상 시각과 지연이 늘어나는데, 이 값도 30초 안에 화면에 닿는다. 여러 서버 사이의 변경 신호를 놓쳐도 30초 안에 PostgreSQL의 최신 상태로 다시 맞는다.
+- 화면은 받은 스냅숏의 `generatedAt`을 마지막 갱신 시각(`lastSyncedAt`)으로 보여 준다. 45초 동안 아무 이벤트도 받지 못하면 연결이 끊긴 것으로 보고 마지막 갱신 시각을 띄운 뒤 다시 연결한다.
+- `retry`는 연결마다 2–8초 사이의 임의 값이다. 서버가 다시 시작해도 5,000개 연결(Q3)이 한꺼번에 다시 붙지 않는다.
+- 종료된 공연의 스트림은 204로 답한다. 브라우저의 EventSource는 204를 받으면 다시 연결하지 않는다. 작성 중이거나 없는 공연은 404다.
+- 서버는 공연마다 스냅숏을 한 번 만들어 그 공연의 연결에 함께 보내고, 만드는 일은 차례로 한다. 늦게 만든 스냅숏이 먼저 만든 스냅숏보다 오래된 상태를 담지 않는다. 여러 서버에서는 Redis로 공연 ID만 담은 변경 신호를 전하고, 각 서버가 PostgreSQL에서 스냅숏을 만든다.
+- 운영 화면은 같은 스트림을 변경 신호로 쓰고 운영 API로 다시 조회한다. 스트림에는 운영 전용 정보가 없다.
+
+## 관객 응답
+
+관객 API의 응답 스키마는 보여 줄 필드만 골라 따로 정의했다([관객 응답에서 빼는 필드](contexts.md#관객-응답에서-빼는-필드)). 운영 스키마를 참조하지 않는다.
+
+| 스키마 | 쓰는 곳 | 빼는 것 |
+| --- | --- | --- |
+| `ShowPage`, `ShowSummary` | 공연 페이지, 출연자 페이지, 초대 링크 확인 | 정원, 배정량, 확보분, 잔량, 초대 한도, 공연 스태프. 예매는 `BookingStatus`로만 알린다 |
+| `SetlistSegment`, `LiveSegment` | 셋리스트, 실시간 진행 화면 | 운영 전용 정보, 예상 길이, 전환 시간, 실제 시작·종료 기록 |
+| `PublicArtist`, `PublicArtistRef` | 출연자와 출연 | 공개 동의가 없는 사진과 소개(null), 동의 여부 |
+| `LiveView` | 실시간 진행 화면 | 진행 이력과 그 번호, 기록한 계정 |
+| `AttendeeTicket` | 예매, 초대 링크 사용, 다시 열기, 취소 | 인증 이메일. QR 토큰은 발급 상태일 때만 담는다 |
+| `Problem` | 관객 API의 오류 | 운영 오류 필드 |
+
+- 운영진의 공연 페이지 미리보기(`GET /studio/shows/{showId}/preview`)도 `ShowPage`를 그대로 돌려준다. 미리보기에서 보이는 것이 게시한 뒤 관객이 보는 것과 같다.
+- `apps/api/test/openapi.test.ts`가 관객 경로의 응답에 빼야 할 필드 이름이 없는지, 운영 스키마를 참조하지 않는지 검사한다. 운영 경로에는 `x-stage-roles`와 세션 토큰 요구가 있는지도 본다.
+
+## 경로 목록
+
+모든 운영 경로는 세션 토큰이 필요하다. 계정 만들기와 로그인, 계정 인증만 예외다.
+
+### 계정과 권한 `auth`
+
+| 메서드와 경로 | 하는 일 | 역할 | UC |
+| --- | --- | --- | --- |
+| `POST /public/email-verifications` | 관객 인증 코드 보내기 | — | UC-24–UC-26 |
+| `POST /public/email-verifications/{verificationId}/confirm` | 관객 인증 코드 확인, 인증 토큰 받기 | — | UC-24–UC-26 |
+| `POST /studio/email-verifications` | 계정 인증 코드 보내기 | — | UC-01 |
+| `POST /studio/email-verifications/{verificationId}/confirm` | 계정 인증 코드 확인 | — | UC-01 |
+| `POST /studio/accounts` | 계정 만들기 | — | UC-01 |
+| `POST /studio/sessions` | 로그인 | — | UC-01 |
+| `DELETE /studio/sessions/current` | 로그아웃 | `ACCOUNT` | UC-01 |
+| `GET /studio/me` | 내 계정, 동아리, 역할이 있는 공연 | `ACCOUNT` | UC-01 |
+| `GET /studio/shows/{showId}/staff` | 공연 스태프 목록 | `LEAD` | UC-05 |
+| `PUT /studio/shows/{showId}/staff/{accountId}/roles/{role}` | 공연 역할 주기 | `LEAD` | UC-05 |
+| `DELETE /studio/shows/{showId}/staff/{accountId}/roles/{role}` | 공연 역할 회수 | `LEAD` | UC-05 |
+
+### 동아리 `club`
+
+| 메서드와 경로 | 하는 일 | 역할 | UC |
+| --- | --- | --- | --- |
+| `POST /studio/clubs` | 동아리 만들기 | `ACCOUNT` | UC-02 |
+| `GET /studio/clubs/{clubId}` | 동아리 정보 | `CLUB_MEMBER` | UC-02 |
+| `GET /studio/clubs/{clubId}/members` | 구성원 목록 | `CLUB_MEMBER` | UC-02 |
+| `POST /studio/clubs/{clubId}/members` | 구성원 추가 | `ADMIN` | UC-02 |
+| `PATCH /studio/clubs/{clubId}/members/{accountId}` | 동아리 관리자 지정·해제 | `ADMIN` | UC-02 |
+| `DELETE /studio/clubs/{clubId}/members/{accountId}` | 구성원 제외 | `ADMIN` | UC-02 |
+| `GET /studio/clubs/{clubId}/artists` | 아티스트 목록 | `CLUB_MEMBER` | UC-03 |
+| `POST /studio/clubs/{clubId}/artists` | 아티스트 등록 | `CLUB_MEMBER` | UC-03 |
+| `PATCH /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 수정 | `CLUB_MEMBER` | UC-03 |
+| `DELETE /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 삭제 | `CLUB_MEMBER` | UC-03 |
+
+### 공연 `show`
+
+| 메서드와 경로 | 하는 일 | 역할 | UC |
+| --- | --- | --- | --- |
+| `GET /public/clubs/{clubSlug}/shows/{showSlug}` | 공연 페이지 | — | UC-22 |
+| `GET /public/clubs/{clubSlug}/shows/{showSlug}/performers/{artistSlug}` | 출연자 페이지 | — | UC-20–UC-22 |
+| `POST /studio/clubs/{clubId}/shows` | 공연 만들기 | `CLUB_MEMBER` | UC-04 |
+| `GET /studio/shows/{showId}` | 공연 정보 | `SHOW_STAFF` | UC-04, UC-07 |
+| `PATCH /studio/shows/{showId}` | 공연 정보와 공연 페이지 설정 수정 | `LEAD` | UC-04, UC-07 |
+| `GET /studio/shows/{showId}/preview` | 공연 페이지 미리보기 | `SHOW_STAFF` | UC-07 |
+| `POST /studio/shows/{showId}/publish` | 게시 | `LEAD` | UC-07 |
+| `POST /studio/shows/{showId}/end` | 공연 종료 | `LEAD` | UC-13 |
+| `GET /studio/shows/{showId}/cue-sheet` | 큐시트 조회 | `LEAD`, `STAGE_MANAGER` | UC-06 |
+| `PUT /studio/shows/{showId}/cue-sheet` | 큐시트 저장 | `LEAD`, `STAGE_MANAGER` | UC-06 |
+
+### 실시간 진행 `live`
+
+| 메서드와 경로 | 하는 일 | 역할 | UC |
+| --- | --- | --- | --- |
+| `GET /public/shows/{showId}/live` | 진행 상태 한 번 받기 | — | UC-27 |
+| `GET /public/shows/{showId}/live/stream` | 실시간 진행 화면 SSE | — | UC-21, UC-27 |
+| `GET /studio/shows/{showId}/live` | 운영 진행 상태 | `LEAD`, `STAGE_MANAGER` | UC-14 |
+| `POST /studio/shows/{showId}/segments/{segmentId}/start` | 무대 시작 | `STAGE_MANAGER` | UC-14 |
+| `POST /studio/shows/{showId}/segments/{segmentId}/end` | 무대 종료 | `STAGE_MANAGER` | UC-14 |
+| `POST /studio/shows/{showId}/segments/{segmentId}/skip` | 생략 | `STAGE_MANAGER` | UC-14 |
+| `POST /studio/shows/{showId}/segments/{segmentId}/reorder` | 공연 중 순서 변경 | `STAGE_MANAGER` | UC-15 |
+| `GET /studio/shows/{showId}/live-logs` | 진행 이력 | `LEAD`, `STAGE_MANAGER` | UC-16 |
+| `POST /studio/shows/{showId}/live-logs/{logId}/correct` | 정정 | `STAGE_MANAGER` | UC-16 |
+
+### 예매·티켓 `booking`, `ticket`
+
+| 메서드와 경로 | 하는 일 | 역할 | UC |
+| --- | --- | --- | --- |
+| `POST /public/shows/{showId}/bookings` | 일반 예매 | 인증 토큰 | UC-24 |
+| `POST /public/invite-links/lookup` | 초대 링크 확인 | — | UC-25 |
+| `POST /public/invite-links/redeem` | 초대 링크 사용 | 인증 토큰 | UC-25 |
+| `GET /public/shows/{showId}/my-ticket` | 다시 열기 | 인증 토큰 | UC-26 |
+| `POST /public/tickets/{ticketId}/cancel` | 관객 취소 | 인증 토큰 | UC-26 |
+| `GET /studio/shows/{showId}/inventory` | 재고 조회 | `LEAD` | UC-08, UC-10 |
+| `PUT /studio/shows/{showId}/inventory` | 티켓 배정 설정 | `LEAD` | UC-08 |
+| `POST /studio/shows/{showId}/inventory/reclaim` | 회수 | `LEAD` | UC-10 |
+| `GET /studio/shows/{showId}/invite-links` | 초대 링크 목록 | `LEAD` | UC-09 |
+| `POST /studio/shows/{showId}/invite-links` | 초대 링크 만들기 | `LEAD` | UC-09 |
+| `POST /studio/shows/{showId}/invite-links/{inviteLinkId}/revoke` | 초대 링크 무효화 | `LEAD` | UC-09 |
+| `GET /studio/shows/{showId}/tickets` | 예매 명단 | `LEAD` | UC-11 |
+| `POST /studio/shows/{showId}/tickets/{ticketId}/cancel` | 운영진 취소 | `LEAD` | UC-11 |
+
+### 검표 `checkin`
+
+| 메서드와 경로 | 하는 일 | 역할 | UC |
+| --- | --- | --- | --- |
+| `GET /studio/shows/{showId}/gates` | 입구 목록 | `LEAD`, `DOOR_STAFF` | UC-17 |
+| `POST /studio/shows/{showId}/gates` | 입구 만들기 | `LEAD` | UC-17 |
+| `POST /studio/shows/{showId}/check-ins` | QR 검표 | `DOOR_STAFF` | UC-17 |
+| `POST /studio/shows/{showId}/walk-ins` | 현장 발급 | `DOOR_STAFF` | UC-18 |
+| `GET /studio/shows/{showId}/manual-entries` | 수동 입장 목록 | `LEAD`, `DOOR_STAFF` | UC-19 |
+| `POST /studio/shows/{showId}/manual-entries` | 수동 입장 대조 | `DOOR_STAFF` | UC-19 |
+
+### 통계 `stats`
+
+| 메서드와 경로 | 하는 일 | 역할 | UC |
+| --- | --- | --- | --- |
+| `POST /public/shows/{showId}/visit-referrals` | 방문 유입 기록 | — | UC-22 |
+| `GET /studio/shows/{showId}/stats` | 통계 | `LEAD` | UC-12 |
+| `GET /studio/shows/{showId}/entry-status` | 입장 현황 | `LEAD`, `DOOR_STAFF` | UC-12 |
+
+- 방문 유입은 관객 웹이 출연자 링크로 들어온 페이지를 처음 열 때 한 번 보낸다. 서버는 이메일, IP, 기기 식별자, 시각을 남기지 않으므로(R37) 같은 사람의 중복 방문을 가리지 않는다.
+- 일반 예매 요청의 `referralArtistId`는 출연자 페이지에서 시작한 예매의 출연자다. 같은 트랜잭션에서 예매 유입을 남긴다.
+- 수동 입장은 책임자가 들여보낸 관객의 QR 토큰과 입장 시각으로 대조한다. 공연을 종료하기 전에 대조를 마친다(R33).
+
+## 정한 것
+
+다른 문서에서 API 설계로 미룬 질문의 결정이다.
+
+| 질문 | 결정 | 이유 |
+| --- | --- | --- |
+| API 경로 형식([용어 사전](../domain/glossary.md#표기-규칙)) | `/public`, `/studio` 접두사, kebab-case 복수형 리소스, 대상 아래의 동사 명령. 버전 접두사 없음 | 컨텍스트 문서의 두 API 구분이 경로에 드러나고, 명령 이름이 용어 사전과 같다. 웹과 API를 함께 배포하므로 버전을 둘 이유가 없다 |
+| 이메일 인증 방식(A2) | 여섯 자리 인증 코드와 30분 인증 토큰 | 메신저 앱 안의 브라우저에서 공연 페이지를 연 관객이 메일 앱으로 옮겨 가도 같은 화면에서 코드만 입력하면 된다. 메일 보안 검사가 링크를 먼저 열어 일회용 링크를 써 버리는 일이 없다 |
+| 로그인 상태 유지([ERD](erd.md#계정과-권한-동아리)) | DB에 해시를 저장하는 세션 토큰. 마지막 사용 뒤 7일, 로그인 뒤 30일 | 로그아웃하면 바로 막힌다. 권한은 요청마다 DB에서 확인하므로 세션을 조회하는 비용이 더 들지 않는다 |
+| 입구를 만드는 권한([ERD](erd.md#검표-알림-통계)) | 대표 운영진. 입장 담당은 입구를 고르기만 한다 | 입구별 입장 현황을 공연 전에 나눠 둔다. 공연 중 비슷한 이름의 입구가 여럿 생겨 집계가 흩어지는 일을 막는다 |
+| 오류 응답 형식과 코드([컨텍스트](contexts.md#관객-api와-운영-api)) | RFC 9457에 `code`를 더한 형식, [오류 코드](#오류-코드) 목록 | 표준 형식이라 Fastify와 클라이언트 도구가 그대로 다룬다. 화면은 문구가 아니라 코드로 분기한다 |
+| SSE 이벤트 형식([컨텍스트](contexts.md#관객-api와-운영-api)) | 전체 스냅숏 `snapshot`과 `ended` | 재접속과 이벤트 누락을 같은 방법으로 복구한다. 예상 시각 계산은 서버 한곳에 남는다 |
+| 관객 화면에 다시 보내는 주기([Aggregate](../domain/aggregates.md#예정-시각-예상-시각-지연)) | 30초 | 지연은 분 단위로 보여 준다. 연결 확인과 변경 신호 누락 복구를 같은 주기로 한다 |
+
+## 다시 볼 것
+
+- 과제 C에서 5,000개 연결에 30초마다 스냅숏을 보내는 부하를 측정한다. 부담이 크면 바뀌지 않은 스냅숏 대신 짧은 연결 확인만 보내는 방식을 검토한다.
+- 포스터와 아티스트 사진을 올리는 경로는 S3 구성 때 더한다. 지금 응답의 `posterUrl`과 `photoUrl`은 비어 있다.
+- 리허설에서 수동 입장 기록 방식이 정해지면(UC-19) 대조 요청의 필드를 고친다. 지금은 QR 토큰으로 티켓을 찾는다.
+- 관객 계정을 더하면(이후) 인증 토큰 대신 계정 세션으로 티켓을 다시 연다.
