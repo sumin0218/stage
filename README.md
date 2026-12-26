@@ -1,5 +1,7 @@
 # STAGE
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sumin0218/stage/badge)](https://scorecard.dev/viewer/?uri=github.com/sumin0218/stage)
+
 대학 공연 동아리가 한 번 작성한 큐시트를 관객용 팸플릿과 현장 진행 화면에 함께 쓰는 서비스입니다. 친구의 출연 순서가 바뀌어도 관심 무대를 따라가고, 무료 자유석 공연에서는 예매와 입장까지 이어지는 경험을 목표로 합니다.
 
 [기획서](docs/planning/README.md) · [용어 사전](docs/domain/glossary.md) · [유스케이스](docs/domain/use-cases.md) · [Aggregate](docs/domain/aggregates.md) · [아키텍처](docs/architecture/README.md) · [컨텍스트](docs/architecture/contexts.md) · [ERD](docs/architecture/erd.md) · [API 설계](docs/architecture/api.md) · [API 명세](docs/architecture/openapi.yaml) · [기술 결정](docs/adr/0002-nestjs.md) · [운영](docs/operations/README.md) · [개발 지침](AGENTS.md) · [기여 가이드](CONTRIBUTING.md)

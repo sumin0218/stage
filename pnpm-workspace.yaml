@@ -5,3 +5,6 @@ onlyBuiltDependencies:
   - sharp
   - unrs-resolver
   - esbuild
+# Wait a day before installing a newly published version. Packages hijacked on npm are
+# usually found and pulled within hours. Dependabot's cooldown (7 days) stays behind this.
+minimumReleaseAge: 1440

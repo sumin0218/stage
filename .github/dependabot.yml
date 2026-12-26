@@ -1,0 +1,43 @@
+# Dependency updates (CONTRIBUTING.md, 의존성 업데이트).
+# Every pull request also gets a Codex review, so updates come weekly and grouped:
+# at most one minor/patch PR and one major PR per ecosystem.
+# The cooldown keeps Dependabot behind pnpm's minimumReleaseAge (pnpm-workspace.yaml),
+# so it never proposes a version that pnpm would refuse to install.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      npm-minor-patch:
+        update-types: [minor, patch]
+      npm-major:
+        update-types: [major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]

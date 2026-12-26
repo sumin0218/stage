@@ -132,6 +132,31 @@ PR 제목    docs(repo): 개발 컨벤션과 협업 규칙 정의
 | 남은 작업과 주의점 | 배포 시 주의점, 후속 이슈 |
 | 참고 자료 | 설계 문서, 측정 기록 |
 
+## 의존성 업데이트와 보안 검사
+
+Dependabot은 매주 월요일 npm과 GitHub Actions 업데이트를 묶음 PR로 연다. npm은 minor·patch 한 개와 major 한 개, Actions는 한 개다. PR마다 Codex 리뷰가 돌기 때문에 PR 수를 줄였다. 보안 업데이트는 일정과 상관없이 바로 열린다.
+
+- Dependabot PR은 이 문서의 형식에서 예외로 둔다. 브랜치가 `dependabot/...`이고, 제목이 영어이며, 연결된 이슈가 없다. 제목이 `chore(deps): ...`나 `ci(deps): ...`로 시작하므로 `main` 이력은 Conventional Commits 형식을 유지한다.
+- 병합 전에 CI가 통과했는지 본다. major 업데이트는 릴리스 노트에서 호환되지 않는 변경을 확인한다. 병합은 다른 PR과 같이 사람이 Squash and Merge로 한다.
+- pnpm은 배포된 지 하루가 지나지 않은 버전을 설치하지 않는다(`pnpm-workspace.yaml`의 `minimumReleaseAge`). 탈취된 npm 패키지는 대개 몇 시간 안에 발견되어 내려가기 때문이다. 급한 보안 수정 버전이 이 규칙에 막히면 그 패키지만 `minimumReleaseAgeExclude`에 잠시 넣는다.
+
+| 검사 | 언제 | 하는 일 |
+| --- | --- | --- |
+| CI `verify` | 모든 push와 PR | 필수 검사. lint, 타입, 테스트, DB, 빌드, e2e |
+| CodeQL | PR, `main` push, 매주 | TypeScript와 워크플로의 취약한 코드를 찾는다(`security-extended`) |
+| Dependency review | PR | 알려진 취약점(moderate 이상)이 있는 의존성을 더하면 실패한다 |
+| zizmor | PR, `main` push | 워크플로의 명령 주입, 과한 권한, 고정되지 않은 Action을 찾는다 |
+| OpenSSF Scorecard | `main` push, 매주, 브랜치 보호 변경 | 저장소 보안 관행을 점수로 매긴다. 결과는 README 배지에 나온다 |
+| Secret scanning, push protection, GitGuardian | push와 PR | 비밀값이 든 push를 막는다 |
+
+CodeQL, zizmor, Scorecard의 결과는 Security 탭의 code scanning에 남는다.
+
+워크플로를 고칠 때는 다음을 지킨다.
+
+- Action은 커밋 SHA로 고정하고 버전을 주석으로 단다. 예: `uses: actions/checkout@<sha>  # v4.4.0`. 업데이트는 Dependabot이 맡는다.
+- 맨 위에서 `permissions`를 닫고, job마다 필요한 권한만 연다.
+- `actions/checkout`에는 `persist-credentials: false`를 둔다.
+
 ## main 보호 규칙
 
 | 항목 | 설정 |
