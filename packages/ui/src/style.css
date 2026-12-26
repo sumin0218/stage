@@ -293,3 +293,17 @@ a {
   color: var(--on-accent);
   font: bold 12px monospace;
 }
+
+.header-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.header-alert {
+  max-width: 220px;
+  color: #8f1f1a;
+  font: 13px Arial, "Malgun Gothic", sans-serif;
+  text-align: right;
+}

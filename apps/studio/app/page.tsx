@@ -3,7 +3,7 @@ import { StageCover } from "@stage/ui";
 import Link from "next/link";
 import { callApi, type Me } from "../lib/api";
 import { sessionToken } from "../lib/cookies";
-import { logout } from "./actions";
+import { LogoutButton } from "./logout-button";
 import { Shell } from "./shell";
 
 export const dynamic = "force-dynamic";
@@ -52,13 +52,7 @@ export default async function Home() {
 // UC-01 step 2: the clubs the account belongs to and the shows where it holds a role.
 function Dashboard({ me }: { me: Me }) {
   return (
-    <Shell
-      actions={
-        <form action={logout}>
-          <button type="submit" className="link-button">로그아웃</button>
-        </form>
-      }
-    >
+    <Shell actions={<LogoutButton />}>
       <h1>공연 스튜디오</h1>
       <p className="lead">
         {me.account.name}님, 반가워요. <span className="email">{me.account.email}</span>
