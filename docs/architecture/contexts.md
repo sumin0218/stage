@@ -227,6 +227,7 @@ show/
 ├── domain/               규칙과 계산. NestJS와 Drizzle을 import하지 않는다
 ├── *.service.ts          유스케이스. 트랜잭션을 연다
 ├── *.repository.ts       Drizzle 쿼리. 이 컨텍스트의 테이블만 쓴다
+├── show.schema.ts        이 컨텍스트의 Drizzle 테이블과 열거형
 ├── public.controller.ts  관객 API
 └── studio.controller.ts  운영 API
 ~~~
@@ -235,7 +236,7 @@ show/
 - 다른 컨텍스트 폴더에서는 파사드와 그 타입만 import한다. 첫 구현 이슈에서 이 규칙을 ESLint로 검사한다.
 - `domain/`은 DB 없이 단위 테스트한다. 예정 시각과 예상 시각 계산, 잔량 계산, 티켓 상태 전환이 여기에 있다.
 - 운영 컨트롤러에는 `auth`가 내보내는 공연 역할 확인을 붙인다.
-- 테이블 이름과 제약조건은 [ERD](erd.md)를, 어느 컨텍스트가 어떤 데이터를 가지는지는 [컨텍스트 목록](#컨텍스트-목록)을 따른다. 파일 배치는 [Drizzle 스키마](https://github.com/sumin0218/stage/issues/7)에서 정한다.
+- 테이블 이름과 제약조건은 [ERD](erd.md)를, 어느 컨텍스트가 어떤 데이터를 가지는지는 [컨텍스트 목록](#컨텍스트-목록)을 따른다. 테이블은 그 데이터를 가진 컨텍스트 폴더의 `{컨텍스트}.schema.ts`에 정의하고 `database/schema.ts`가 모아 내보낸다([Drizzle 스키마](erd.md#drizzle-스키마)).
 - 외래 키를 걸려고 다른 컨텍스트의 테이블 정의를 import하는 것은 허용한다. 그 테이블을 쿼리하지는 않는다.
 
 ## 다시 볼 것
