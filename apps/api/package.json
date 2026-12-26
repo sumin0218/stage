@@ -9,7 +9,7 @@
     "test": "tsx --test test/*.test.ts",
     "test:db": "tsx --test test/db/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src test drizzle.config.ts",
+    "lint": "eslint src test eslint drizzle.config.ts eslint.config.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:check": "tsx scripts/check-db.ts"
