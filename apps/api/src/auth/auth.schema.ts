@@ -1,0 +1,84 @@
+import { sql } from 'drizzle-orm';
+import { check, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { clubs } from '../club/club.schema.js';
+import { createdAt, id, lowercaseCheck, timestamptz } from '../database/columns.js';
+import { shows } from '../show/show.schema.js';
+
+export const clubRole = pgEnum('club_role', ['ADMIN', 'MEMBER']);
+export const showRole = pgEnum('show_role', ['LEAD', 'STAGE_MANAGER', 'DOOR_STAFF']);
+export const verificationPurpose = pgEnum('verification_purpose', ['ACCOUNT', 'ATTENDEE']);
+
+export const accounts = pgTable(
+  'accounts',
+  {
+    id: id(),
+    email: text().notNull(),
+    name: text().notNull(),
+    passwordHash: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('accounts_email_key').on(t.email), lowercaseCheck('accounts_email_check', t.email)],
+);
+
+export const emailVerifications = pgTable(
+  'email_verifications',
+  {
+    id: id(),
+    purpose: verificationPurpose().notNull(),
+    email: text().notNull(),
+    secretHash: text().notNull(),
+    attemptCount: integer().notNull().default(0),
+    expiresAt: timestamptz().notNull(),
+    verifiedAt: timestamptz(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('email_verifications_attempt_count_check', sql`${t.attemptCount} >= 0`),
+    lowercaseCheck('email_verifications_email_check', t.email),
+    index('email_verifications_email_idx').on(t.email),
+  ],
+);
+
+export const clubMembers = pgTable(
+  'club_members',
+  {
+    clubId: uuid().notNull(),
+    accountId: uuid().notNull(),
+    role: clubRole().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'club_members_pkey', columns: [t.clubId, t.accountId] }),
+    foreignKey({ name: 'club_members_club_id_fkey', columns: [t.clubId], foreignColumns: [clubs.id] }),
+    foreignKey({ name: 'club_members_account_id_fkey', columns: [t.accountId], foreignColumns: [accounts.id] }),
+    index('club_members_account_id_idx').on(t.accountId),
+  ],
+);
+
+// One row per role. club_id is the club that runs the show: the two composite keys
+// accept only members of that club and block removing a member who still holds a role (R4).
+export const showStaff = pgTable(
+  'show_staff',
+  {
+    showId: uuid().notNull(),
+    accountId: uuid().notNull(),
+    role: showRole().notNull(),
+    clubId: uuid().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'show_staff_pkey', columns: [t.showId, t.accountId, t.role] }),
+    foreignKey({
+      name: 'show_staff_club_id_account_id_fkey',
+      columns: [t.clubId, t.accountId],
+      foreignColumns: [clubMembers.clubId, clubMembers.accountId],
+    }),
+    foreignKey({
+      name: 'show_staff_show_id_club_id_fkey',
+      columns: [t.showId, t.clubId],
+      foreignColumns: [shows.id, shows.clubId],
+    }),
+    index('show_staff_account_id_idx').on(t.accountId),
+    index('show_staff_club_id_account_id_idx').on(t.clubId, t.accountId),
+  ],
+);
