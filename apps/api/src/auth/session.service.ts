@@ -52,9 +52,9 @@ export class SessionService {
     return { sessionToken: token, expiresAt: sessionEndsAt(stored.lastUsedAt, stored.expiresAt), account };
   }
 
-  // The account behind a session token, or nothing if the token is malformed, unknown or ended.
-  async authenticate(token: string): Promise<SignedInAccount | undefined> {
-    if (!sessionToken.test(token)) return undefined;
+  // The account behind a session token, or nothing if the token is missing, malformed, unknown or ended.
+  async authenticate(token: string | undefined): Promise<SignedInAccount | undefined> {
+    if (token === undefined || !sessionToken.test(token)) return undefined;
     const found = await this.sessions.findActive(tokenHash(token));
     if (!found) return undefined;
     if (needsTouch(found.lastUsedAt, found.now)) await this.sessions.touch(found.sessionId);

@@ -27,8 +27,8 @@ export class SessionGuard implements CanActivate {
     ]);
     if (anonymous) return true;
 
-    const token = bearer.exec(request.headers.authorization ?? '')?.[1];
-    const account = token ? await this.sessions.authenticate(token) : undefined;
+    // authenticate() rejects a missing or malformed token itself, so every request takes the same path.
+    const account = await this.sessions.authenticate(bearer.exec(request.headers.authorization ?? '')?.[1]);
     if (!account) throw new AppError('UNAUTHENTICATED');
     setSignedInAccount(request, account);
     return true;
