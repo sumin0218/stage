@@ -19,4 +19,6 @@ flowchart LR
 
 API 내부에서는 환경값을 Zod로 검사하고 DatabaseService가 pg 연결 풀을 생성한다. DATABASE_URL이 없으면 연결 풀 없이 시작한다. 종료 시 풀을 닫는다. 두 경로 모두 내부 설정과 쿼리 오류를 반환하지 않는다.
 
-[OpenAPI 명세](openapi.yaml)를 바꾼 뒤 `pnpm api:generate`를 실행한다. API 안의 모듈은 [컨텍스트와 모듈 경계](contexts.md)를, 테이블과 제약조건은 [ERD](erd.md)를 따른다.
+관객 API(`/public`)와 운영 API(`/studio`)의 경로, 인증, 오류 코드, 실시간 진행 화면은 [API 설계](api.md)에 정했고 각 컨텍스트를 구현하는 이슈에서 만든다. 두 웹 앱은 토큰을 웹 서버의 httpOnly 쿠키에 두고 서버에서 API를 부른다. 브라우저가 API에 직접 붙는 곳은 실시간 진행 화면의 SSE뿐이다.
+
+[OpenAPI 명세](openapi.yaml)를 바꾼 뒤 `pnpm api:generate`를 실행한다. `apps/api/test/openapi.test.ts`가 관객 응답의 필드와 API 설계 문서의 경로·오류 코드 표를 명세와 대조한다. API 안의 모듈은 [컨텍스트와 모듈 경계](contexts.md)를, 테이블과 제약조건은 [ERD](erd.md)를 따른다.

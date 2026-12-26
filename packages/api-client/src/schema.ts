@@ -11,6 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** HTTP 요청 처리 가능 여부 */
         get: operations["getHealth"];
         put?: never;
         post?: never;
@@ -27,7 +28,1037 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** PostgreSQL 쿼리 가능 여부 */
         get: operations["getReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/clubs/{clubSlug}/shows/{showSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 공연 페이지
+         * @description 게시되었거나 종료된 공연만 연다. 작성 중인 공연은 404다(UC-22).
+         */
+        get: operations["getShowPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/clubs/{clubSlug}/shows/{showSlug}/performers/{artistSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 출연자 페이지
+         * @description 그 출연자의 무대를 모아 보여 준다. 출연이 없는 아티스트이면 PERFORMER_NOT_FOUND로 답하고 화면은 공연 페이지로 안내한다(UC-20).
+         */
+        get: operations["getPerformerPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/shows/{showId}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 진행 상태 한 번 받기
+         * @description 실시간 진행 화면 스트림의 snapshot과 같은 내용이다. 첫 화면을 그리거나 폴링과 비교할 때 쓴다(UC-27).
+         */
+        get: operations["getLiveView"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/shows/{showId}/live/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 실시간 진행 화면 SSE
+         * @description `snapshot` 이벤트의 데이터는 LiveView, `ended` 이벤트의 데이터는 LiveEnded다.
+         *     snapshot은 연결 직후, 진행 명령과 큐시트 저장이 커밋된 뒤, 그리고 30초마다 보낸다.
+         *     다시 연결하면 처음 받는 snapshot이 재동기화다. `retry`는 연결마다 2–8초 사이의 임의 값이다.
+         *     45초 동안 이벤트가 없으면 화면은 연결이 끊긴 것으로 보고 다시 연결한다(UC-21, UC-27).
+         */
+        get: operations["streamLiveView"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/shows/{showId}/visit-referrals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 방문 유입 기록
+         * @description 출연자 링크로 들어온 페이지를 처음 열 때 한 번 보낸다. 공연과 출연자만 남긴다(R37).
+         */
+        post: operations["recordVisitReferral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/email-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 관객 인증 코드 보내기
+         * @description 인증 메일로 여섯 자리 인증 코드를 보낸다. 그 이메일에 티켓이 있는지와 관계없이 202로 답한다.
+         *     같은 이메일은 60초에 한 번, 24시간에 열 번까지 받고, 새 코드를 보내면 확인 전 코드는 만료된다.
+         */
+        post: operations["requestAttendeeVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/email-verifications/{verificationId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 관객 인증 코드 확인
+         * @description 인증 코드가 맞으면 30분 동안 쓰는 인증 토큰을 준다(R5).
+         */
+        post: operations["confirmAttendeeVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/shows/{showId}/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 일반 예매
+         * @description 인증 이메일로 일반 예매 티켓 한 장을 발급한다(UC-24). 이 요청에서 발급하면 201,
+         *     같은 요청 키나 같은 인증 이메일로 이미 있던 티켓을 찾으면 200으로 그 티켓을 돌려준다(R28, R31).
+         */
+        post: operations["createBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/invite-links/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 초대 링크 확인
+         * @description 초대 링크를 연 화면이 공연과 초대 유형, 쓸 수 있는지를 확인한다. 토큰은 본문으로 보낸다.
+         */
+        post: operations["lookupInviteLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/invite-links/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 초대 링크 사용
+         * @description 초대 유형의 티켓 한 장을 받는다(UC-25). 이 요청에서 발급하면 201이다. 같은 인증 이메일로
+         *     이 링크를 이미 썼거나, 그 공연의 유효 티켓이 이미 있으면 링크를 쓰지 않고 그 티켓을 200으로 돌려준다(R27, R28).
+         */
+        post: operations["redeemInviteLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/shows/{showId}/my-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 티켓 다시 열기
+         * @description 인증 이메일의 그 공연 유효 티켓을 돌려준다(UC-26). 없으면 TICKET_NOT_FOUND다.
+         */
+        get: operations["retrieveTicket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/tickets/{ticketId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 관객 취소
+         * @description 인증 이메일의 발급 상태 티켓을 취소한다(UC-26, R29). 다른 이메일의 티켓은 TICKET_NOT_FOUND다.
+         */
+        post: operations["cancelMyTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/email-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 계정 인증 코드 보내기
+         * @description 계정을 만들 이메일로 인증 코드를 보낸다(UC-01). 계정이 있는 이메일이면 EMAIL_ALREADY_REGISTERED다.
+         */
+        post: operations["requestAccountVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/email-verifications/{verificationId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 계정 인증 코드 확인 */
+        post: operations["confirmAccountVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 계정 만들기
+         * @description 계정 인증 토큰으로 계정을 만들고 바로 로그인한다(UC-01).
+         */
+        post: operations["createAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 로그인 */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/sessions/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 로그아웃
+         * @description 요청에 담은 세션을 지운다. 다른 기기의 세션은 남는다.
+         */
+        delete: operations["logout"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 계정, 동아리, 역할이 있는 공연
+         * @description 공연 역할이 없는 공연은 목록에 없다(UC-01).
+         */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 공연 스태프 목록 */
+        get: operations["listShowStaff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/staff/{accountId}/roles/{role}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 공연 역할 주기
+         * @description 이미 있는 역할이면 그대로 둔다(UC-05).
+         */
+        put: operations["grantShowRole"];
+        post?: never;
+        /** 공연 역할 회수 */
+        delete: operations["removeShowRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/clubs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 동아리 만들기
+         * @description 만든 계정이 첫 구성원이자 동아리 관리자가 된다(UC-02, D5).
+         */
+        post: operations["createClub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/clubs/{clubId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 동아리 정보 */
+        get: operations["getClub"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/clubs/{clubId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 구성원 목록 */
+        get: operations["listMembers"];
+        put?: never;
+        /**
+         * 구성원 추가
+         * @description 계정이 있는 이메일만 추가한다(UC-02).
+         */
+        post: operations["addMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/clubs/{clubId}/members/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 구성원 제외
+         * @description 그 계정의 이 동아리 공연 역할도 함께 회수한다. 기록은 지우지 않는다(UC-02, R4).
+         */
+        delete: operations["removeMember"];
+        options?: never;
+        head?: never;
+        /** 동아리 관리자 지정·해제 */
+        patch: operations["changeMemberRole"];
+        trace?: never;
+    };
+    "/studio/clubs/{clubId}/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 아티스트 목록 */
+        get: operations["listArtists"];
+        put?: never;
+        /** 아티스트 등록 */
+        post: operations["createArtist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/clubs/{clubId}/artists/{artistId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 아티스트 삭제 */
+        delete: operations["deleteArtist"];
+        options?: never;
+        head?: never;
+        /** 아티스트 수정 */
+        patch: operations["updateArtist"];
+        trace?: never;
+    };
+    "/studio/clubs/{clubId}/shows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 공연 만들기
+         * @description 작성 중인 공연과 빈 큐시트를 만들고, 만든 계정에 대표 운영진을 준다(UC-04, D5).
+         */
+        post: operations["createShow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 공연 정보 */
+        get: operations["getShow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 공연 정보와 공연 페이지 설정 수정
+         * @description 보낸 필드만 바꾼다. 게시한 뒤에는 예매 방식을 바꾸지 않고(R10) 일시와 공연장을 비우지 않는다. 종료된 공연은 고치지 않는다.
+         */
+        patch: operations["updateShow"];
+        trace?: never;
+    };
+    "/studio/shows/{showId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 공연 페이지 미리보기
+         * @description 관객 공연 페이지와 같은 스키마로 돌려준다. 작성 중인 공연도 연다(UC-07).
+         */
+        get: operations["previewShowPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 게시
+         * @description 공연 페이지와 출연자 페이지를 연다. 예매 방식이 고정된다(UC-07, R9, R10).
+         */
+        post: operations["publishShow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 공연 종료
+         * @description 시작하지 않은 무대를 생략으로 바꾸고 예매, 검표, 진행을 닫는다. 실시간 진행 화면에 ended를 보낸다(UC-13, R16).
+         */
+        post: operations["endShow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/cue-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 큐시트 조회 */
+        get: operations["getCueSheet"];
+        /**
+         * 큐시트 저장
+         * @description 요청자가 본 큐시트 버전과 무대 전체를 보낸다. 배열 순서가 순번이고, segmentId가 없는 무대는 새 무대,
+         *     보내지 않은 기존 무대는 삭제다. 버전이 최신이면 반영하고 하나 올린다(UC-06, R13, R14).
+         *     시작했거나 생략한 무대가 있으면 기존 무대의 앞뒤를 바꾸지 못한다(LIVE_REORDER_REQUIRED).
+         */
+        put: operations["saveCueSheet"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 운영 진행 상태
+         * @description 실시간 진행 화면의 스냅숏에 마지막 진행 이력 번호를 더했다. 진행 명령과 정정 요청에 담을 값이 있다.
+         */
+        get: operations["getLiveStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/segments/{segmentId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 무대 시작
+         * @description 다음 무대를 시작한다. 공연 중이던 무대는 완료가 된다. 이미 공연 중이면 기록을 더하지 않고 지금 상태를 돌려준다.
+         *     요청자가 본 현재 무대가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-14, R12, R15).
+         */
+        post: operations["startSegment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/segments/{segmentId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 무대 종료
+         * @description 공연 중인 무대를 완료로 바꾼다. 이미 완료면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14).
+         */
+        post: operations["endSegment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/segments/{segmentId}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 생략
+         * @description 다음 무대를 생략으로 바꾼다. 이미 생략이면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14, D7, R15).
+         */
+        post: operations["skipSegment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/segments/{segmentId}/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 공연 중 순서 변경
+         * @description 시작하지 않은 무대를 옮기고 큐시트 버전을 올리며 진행 이력에 남긴다(UC-15, R13, R14, R19).
+         */
+        post: operations["reorderSegment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/live-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 진행 이력
+         * @description 진행 이력 번호 순이다(UC-16).
+         */
+        get: operations["listLiveLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/live-logs/{logId}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 정정
+         * @description effectiveAt이 없으면 그 기록의 상태를 되돌리고(R20), 있으면 시각만 고친다(R21).
+         *     요청자가 본 마지막 진행 이력 번호가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-16).
+         */
+        post: operations["correctLiveLog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 재고 조회
+         * @description 정원, 유형별 배정량·유효 티켓 수·확보분·잔량, 출연자별 초대 한도다. 티켓 배정 설정 전이면 404다(UC-08, UC-10).
+         */
+        get: operations["getInventory"];
+        /**
+         * 티켓 배정 설정
+         * @description 정원, 네 유형의 배정량, 초대 한도, 예매 오픈을 한 번에 저장한다. 처음 저장할 때 재고를 만든다(UC-08, R22–R24).
+         */
+        put: operations["saveInventory"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/inventory/reclaim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 회수
+         * @description 초대 유형의 잔량을 일반 예매 배정량으로 옮긴다. 요청한 수량이 지금 잔량보다 많으면 잔량까지만 옮기고 옮긴 수량을 알린다(UC-10).
+         */
+        post: operations["reclaimInvites"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/invite-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 초대 링크 목록 */
+        get: operations["listInviteLinks"];
+        put?: never;
+        /**
+         * 초대 링크 만들기
+         * @description 같은 유형과 만료 시각의 링크를 quantity개 만든다. 하나라도 만들 수 없으면 하나도 만들지 않는다(UC-09, R23, R24).
+         */
+        post: operations["createInviteLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/invite-links/{inviteLinkId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 초대 링크 무효화
+         * @description 사용 전이고 만료 전인 링크만 무효화한다. 그 링크의 확보분이 풀린다(UC-09, R27).
+         */
+        post: operations["revokeInviteLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 예매 명단
+         * @description 발급 순서로 나눠 준다. 인증 이메일은 이 응답에만 담는다(UC-11).
+         */
+        get: operations["listTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/tickets/{ticketId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 운영진 취소
+         * @description 발급 상태 티켓을 취소한다. 검표와 겹치면 먼저 확정된 쪽이 남는다(UC-11, R29).
+         */
+        post: operations["cancelTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/gates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 입구 목록 */
+        get: operations["listGates"];
+        put?: never;
+        /**
+         * 입구 만들기
+         * @description 대표 운영진이 공연 전에 입구를 나눠 둔다. 입장 담당은 입구를 고르기만 한다.
+         */
+        post: operations["createGate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/check-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * QR 검표
+         * @description 발급 상태인 이 공연의 티켓을 입장 완료로 바꾸고 입장 기록을 남긴다. 두 입구에서 같은 QR을 읽어도 하나만 승인한다.
+         *     입장 완료면 ALREADY_CHECKED_IN과 첫 입장 시각을 돌려준다(UC-17, D3, R29, R32, R33). 목표 응답 시간은 P95 300ms다(Q5).
+         */
+        post: operations["checkInTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/walk-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 현장 발급
+         * @description 현장 입장 티켓 한 장을 입장 완료로 발급하고 그 입구의 입장 기록을 남긴다. 관객 이메일은 받지 않는다(UC-18, D4).
+         *     같은 요청 키로 다시 보내면 처음 발급한 티켓을 200으로 돌려준다(R31).
+         */
+        post: operations["issueWalkIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/manual-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 수동 입장 목록 */
+        get: operations["listManualEntries"];
+        put?: never;
+        /**
+         * 수동 입장 대조
+         * @description 연결이 돌아온 뒤 책임자가 들여보낸 관객의 티켓을 입력한다. 발급 상태이면 입장 완료로 바꾸고,
+         *     이미 입장 완료이거나 취소된 티켓은 바꾸지 않고 결과에 표시한다(UC-19, R34). 공연을 종료하기 전에 대조한다.
+         */
+        post: operations["recordManualEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 통계
+         * @description 발급·취소·입장 수, 노쇼율, 유형별 잔량, 출연자별 유입이다. 예매 없는 공연은 방문 유입만 준다(UC-12).
+         */
+        get: operations["getStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/entry-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 입장 현황
+         * @description 입구별·전체 입장 수와 현장 입장 잔량이다(UC-12).
+         */
+        get: operations["getEntryStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -44,11 +1075,971 @@ export interface components {
             /** @enum {string} */
             status: "UP";
         };
+        Down: {
+            /** @enum {string} */
+            status: "DOWN";
+        };
+        /**
+         * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
+         * @enum {string}
+         */
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "LAST_ADMIN" | "LAST_LEAD" | "ARTIST_IN_USE" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "LIVE_REORDER_REQUIRED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        FieldError: {
+            /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
+            field: string;
+            message: string;
+        };
+        /** @description RFC 9457 문제 세부 정보에 오류 코드를 더했다. 관객 API와 운영 API가 함께 쓴다 */
+        Problem: {
+            code: components["schemas"]["ErrorCode"];
+            /** @description 오류 코드마다 정한 짧은 문장 */
+            title: string;
+            /** @description HTTP 상태 코드 */
+            status: number;
+            /** @description 상황을 더 설명할 때만 담는다 */
+            detail?: string;
+            /** @description VALIDATION_FAILED. 맞지 않는 필드 */
+            errors?: components["schemas"]["FieldError"][];
+            /** @description REFERENCE_NOT_FOUND, ALREADY_EXISTS. 문제가 된 필드 */
+            field?: string;
+            /** @description VERIFICATION_CODE_MISMATCH. 남은 입력 횟수 */
+            remainingAttempts?: number;
+            /** @description INVITE_LINK_UNAVAILABLE. 쓸 수 없는 이유 */
+            reason?: components["schemas"]["InviteLinkUnavailableReason"];
+            /**
+             * Format: date-time
+             * @description BOOKING_NOT_OPEN. 예매 오픈. 정하지 않았으면 null
+             */
+            bookingOpensAt?: string | null;
+            /** @description INVALID_SHOW_STATUS. 지금 공연 상태 */
+            showStatus?: components["schemas"]["ShowStatus"];
+        };
+        /** @description 운영 API의 오류. Problem에 운영 화면이 쓰는 필드를 더했다 */
+        StudioProblem: components["schemas"]["Problem"] & {
+            /** @description ALLOCATION_BELOW_USAGE, INSUFFICIENT_REMAINING, ALREADY_CHECKED_IN, TICKET_CANCELED */
+            ticketType?: components["schemas"]["TicketType"];
+            /** @description INSUFFICIENT_REMAINING, INVITE_QUOTA_EXCEEDED. 지금 잔량 */
+            remaining?: number;
+            /** @description ALLOCATION_BELOW_USAGE. 그 유형의 유효 티켓 수와 확보분의 합 */
+            minimum?: number;
+            /**
+             * Format: uuid
+             * @description INVITE_QUOTA_EXCEEDED. 한도를 넘은 출연자
+             */
+            artistId?: string;
+            /** @description LAST_LEAD. 그 계정이 마지막 대표 운영진인 공연 */
+            showIds?: string[];
+            /** @description PUBLISH_REQUIREMENTS_MISSING. 게시에 필요한데 비어 있는 필드 */
+            missingFields?: ("startsAt" | "venueName")[];
+            /**
+             * Format: date-time
+             * @description ALREADY_CHECKED_IN. 첫 입장 시각
+             */
+            checkedInAt?: string;
+            /** @description ALREADY_CHECKED_IN. 첫 입장 입구 */
+            gateName?: string;
+            /** @description CUE_SHEET_VERSION_CONFLICT(큐시트 저장). 최신 큐시트 */
+            cueSheet?: components["schemas"]["StudioCueSheet"];
+            /** @description 진행 명령의 충돌. 최신 진행 상태 */
+            live?: components["schemas"]["StudioLiveStatus"];
+        };
+        /** @enum {string} */
+        ShowStatus: "DRAFT" | "PUBLISHED" | "ENDED";
+        /** @enum {string} */
+        TicketingMode: "FREE_GENERAL_ADMISSION" | "NONE";
+        /** @enum {string} */
+        ShowTheme: "UNDERGROUND";
+        /** @enum {string} */
+        SegmentStatus: "SCHEDULED" | "LIVE" | "DONE" | "SKIPPED";
+        /** @enum {string} */
+        LiveLogKind: "START" | "END" | "SKIP" | "REORDER" | "CORRECTION";
+        /** @enum {string} */
+        TicketType: "GENERAL" | "PERFORMER_INVITE" | "GUEST_INVITE" | "WALK_IN";
+        /**
+         * @description 초대 링크를 만들 수 있는 티켓 유형
+         * @enum {string}
+         */
+        InviteTicketType: "PERFORMER_INVITE" | "GUEST_INVITE";
+        /** @enum {string} */
+        TicketStatus: "ISSUED" | "CANCELED" | "CHECKED_IN";
+        /** @enum {string} */
+        InviteLinkStatus: "ACTIVE" | "USED" | "REVOKED";
+        /** @enum {string} */
+        InviteLinkUnavailableReason: "EXPIRED" | "USED" | "REVOKED";
+        /** @enum {string} */
+        ManualEntryResult: "CHECKED_IN" | "ALREADY_CHECKED_IN" | "CANCELED";
+        /** @enum {string} */
+        ClubRole: "ADMIN" | "MEMBER";
+        /** @enum {string} */
+        ShowRole: "LEAD" | "STAGE_MANAGER" | "DOOR_STAFF";
+        /**
+         * @description NOT_OPEN 오픈 전, OPEN 예매 중, SOLD_OUT 매진, CLOSED 마감(종료된 공연)
+         * @enum {string}
+         */
+        BookingStatus: "NOT_OPEN" | "OPEN" | "SOLD_OUT" | "CLOSED";
+        /** @description 주소 이름 */
+        Slug: string;
+        /** Format: email */
+        Email: string;
+        /** @description 32바이트 보안 난수를 base64url로 쓴 43자 */
+        SecretToken: string;
+        /** @description 포인트 컬러 */
+        AccentColor: string;
+        /** @description 무대에 출연하는 아티스트 */
+        PublicArtistRef: {
+            /** Format: uuid */
+            artistId: string;
+            slug: components["schemas"]["Slug"];
+            name: string;
+        };
+        /** @description 출연자. 사진과 소개는 공개 동의가 있을 때만 담고 없으면 null이다 */
+        PublicArtist: {
+            /** Format: uuid */
+            artistId: string;
+            slug: components["schemas"]["Slug"];
+            name: string;
+            /** Format: uri */
+            photoUrl: string | null;
+            bio: string | null;
+        };
+        /** @description 관객에게 보여 주는 일반 예매 상태 */
+        BookingInfo: {
+            status: components["schemas"]["BookingStatus"];
+            /**
+             * Format: date-time
+             * @description 예매 오픈. 정하지 않았으면 null
+             */
+            opensAt: string | null;
+        };
+        ShowSummary: {
+            /** Format: uuid */
+            showId: string;
+            clubSlug: components["schemas"]["Slug"];
+            clubName: string;
+            slug: components["schemas"]["Slug"];
+            name: string;
+            status: components["schemas"]["ShowStatus"];
+            /**
+             * Format: date-time
+             * @description 공연 시작 시각. 게시한 공연에는 늘 있다
+             */
+            startsAt: string | null;
+            /** @description 공연장. 게시한 공연에는 늘 있다 */
+            venueName: string | null;
+            /** Format: uri */
+            posterUrl: string | null;
+            theme: components["schemas"]["ShowTheme"];
+            accentColor: (string & components["schemas"]["AccentColor"]) | null;
+            ticketingMode: components["schemas"]["TicketingMode"];
+            /** @description 예매 없는 공연이면 null */
+            booking: components["schemas"]["BookingInfo"] | null;
+        };
+        /** @description 셋리스트의 무대 */
+        SetlistSegment: {
+            /** Format: uuid */
+            segmentId: string;
+            position: number;
+            title: string;
+            artists: components["schemas"]["PublicArtistRef"][];
+            status: components["schemas"]["SegmentStatus"];
+            /**
+             * Format: date-time
+             * @description 예정 시각. 생략한 무대는 null
+             */
+            plannedStartAt: string | null;
+        };
+        /** @description 공연 페이지. 운영진 미리보기도 이 스키마를 쓴다 */
+        ShowPage: components["schemas"]["ShowSummary"] & {
+            /** @description 장소와 교통편 안내 */
+            venueGuide: string | null;
+            /** @description 공연 소개 */
+            description: string | null;
+            /** @description 유의사항 */
+            notice: string | null;
+            performers: components["schemas"]["PublicArtist"][];
+            /** @description 순번 순 */
+            setlist: components["schemas"]["SetlistSegment"][];
+        };
+        PerformerPage: {
+            show: components["schemas"]["ShowSummary"];
+            performer: components["schemas"]["PublicArtist"];
+            /** @description 그 출연자의 무대. 순번 순 */
+            segments: components["schemas"]["SetlistSegment"][];
+        };
+        /** @description 실시간 진행 화면의 무대 */
+        LiveSegment: {
+            /** Format: uuid */
+            segmentId: string;
+            position: number;
+            title: string;
+            artists: components["schemas"]["PublicArtistRef"][];
+            status: components["schemas"]["SegmentStatus"];
+            /**
+             * Format: date-time
+             * @description 예정 시각. 생략한 무대는 null
+             */
+            plannedStartAt: string | null;
+            /**
+             * Format: date-time
+             * @description 예상 시각. 시작한 무대는 실제 시작 기록이고 생략한 무대는 null
+             */
+            estimatedStartAt: string | null;
+        };
+        /** @description 실시간 진행 화면의 스냅숏. 지금 진행 상태 전체다 */
+        LiveView: {
+            /** Format: uuid */
+            showId: string;
+            showStatus: components["schemas"]["ShowStatus"];
+            cueSheetVersion: number;
+            /**
+             * Format: uuid
+             * @description 현재 무대. 공연 중인 무대가 없으면 null
+             */
+            currentSegmentId: string | null;
+            /**
+             * Format: uuid
+             * @description 다음 무대(무대 대기). 남은 무대가 없으면 null
+             */
+            nextSegmentId: string | null;
+            /** @description 다음 무대의 지연(초). 늦지 않았거나 다음 무대가 없으면 0 */
+            delay: number;
+            /**
+             * Format: date-time
+             * @description 서버가 이 스냅숏을 만든 시각. 화면은 마지막 갱신 시각으로 보여 준다
+             */
+            generatedAt: string;
+            /** @description 순번 순 */
+            segments: components["schemas"]["LiveSegment"][];
+        };
+        /** @description 실시간 진행 화면 스트림의 이벤트 하나. event 줄이 이름이고 data 줄이 JSON이다 */
+        LiveStreamEvent: {
+            /** @enum {string} */
+            event: "snapshot";
+            data: components["schemas"]["LiveView"];
+        } | {
+            /** @enum {string} */
+            event: "ended";
+            data: components["schemas"]["LiveEnded"];
+        };
+        /** @description 실시간 진행 화면 스트림의 ended 이벤트 */
+        LiveEnded: {
+            /** Format: uuid */
+            showId: string;
+            /** Format: date-time */
+            endedAt: string;
+        };
+        VisitReferralRequest: {
+            /**
+             * Format: uuid
+             * @description 출연자 링크의 출연자
+             */
+            artistId: string;
+        };
+        EmailVerificationRequest: {
+            email: components["schemas"]["Email"];
+        };
+        EmailVerificationStarted: {
+            /** Format: uuid */
+            verificationId: string;
+            /**
+             * Format: date-time
+             * @description 인증 코드 만료 시각(10분 뒤)
+             */
+            expiresAt: string;
+            /**
+             * Format: date-time
+             * @description 같은 이메일로 다시 요청할 수 있는 시각
+             */
+            resendAvailableAt: string;
+        };
+        EmailVerificationConfirmRequest: {
+            /** @description 인증 메일로 받은 여섯 자리 숫자 */
+            verificationCode: string;
+        };
+        VerificationToken: {
+            /** @description 인증 토큰. 웹 서버만 갖고 브라우저 스크립트와 URL에 넣지 않는다 */
+            verificationToken: string;
+            /**
+             * Format: date-time
+             * @description 인증 토큰 만료 시각(30분 뒤)
+             */
+            expiresAt: string;
+        };
+        BookingRequest: {
+            /**
+             * Format: uuid
+             * @description 출연자 페이지에서 시작한 예매의 출연자. 예매 유입으로 센다
+             */
+            referralArtistId?: string;
+        };
+        /** @description 본인 티켓. 인증 이메일은 담지 않는다 */
+        AttendeeTicket: {
+            /** Format: uuid */
+            ticketId: string;
+            /** Format: uuid */
+            showId: string;
+            ticketType: components["schemas"]["TicketType"];
+            status: components["schemas"]["TicketStatus"];
+            /** @description QR에 담는 값. 발급 상태일 때만 담고 아니면 null */
+            qrToken: (string & components["schemas"]["SecretToken"]) | null;
+            /** Format: date-time */
+            issuedAt: string;
+            /** Format: date-time */
+            canceledAt: string | null;
+        };
+        InviteLinkTokenRequest: {
+            token: components["schemas"]["SecretToken"];
+        };
+        InviteLinkPreview: {
+            show: components["schemas"]["ShowSummary"];
+            ticketType: components["schemas"]["InviteTicketType"];
+            /** @description 출연자 초대이면 그 출연자, 관계자 초대이면 null */
+            performer: components["schemas"]["PublicArtistRef"] | null;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description 지금 이 링크로 새 티켓을 받을 수 있다 */
+            available: boolean;
+            /** @description 쓸 수 없는 이유. 쓸 수 있으면 null. 사용된 링크는 받은 사람이 같은 이메일로 인증하면 그 티켓을 다시 받는다 */
+            unavailableReason: (string & components["schemas"]["InviteLinkUnavailableReason"]) | null;
+        };
+        AccountCreateRequest: {
+            /** @description 계정 인증으로 받은 인증 토큰 */
+            verificationToken: string;
+            name: string;
+            /** Format: password */
+            password: string;
+        };
+        LoginRequest: {
+            email: components["schemas"]["Email"];
+            /** Format: password */
+            password: string;
+        };
+        Account: {
+            /** Format: uuid */
+            accountId: string;
+            email: components["schemas"]["Email"];
+            name: string;
+        };
+        Session: {
+            /** @description 세션 토큰. 웹 서버만 갖고 브라우저 스크립트와 URL에 넣지 않는다 */
+            sessionToken: string;
+            /**
+             * Format: date-time
+             * @description 지금 기준 만료 시각. 쓸 때마다 늦춰지되 로그인한 뒤 30일을 넘지 않는다
+             */
+            expiresAt: string;
+            account: components["schemas"]["Account"];
+        };
+        MyClub: {
+            /** Format: uuid */
+            clubId: string;
+            slug: components["schemas"]["Slug"];
+            name: string;
+            role: components["schemas"]["ClubRole"];
+        };
+        MyShow: {
+            /** Format: uuid */
+            showId: string;
+            /** Format: uuid */
+            clubId: string;
+            clubSlug: components["schemas"]["Slug"];
+            slug: components["schemas"]["Slug"];
+            name: string;
+            status: components["schemas"]["ShowStatus"];
+            /** Format: date-time */
+            startsAt: string | null;
+            roles: components["schemas"]["ShowRole"][];
+        };
+        Me: {
+            account: components["schemas"]["Account"];
+            clubs: components["schemas"]["MyClub"][];
+            /** @description 공연 역할이 있는 공연만 */
+            shows: components["schemas"]["MyShow"][];
+        };
+        /** @description 기록을 남긴 계정 */
+        StaffRef: {
+            /** Format: uuid */
+            accountId: string;
+            name: string;
+        };
+        ShowStaffMember: {
+            /** Format: uuid */
+            accountId: string;
+            email: components["schemas"]["Email"];
+            name: string;
+            roles: components["schemas"]["ShowRole"][];
+        };
+        ClubCreateRequest: {
+            slug: components["schemas"]["Slug"];
+            name: string;
+            description?: string;
+        };
+        Club: {
+            /** Format: uuid */
+            clubId: string;
+            slug: components["schemas"]["Slug"];
+            name: string;
+            description: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClubMember: {
+            /** Format: uuid */
+            accountId: string;
+            email: components["schemas"]["Email"];
+            name: string;
+            role: components["schemas"]["ClubRole"];
+            /**
+             * Format: date-time
+             * @description 구성원이 된 시각
+             */
+            createdAt: string;
+        };
+        MemberAddRequest: {
+            email: components["schemas"]["Email"];
+            /** @description 빼면 MEMBER다 */
+            role?: components["schemas"]["ClubRole"];
+        };
+        MemberRoleRequest: {
+            role: components["schemas"]["ClubRole"];
+        };
+        ArtistCreateRequest: {
+            slug: components["schemas"]["Slug"];
+            name: string;
+            bio?: string;
+            /** @default false */
+            photoPublicConsent: boolean;
+            /** @default false */
+            bioPublicConsent: boolean;
+        };
+        /** @description 보낸 필드만 바꾼다 */
+        ArtistUpdateRequest: {
+            slug?: components["schemas"]["Slug"];
+            name?: string;
+            bio?: string | null;
+            photoPublicConsent?: boolean;
+            bioPublicConsent?: boolean;
+        };
+        StudioArtist: {
+            /** Format: uuid */
+            artistId: string;
+            slug: components["schemas"]["Slug"];
+            name: string;
+            /** Format: uri */
+            photoUrl: string | null;
+            photoPublicConsent: boolean;
+            bio: string | null;
+            bioPublicConsent: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ShowCreateRequest: {
+            slug: components["schemas"]["Slug"];
+            name: string;
+            ticketingMode: components["schemas"]["TicketingMode"];
+            /** Format: date-time */
+            startsAt?: string;
+            venueName?: string;
+        };
+        /** @description 보낸 필드만 바꾼다. null은 값을 비운다 */
+        ShowUpdateRequest: {
+            name?: string;
+            ticketingMode?: components["schemas"]["TicketingMode"];
+            /** Format: date-time */
+            startsAt?: string | null;
+            venueName?: string | null;
+            venueGuide?: string | null;
+            theme?: components["schemas"]["ShowTheme"];
+            accentColor?: (string & components["schemas"]["AccentColor"]) | null;
+            description?: string | null;
+            notice?: string | null;
+        };
+        StudioShow: {
+            /** Format: uuid */
+            showId: string;
+            /** Format: uuid */
+            clubId: string;
+            slug: components["schemas"]["Slug"];
+            name: string;
+            status: components["schemas"]["ShowStatus"];
+            ticketingMode: components["schemas"]["TicketingMode"];
+            /** Format: date-time */
+            startsAt: string | null;
+            venueName: string | null;
+            venueGuide: string | null;
+            /** Format: uri */
+            posterUrl: string | null;
+            theme: components["schemas"]["ShowTheme"];
+            accentColor: (string & components["schemas"]["AccentColor"]) | null;
+            description: string | null;
+            notice: string | null;
+            /** Format: date-time */
+            publishedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        StudioArtistRef: {
+            /** Format: uuid */
+            artistId: string;
+            name: string;
+        };
+        /** @description 큐시트의 무대. 운영 전용 정보를 담는다 */
+        StudioSegment: {
+            /** Format: uuid */
+            segmentId: string;
+            position: number;
+            title: string;
+            artists: components["schemas"]["StudioArtistRef"][];
+            /** @description 예상 길이(초) */
+            expectedDuration: number;
+            /** @description 전환 시간(초) */
+            changeoverDuration: number;
+            status: components["schemas"]["SegmentStatus"];
+            /**
+             * Format: date-time
+             * @description 예정 시각. 공연 시작 시각이 없거나 생략한 무대는 null
+             */
+            plannedStartAt: string | null;
+            /**
+             * Format: date-time
+             * @description 실제 시작 기록
+             */
+            startedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            micCount: number | null;
+            soundFileName: string | null;
+            lightingRequest: string | null;
+            changeoverNote: string | null;
+            staffNote: string | null;
+            rehearsalPosition: number | null;
+            performerReady: boolean;
+        };
+        StudioCueSheet: {
+            /** Format: uuid */
+            showId: string;
+            cueSheetVersion: number;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description 순번 순 */
+            segments: components["schemas"]["StudioSegment"][];
+        };
+        /** @description 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다 */
+        SegmentInput: {
+            /**
+             * Format: uuid
+             * @description 기존 무대의 무대 ID. 빼면 새 무대다
+             */
+            segmentId?: string;
+            title: string;
+            /** @description 출연하는 아티스트. 출연이 없는 무대는 빈 배열이다(D2) */
+            artistIds: string[];
+            expectedDuration: number;
+            changeoverDuration: number;
+            micCount?: number | null;
+            soundFileName?: string | null;
+            lightingRequest?: string | null;
+            changeoverNote?: string | null;
+            staffNote?: string | null;
+            rehearsalPosition?: number | null;
+            performerReady: boolean;
+        };
+        CueSheetSaveRequest: {
+            /** @description 요청자가 본 큐시트 버전 */
+            cueSheetVersion: number;
+            /** @description 배열 순서가 순번이다 */
+            segments: components["schemas"]["SegmentInput"][];
+        };
+        /** @description 운영 화면의 진행 상태. 관객 스냅숏에 마지막 진행 이력 번호를 더했다 */
+        StudioLiveStatus: components["schemas"]["LiveView"] & {
+            /** @description 마지막 진행 이력 번호. 진행 이력이 없으면 0 */
+            lastSequence: number;
+        };
+        SegmentStartRequest: {
+            /**
+             * Format: uuid
+             * @description 요청자가 본 현재 무대. 없었으면 null
+             */
+            currentSegmentId: string | null;
+        };
+        SegmentReorderRequest: {
+            /** @description 요청자가 본 큐시트 버전 */
+            cueSheetVersion: number;
+            /** @description 옮길 순번 */
+            position: number;
+        };
+        ReorderDetail: {
+            /** Format: uuid */
+            segmentId: string;
+            fromPosition: number;
+            toPosition: number;
+        };
+        LiveLog: {
+            /** Format: uuid */
+            logId: string;
+            sequence: number;
+            kind: components["schemas"]["LiveLogKind"];
+            /** Format: uuid */
+            segmentId: string | null;
+            /**
+             * Format: uuid
+             * @description START가 완료로 바꾼 무대
+             */
+            completedSegmentId: string | null;
+            /**
+             * Format: date-time
+             * @description 실제 시각이나 고친 시각
+             */
+            effectiveAt: string | null;
+            /** Format: uuid */
+            correctsLogId: string | null;
+            /** @description REORDER 뒤 큐시트 버전 */
+            cueSheetVersion: number | null;
+            detail: components["schemas"]["ReorderDetail"] | null;
+            actor: components["schemas"]["StaffRef"];
+            /** Format: date-time */
+            recordedAt: string;
+            /** @description 상태를 되돌리는 정정이 이 기록을 가리킨다 */
+            reverted: boolean;
+        };
+        LiveCorrectionRequest: {
+            /** @description 요청자가 본 마지막 진행 이력 번호 */
+            lastSequence: number;
+            /**
+             * Format: date-time
+             * @description 넣으면 시각만 고친다. 빼면 상태를 되돌린다
+             */
+            effectiveAt?: string;
+        };
+        AllocationInput: {
+            ticketType: components["schemas"]["TicketType"];
+            allocation: number;
+        };
+        InviteQuotaInput: {
+            /** Format: uuid */
+            artistId: string;
+            quota: number;
+        };
+        InventorySaveRequest: {
+            /** @description 정원 */
+            capacity: number;
+            /**
+             * Format: date-time
+             * @description 예매 오픈. null이면 일반 예매를 열지 않는다
+             */
+            bookingOpensAt: string | null;
+            /** @description 네 티켓 유형을 한 번씩 */
+            allocations: components["schemas"]["AllocationInput"][];
+            /** @description 출연자별 초대 한도. 빠진 출연자의 한도는 0이다 */
+            inviteQuotas: components["schemas"]["InviteQuotaInput"][];
+        };
+        AllocationStatus: {
+            ticketType: components["schemas"]["TicketType"];
+            allocation: number;
+            validCount: number;
+            /** @description 확보분 */
+            held: number;
+            remaining: number;
+        };
+        InviteQuotaStatus: {
+            /** Format: uuid */
+            artistId: string;
+            name: string;
+            quota: number;
+            /** @description 그 출연자의 유효 초대권 수 */
+            validCount: number;
+            held: number;
+            remaining: number;
+        };
+        Inventory: {
+            /** Format: uuid */
+            showId: string;
+            capacity: number;
+            /** Format: date-time */
+            bookingOpensAt: string | null;
+            allocations: components["schemas"]["AllocationStatus"][];
+            inviteQuotas: components["schemas"]["InviteQuotaStatus"][];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ReclaimRequest: {
+            ticketType: components["schemas"]["InviteTicketType"];
+            quantity: number;
+        };
+        ReclaimResult: {
+            ticketType: components["schemas"]["InviteTicketType"];
+            requested: number;
+            /** @description 실제로 옮긴 수량 */
+            reclaimed: number;
+            inventory: components["schemas"]["Inventory"];
+        };
+        InviteLinkCreateRequest: {
+            ticketType: components["schemas"]["InviteTicketType"];
+            /**
+             * Format: uuid
+             * @description 출연자 초대이면 그 출연자. 관계자 초대에는 넣지 않는다
+             */
+            artistId?: string;
+            quantity: number;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        InviteLink: {
+            /** Format: uuid */
+            inviteLinkId: string;
+            ticketType: components["schemas"]["InviteTicketType"];
+            /** Format: uuid */
+            artistId: string | null;
+            artistName: string | null;
+            token: components["schemas"]["SecretToken"];
+            status: components["schemas"]["InviteLinkStatus"];
+            /** @description 사용 전인데 만료 시각이 지났다 */
+            expired: boolean;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            usedAt: string | null;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["StaffRef"];
+        };
+        StudioTicket: {
+            /** Format: uuid */
+            ticketId: string;
+            ticketType: components["schemas"]["TicketType"];
+            status: components["schemas"]["TicketStatus"];
+            /** @description 인증 이메일. 현장 발급 티켓은 null */
+            verifiedEmail: (string & components["schemas"]["Email"]) | null;
+            /**
+             * Format: uuid
+             * @description 출연자 초대권의 출연자
+             */
+            artistId: string | null;
+            /** Format: uuid */
+            inviteLinkId: string | null;
+            /** Format: date-time */
+            issuedAt: string;
+            /** Format: date-time */
+            canceledAt: string | null;
+            /** Format: date-time */
+            checkedInAt: string | null;
+        };
+        TicketPage: {
+            items: components["schemas"]["StudioTicket"][];
+            /** @description 다음 쪽을 부를 때 cursor에 넣는다. 마지막 쪽이면 null */
+            nextCursor: string | null;
+        };
+        Gate: {
+            /** Format: uuid */
+            gateId: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        GateCreateRequest: {
+            name: string;
+        };
+        CheckInRequest: {
+            qrToken: components["schemas"]["SecretToken"];
+            /** Format: uuid */
+            gateId: string;
+        };
+        CheckInResult: {
+            /** Format: uuid */
+            ticketId: string;
+            ticketType: components["schemas"]["TicketType"];
+            /** Format: date-time */
+            checkedInAt: string;
+            /** Format: uuid */
+            gateId: string;
+        };
+        WalkInRequest: {
+            /** Format: uuid */
+            gateId: string;
+        };
+        WalkInResult: {
+            /** Format: uuid */
+            ticketId: string;
+            /** Format: date-time */
+            checkedInAt: string;
+            /** Format: uuid */
+            gateId: string;
+            /** @description 응답을 만들 때의 현장 입장 잔량 */
+            remaining: number;
+        };
+        ManualEntryRequest: {
+            qrToken: components["schemas"]["SecretToken"];
+            /**
+             * Format: uuid
+             * @description 책임자가 있던 입구
+             */
+            gateId: string;
+            /**
+             * Format: date-time
+             * @description 들여보낸 시각. 대조로 입장 완료가 되면 첫 입장 시각이 된다
+             */
+            enteredAt: string;
+        };
+        ManualEntry: {
+            /** Format: uuid */
+            manualEntryId: string;
+            /** Format: uuid */
+            ticketId: string;
+            ticketType: components["schemas"]["TicketType"];
+            /** Format: uuid */
+            gateId: string;
+            /** Format: date-time */
+            enteredAt: string;
+            result: components["schemas"]["ManualEntryResult"];
+            /**
+             * Format: date-time
+             * @description 그 티켓의 첫 입장 시각. 취소된 티켓은 null
+             */
+            checkedInAt: string | null;
+            recordedBy: components["schemas"]["StaffRef"];
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        TicketTypeStats: {
+            ticketType: components["schemas"]["TicketType"];
+            allocation: number;
+            validCount: number;
+            held: number;
+            remaining: number;
+            issuedCount: number;
+            canceledCount: number;
+            checkedInCount: number;
+        };
+        TicketStats: {
+            /** @description 발급 수. 취소된 티켓도 센다 */
+            issuedCount: number;
+            canceledCount: number;
+            checkedInCount: number;
+            /** @description 현장 발급 수. 노쇼율에서 뺀다 */
+            walkInCount: number;
+            /** @description 현장 발급을 뺀 유효 티켓 가운데 입장 완료되지 않은 비율. 유효 티켓이 없으면 null */
+            noShowRate: number | null;
+            byType: components["schemas"]["TicketTypeStats"][];
+        };
+        ReferralStat: {
+            /** Format: uuid */
+            artistId: string;
+            name: string;
+            visitCount: number;
+            /** @description 예매 유입. 예매 없는 공연은 null */
+            bookingCount: number | null;
+        };
+        Stats: {
+            /** Format: uuid */
+            showId: string;
+            /** @description 예매 없는 공연이면 null */
+            ticketing: components["schemas"]["TicketStats"] | null;
+            /** @description 출연자별 유입. 순위를 매기지 않고 이름 순이다 */
+            referrals: components["schemas"]["ReferralStat"][];
+            /** Format: date-time */
+            generatedAt: string;
+        };
+        GateEntryStatus: {
+            /** Format: uuid */
+            gateId: string;
+            name: string;
+            checkedInCount: number;
+            qrCount: number;
+            walkInCount: number;
+            manualCount: number;
+        };
+        EntryStatus: {
+            /** Format: uuid */
+            showId: string;
+            /** @description 전체 입장 수. 현장 발급을 포함한다 */
+            checkedInCount: number;
+            /** @description 전체 유효 티켓 수 */
+            validCount: number;
+            /** @description 현장 입장 잔량 */
+            walkInRemaining: number;
+            gates: components["schemas"]["GateEntryStatus"][];
+            /** Format: date-time */
+            generatedAt: string;
+        };
     };
-    responses: never;
-    parameters: never;
+    responses: {
+        /** @description VALIDATION_FAILED */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description UNAUTHENTICATED */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description FORBIDDEN */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description NOT_FOUND */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description RATE_LIMITED */
+        RateLimited: {
+            headers: {
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
+    parameters: {
+        ShowId: string;
+        ClubId: string;
+        AccountId: string;
+        ArtistId: string;
+        SegmentId: string;
+        LogId: string;
+        InviteLinkId: string;
+        TicketId: string;
+        VerificationId: string;
+        ClubSlug: components["schemas"]["Slug"];
+        ShowSlug: components["schemas"]["Slug"];
+        ArtistSlug: components["schemas"]["Slug"];
+        ShowRolePath: components["schemas"]["ShowRole"];
+        /** @description 요청 키. 버튼을 누를 때 만든 UUID v4를 다시 보낼 때도 그대로 쓴다 */
+        IdempotencyKey: string;
+    };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description 다시 보낼 수 있을 때까지 남은 초 */
+        RetryAfter: number;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -62,7 +2053,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description API is responding, independent of PostgreSQL */
+            /** @description PostgreSQL과 관계없이 API가 응답한다 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -82,7 +2073,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description PostgreSQL accepted a query */
+            /** @description PostgreSQL이 쿼리를 받았다 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -91,16 +2082,2224 @@ export interface operations {
                     "application/json": components["schemas"]["Up"];
                 };
             };
-            /** @description PostgreSQL is unavailable or not configured */
+            /** @description PostgreSQL에 연결할 수 없거나 설정되지 않았다 */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "DOWN";
-                    };
+                    "application/json": components["schemas"]["Down"];
+                };
+            };
+        };
+    };
+    getShowPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubSlug: components["parameters"]["ClubSlug"];
+                showSlug: components["parameters"]["ShowSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 공연 페이지 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowPage"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPerformerPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubSlug: components["parameters"]["ClubSlug"];
+                showSlug: components["parameters"]["ShowSlug"];
+                artistSlug: components["parameters"]["ArtistSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 출연자 페이지 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformerPage"];
+                };
+            };
+            /** @description NOT_FOUND(공연이 없거나 작성 중), PERFORMER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getLiveView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 지금 진행 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveView"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    streamLiveView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 이벤트 스트림 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["LiveStreamEvent"];
+                };
+            };
+            /** @description 종료된 공연이다. EventSource가 다시 연결하지 않는다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    recordVisitReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitReferralRequest"];
+            };
+        };
+        responses: {
+            /** @description 기록했다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description REFERENCE_NOT_FOUND(출연자가 아닌 아티스트) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    requestAttendeeVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description 인증 메일을 보낼 발송 대기 이벤트를 기록했다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailVerificationStarted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    confirmAttendeeVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                verificationId: components["parameters"]["VerificationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description 인증 토큰 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationToken"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description VERIFICATION_EXPIRED */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description VERIFICATION_CODE_MISMATCH */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createBooking: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 요청 키. 버튼을 누를 때 만든 UUID v4를 다시 보낼 때도 그대로 쓴다 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingRequest"];
+            };
+        };
+        responses: {
+            /** @description 이미 있던 티켓 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendeeTicket"];
+                };
+            };
+            /** @description 이 요청에서 발급한 티켓 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendeeTicket"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description SOLD_OUT, BOOKING_NOT_OPEN, TICKETING_DISABLED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description IDEMPOTENCY_KEY_REUSED, REFERENCE_NOT_FOUND(출연자가 아닌 referralArtistId) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    lookupInviteLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteLinkTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description 초대 링크 정보 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteLinkPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    redeemInviteLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteLinkTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description 이미 있던 티켓 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendeeTicket"];
+                };
+            };
+            /** @description 이 요청에서 발급한 티켓 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendeeTicket"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description INVITE_LINK_UNAVAILABLE */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 유효 티켓 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendeeTicket"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description NOT_FOUND(공연), TICKET_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancelMyTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 취소된 티켓 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendeeTicket"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description TICKET_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description TICKET_CANCELED, ALREADY_CHECKED_IN, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    requestAccountVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description 인증 메일을 보낼 발송 대기 이벤트를 기록했다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailVerificationStarted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description EMAIL_ALREADY_REGISTERED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    confirmAccountVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                verificationId: components["parameters"]["VerificationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description 계정 만들기에 쓰는 인증 토큰 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationToken"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description VERIFICATION_EXPIRED */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description VERIFICATION_CODE_MISMATCH */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    createAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 만든 계정의 세션 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description EMAIL_ALREADY_REGISTERED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description 세션 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description INVALID_CREDENTIALS */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 세션을 지웠다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 내 정보 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listShowStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 계정마다 받은 공연 역할 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowStaffMember"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    grantShowRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+                accountId: components["parameters"]["AccountId"];
+                role: components["parameters"]["ShowRolePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 역할이 있다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description NOT_CLUB_MEMBER */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    removeShowRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+                accountId: components["parameters"]["AccountId"];
+                role: components["parameters"]["ShowRolePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 역할이 없다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description LAST_LEAD */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    createClub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClubCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 만든 동아리 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Club"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description ALREADY_EXISTS(slug) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    getClub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 동아리 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Club"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 구성원 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubMember"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberAddRequest"];
+            };
+        };
+        responses: {
+            /** @description 추가한 구성원 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubMember"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALREADY_EXISTS(email) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description ACCOUNT_NOT_FOUND */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 제외했다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description LAST_ADMIN, LAST_LEAD */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    changeMemberRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description 바뀐 구성원 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubMember"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description LAST_ADMIN */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    listArtists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtistCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 등록한 아티스트 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALREADY_EXISTS(slug) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    deleteArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 삭제했다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ARTIST_IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    updateArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtistUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 수정한 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALREADY_EXISTS(slug) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    createShow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 만든 공연 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALREADY_EXISTS(slug) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    getShow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 공연 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateShow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 고친 공연 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description TICKETING_MODE_LOCKED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description PUBLISH_REQUIREMENTS_MISSING */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    previewShowPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 관객이 볼 공연 페이지 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    publishShow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 게시한 공연 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description PUBLISH_REQUIREMENTS_MISSING */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    endShow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 종료한 공연 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description LIVE_SEGMENT_EXISTS, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    getCueSheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 큐시트와 큐시트 버전 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioCueSheet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveCueSheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CueSheetSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description 저장한 큐시트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioCueSheet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description CUE_SHEET_VERSION_CONFLICT(cueSheet), SEGMENT_ORDER_LOCKED, LIVE_REORDER_REQUIRED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description REFERENCE_NOT_FOUND(동아리에 없는 아티스트, 공연에 없는 무대 ID) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    getLiveStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 진행 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioLiveStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startSegment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+                segmentId: components["parameters"]["SegmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SegmentStartRequest"];
+            };
+        };
+        responses: {
+            /** @description 최신 진행 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioLiveStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description LIVE_STATE_CONFLICT(live), NOT_NEXT_SEGMENT(live), INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    endSegment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+                segmentId: components["parameters"]["SegmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 최신 진행 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioLiveStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description SEGMENT_NOT_LIVE(live), INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    skipSegment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+                segmentId: components["parameters"]["SegmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 최신 진행 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioLiveStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description NOT_NEXT_SEGMENT(live), INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    reorderSegment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+                segmentId: components["parameters"]["SegmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SegmentReorderRequest"];
+            };
+        };
+        responses: {
+            /** @description 최신 진행 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioLiveStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description CUE_SHEET_VERSION_CONFLICT(live), SEGMENT_ORDER_LOCKED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    listLiveLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 진행 이력 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveLog"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    correctLiveLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+                logId: components["parameters"]["LogId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description 최신 진행 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioLiveStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description LIVE_STATE_CONFLICT(live), CORRECTION_NOT_ALLOWED(live), INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description CORRECTION_TIME_INVALID */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    getInventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 재고 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inventory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description TICKETING_DISABLED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    saveInventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventorySaveRequest"];
+            };
+        };
+        responses: {
+            /** @description 저장한 재고 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inventory"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALLOCATION_BELOW_USAGE, TICKETING_DISABLED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description CAPACITY_EXCEEDED, INVITE_QUOTA_OVER_ALLOCATION, REFERENCE_NOT_FOUND(출연자가 아닌 아티스트) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    reclaimInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReclaimRequest"];
+            };
+        };
+        responses: {
+            /** @description 회수 결과 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReclaimResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INVENTORY_NOT_CONFIGURED, TICKETING_DISABLED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    listInviteLinks: {
+        parameters: {
+            query?: {
+                ticketType?: components["schemas"]["InviteTicketType"];
+                artistId?: string;
+            };
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 만든 순서의 초대 링크 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteLink"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createInviteLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteLinkCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 만든 초대 링크 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteLink"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INSUFFICIENT_REMAINING, INVITE_QUOTA_EXCEEDED, INVENTORY_NOT_CONFIGURED, TICKETING_DISABLED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description REFERENCE_NOT_FOUND(출연자가 아닌 아티스트) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    revokeInviteLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+                inviteLinkId: components["parameters"]["InviteLinkId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 무효화한 초대 링크 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INVITE_LINK_UNAVAILABLE */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    listTickets: {
+        parameters: {
+            query?: {
+                ticketType?: components["schemas"]["TicketType"];
+                status?: components["schemas"]["TicketStatus"];
+                /** @description 앞 응답의 nextCursor */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 티켓 한 쪽 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    cancelTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+                ticketId: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 취소된 티켓 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioTicket"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description TICKET_CANCELED, ALREADY_CHECKED_IN, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    listGates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 입구 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gate"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createGate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GateCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 만든 입구 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALREADY_EXISTS(name), TICKETING_DISABLED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    checkInTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckInRequest"];
+            };
+        };
+        responses: {
+            /** @description 승인했다 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckInResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description NOT_FOUND(공연), TICKET_NOT_FOUND(알 수 없는 QR) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description ALREADY_CHECKED_IN, TICKET_CANCELED, TICKET_WRONG_SHOW, TICKETING_DISABLED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description REFERENCE_NOT_FOUND(공연에 없는 입구) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    issueWalkIn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 요청 키. 버튼을 누를 때 만든 UUID v4를 다시 보낼 때도 그대로 쓴다 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalkInRequest"];
+            };
+        };
+        responses: {
+            /** @description 같은 요청 키로 이미 발급한 티켓 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalkInResult"];
+                };
+            };
+            /** @description 이 요청에서 발급한 티켓 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalkInResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INSUFFICIENT_REMAINING, INVENTORY_NOT_CONFIGURED, TICKETING_DISABLED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description REFERENCE_NOT_FOUND(공연에 없는 입구) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    listManualEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 기록한 순서의 수동 입장 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualEntry"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    recordManualEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description 대조 결과 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description NOT_FOUND(공연), TICKET_NOT_FOUND(알 수 없는 QR) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description TICKET_WRONG_SHOW, TICKETING_DISABLED, INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description REFERENCE_NOT_FOUND(공연에 없는 입구) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    getStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 통계 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stats"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getEntryStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 입장 현황 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description TICKETING_DISABLED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
         };
