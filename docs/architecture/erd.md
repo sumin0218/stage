@@ -25,6 +25,7 @@
 | 컨텍스트 | 테이블 | 용어 | Aggregate | 기본 키 |
 | --- | --- | --- | --- | --- |
 | 계정과 권한 | `accounts` | 계정 | `Account` | `id` |
+| 계정과 권한 | `account_sessions` | 세션 | `AccountSession` | `id` |
 | 계정과 권한 | `club_members` | 구성원 | `ClubMember` | `club_id`, `account_id` |
 | 계정과 권한 | `show_staff` | 공연 스태프 | `ShowStaff` | `show_id`, `account_id`, `role` |
 | 계정과 권한 | `email_verifications` | 이메일 인증 | `EmailVerification` | `id` |
@@ -54,6 +55,7 @@
 
 ~~~mermaid
 erDiagram
+  accounts ||--o{ account_sessions : "로그인"
   accounts ||--o{ club_members : "속한다"
   clubs ||--o{ club_members : "구성원"
   club_members ||--o{ show_staff : "공연 역할"
@@ -67,6 +69,14 @@ erDiagram
     text name
     text password_hash "argon2id"
     timestamptz created_at
+  }
+  account_sessions {
+    uuid id PK
+    uuid account_id FK
+    text token_hash UK "세션 토큰의 SHA-256"
+    timestamptz created_at "로그인한 시각"
+    timestamptz last_used_at
+    timestamptz expires_at "로그인한 뒤 30일"
   }
   email_verifications {
     uuid id PK
@@ -120,6 +130,7 @@ erDiagram
 | 테이블 | 제약조건 | 규칙 |
 | --- | --- | --- |
 | `accounts` | UNIQUE(`email`), CHECK(`email = lower(email)`) | R1 |
+| `account_sessions` | UNIQUE(`token_hash`), CHECK(`expires_at > created_at`) | — |
 | `email_verifications` | CHECK(`attempt_count >= 0`), CHECK(`email = lower(email)`) | R5 |
 | `clubs` | UNIQUE(`slug`), CHECK(주소 이름 형식) | R6 |
 | `club_members` | 기본 키(`club_id`, `account_id`). `show_staff`의 외래 키가 가리킨다 | R4 |
@@ -129,10 +140,11 @@ erDiagram
 - 주소 이름은 `^[a-z0-9]+(-[a-z0-9]+)*$` 형식에 60자 이하다. 소문자만 받으므로 대소문자만 다른 주소 이름이 생기지 않는다. 동아리, 아티스트, 공연이 같은 형식을 쓴다.
 - 공연 스태프 한 행은 역할 하나다. 한 계정이 한 공연에서 여러 역할을 맡으면 행이 여럿이다(UC-05). R2는 그 동아리의 `ADMIN` 행을, R3은 그 공연의 `LEAD` 행을 잠근 뒤 센다.
 - `show_staff.club_id`는 공연을 연 동아리다. (`show_id`, `club_id`) 외래 키가 이 값을 공연과 맞추고, (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받는다. 공연 역할을 남긴 채 구성원을 지우면 이 외래 키가 막는다(R4).
-- 이메일 인증은 `verified_at IS NULL`이고 만료 전이며 `attempt_count`가 정한 횟수보다 작을 때만 조건부 UPDATE로 성공한다(R5). 틀린 시도는 `attempt_count`를 올린다. 성공한 UPDATE는 `secret_hash`를 인증 토큰의 해시로 바꾸고 `expires_at`을 30분 뒤로 옮긴다. 그 뒤로는 `verified_at`이 있고 만료 전인 행만 인증 토큰으로 받는다([API 설계](api.md#이메일-인증)).
-- 로그인은 이메일과 비밀번호로 한다. 비밀번호는 argon2id 해시만 저장한다. 공연 당일 메일이 늦어도 스태프가 로그인할 수 있어야 하기 때문이다. 로그인 상태는 해시만 저장하는 세션 토큰으로 유지한다([API 설계](api.md#운영진-로그인)). 세션 테이블 `account_sessions`는 로그인을 구현할 때 마이그레이션과 함께 더한다.
+- 이메일 인증은 코드를 비교하기 전에 조건부 UPDATE로 `attempt_count`를 하나 올린다. `verified_at IS NULL`이고 만료 전이며 `attempt_count`가 정한 횟수보다 작을 때만 올라가고, 행 잠금이 동시에 보낸 확인 요청을 한 번에 하나씩 세므로 시도는 다섯 번을 넘지 않는다(R5). 코드가 맞으면 `verified_at IS NULL`이고 만료 전일 때만 `secret_hash`를 인증 토큰의 해시로 바꾸고 `expires_at`을 30분 뒤로 옮긴다. 그래서 같은 코드도 한 번만 성공한다. 그 뒤로는 `verified_at`이 있고 만료 전인 행만 인증 토큰으로 받는다([API 설계](api.md#이메일-인증)).
+- 로그인은 이메일과 비밀번호로 한다. 비밀번호는 argon2id 해시만 저장한다. 공연 당일 메일이 늦어도 스태프가 로그인할 수 있어야 하기 때문이다. 로그인 상태는 해시만 저장하는 세션 토큰으로 유지한다([API 설계](api.md#운영진-로그인)).
+- 세션 한 행은 로그인 한 번이다. 세션 토큰의 SHA-256만 저장하므로 테이블이 새어도 토큰을 쓸 수 없다. 세션은 `last_used_at`에서 7일 뒤와 `expires_at`(로그인한 뒤 30일) 가운데 이른 때 끝난다. `last_used_at`은 한 시간에 한 번까지만 고친다. 로그아웃하면 그 행을 지우고, 같은 계정이 다시 로그인하면 끝난 세션을 지운다.
 - 계정은 이메일 인증에 성공한 뒤 만든다(UC-01). 그래서 계정에는 인증 여부를 나타내는 열이 없다.
-- 인덱스: `club_members(account_id)`, `show_staff(account_id)`, `show_staff(club_id, account_id)`, `email_verifications(email)`.
+- 인덱스: `account_sessions(account_id)`, `club_members(account_id)`, `show_staff(account_id)`, `show_staff(club_id, account_id)`, `email_verifications(email)`.
 
 ## 공연과 실시간 진행
 
@@ -553,6 +565,7 @@ erDiagram
 | 테이블 | 열 | 누구의 정보 | 다루는 방법 |
 | --- | --- | --- | --- |
 | `accounts` | `email`, `name`, `password_hash` | 운영진과 스태프 | 운영 API에만 쓴다. 비밀번호는 해시만 저장한다 |
+| `account_sessions` | `token_hash` | 운영진과 스태프 | 세션 토큰은 해시만 저장한다. 끝난 세션은 다음 로그인 때 지운다 |
 | `email_verifications` | `email` | 운영진, 관객 | 응답에 넣지 않는다. 인증 비밀값은 해시만 저장한다 |
 | `tickets` | `verified_email` | 관객 | 관객 API와 QR에 넣지 않는다. 운영 API에서는 대표 운영진의 예매 명단에만 나온다 |
 | `outbox_events` | `payload` | 관객, 운영진 | 알림 작업자만 읽고, 처리를 마치면 비운다 |
@@ -645,7 +658,7 @@ R11의 쿼리는 순번이 겹치지 않고 1 이상이라는 제약조건 위�
 | --- | --- |
 | 테이블과 열거형 | 그 데이터를 가진 컨텍스트 폴더의 `{컨텍스트}.schema.ts`. 예매·티켓은 `src/ticketing/ticketing.schema.ts`다. `src/database/schema.ts`가 모아 내보낸다 |
 | 공통 열과 CHECK | `src/database/columns.ts`. 식별자, 시각, 주소 이름 형식, 소문자 이메일 |
-| 생성한 마이그레이션 | `drizzle/0000_initial_schema.sql` |
+| 생성한 마이그레이션 | `drizzle/0000_initial_schema.sql`, `drizzle/0002_account_sessions.sql` |
 | 직접 쓴 마이그레이션 | `drizzle/0001_deferrable_position_and_live_log_guard.sql`. `segments_show_id_position_key`(DEFERRABLE INITIALLY DEFERRED)와 진행 이력 트리거 |
 | 제약조건 테스트 | `test/db/constraints.test.ts`. 트랜잭션마다 롤백한다 |
 
@@ -676,4 +689,3 @@ R11의 쿼리는 순번이 겹치지 않고 1 이상이라는 제약조건 위�
 - PostgreSQL 18로 올리면 UUID v7을 DB 기본값 `uuidv7()`로 만든다.
 - 인증 이메일당 유효 티켓 한 장(R28)은 같은 메일함으로 가는 다른 주소(`+` 별칭)까지 막지 못한다. 실제 공연에서 문제가 되면 이메일 정규화 규칙을 정한다.
 - 관객 정보 삭제 일정이 정해지면 개인정보 열의 정리 방법을 더한다.
-- 로그인을 구현할 때 `account_sessions`(세션 토큰 해시, 계정, 만료 시각, 마지막 사용 시각)를 더한다([API 설계](api.md#운영진-로그인)).

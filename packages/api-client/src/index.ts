@@ -1,6 +1,11 @@
-import type { paths } from "./schema";
+import type { components, paths } from "./schema";
+
+export type { components, paths } from "./schema";
 
 export type Health = paths["/actuator/health"]["get"]["responses"][200]["content"]["application/json"];
+export type Schemas = components["schemas"];
+export type StudioProblem = Schemas["StudioProblem"];
+export type ErrorCode = Schemas["ErrorCode"];
 
 export async function isApiReady(baseUrl = "http://127.0.0.1:8080"): Promise<boolean> {
   try {

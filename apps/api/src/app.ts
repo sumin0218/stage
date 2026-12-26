@@ -4,11 +4,15 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
 import { ProblemFilter } from './common/problem.filter.js';
+import { readConfig } from './config.js';
 
 // Tests pass their own root module to get the same adapter, filter and settings as the real app.
 export async function createApp(rootModule: Type = AppModule, options: NestApplicationOptions = {}) {
+  const { TRUST_PROXY } = readConfig();
   const app = await NestFactory.create<NestFastifyApplication>(
-    rootModule, new FastifyAdapter(), { abortOnError: false, ...options },
+    rootModule,
+    new FastifyAdapter({ trustProxy: TRUST_PROXY ?? false }),
+    { abortOnError: false, ...options },
   );
   app.useGlobalFilters(new ProblemFilter());
   return app;

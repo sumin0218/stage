@@ -39,6 +39,27 @@ export const emailVerifications = pgTable(
   ],
 );
 
+// One row per login. Only the SHA-256 of the session token is stored, so a leaked table cannot be
+// replayed. A session ends 7 days after last_used_at or at expires_at (30 days after login),
+// whichever comes first (docs/architecture/api.md, 운영진 로그인).
+export const accountSessions = pgTable(
+  'account_sessions',
+  {
+    id: id(),
+    accountId: uuid().notNull(),
+    tokenHash: text().notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamptz().notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+  },
+  (t) => [
+    foreignKey({ name: 'account_sessions_account_id_fkey', columns: [t.accountId], foreignColumns: [accounts.id] }),
+    unique('account_sessions_token_hash_key').on(t.tokenHash),
+    check('account_sessions_expires_at_check', sql`${t.expiresAt} > ${t.createdAt}`),
+    index('account_sessions_account_id_idx').on(t.accountId),
+  ],
+);
+
 export const clubMembers = pgTable(
   'club_members',
   {

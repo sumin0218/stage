@@ -12,6 +12,10 @@ const environment = z.object({
   SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
   // A single header line: a line break here could add headers to every mail.
   MAIL_FROM: z.string().regex(/^[^\r\n]*@[^\r\n]*$/).default('STAGE <no-reply@stage.localhost>'),
+  // Proxies whose X-Forwarded-For the API believes: comma-separated addresses and CIDR ranges
+  // (Fastify trustProxy). Login throttling keys on the client address, so list the studio server and
+  // the proxy in front of it. Unset, the address of the direct peer is used.
+  TRUST_PROXY: z.string().regex(/^[0-9A-Fa-f.:/]+(\s*,\s*[0-9A-Fa-f.:/]+)*$/).optional(),
 });
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env) {
