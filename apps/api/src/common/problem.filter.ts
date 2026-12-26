@@ -50,11 +50,8 @@ export class ProblemFilter implements ExceptionFilter {
 
   private toAppError(exception: unknown, request: FastifyRequest): AppError {
     if (exception instanceof AppError) return exception;
-    if (exception instanceof HttpException) {
-      const code = codeForStatus[exception.getStatus()];
-      if (code) return new AppError(code);
-      if (exception.getStatus() < 500) return new AppError('VALIDATION_FAILED');
-    }
+    const code = frameworkCode(exception);
+    if (code) return new AppError(code);
     if (isConnectionFailure(exception)) {
       this.logger.warn(`${where(request)}: database unavailable (${describe(exception)})`);
       return new AppError('SERVICE_UNAVAILABLE');
@@ -62,6 +59,22 @@ export class ProblemFilter implements ExceptionFilter {
     this.logger.error(`${where(request)}: ${describe(exception)}`, frames(exception));
     return new AppError('INTERNAL_ERROR');
   }
+}
+
+// The code for an error the framework raised with an HTTP status.
+// FastifyAdapter turns Fastify's 4xx errors (413 body too large, 415 unsupported content type)
+// into HttpException; a FST_ error that reaches the filter unmapped is read the same way.
+// Other errors carrying a statusCode, such as a failed outgoing call, stay 500.
+function frameworkCode(exception: unknown): ErrorCode | undefined {
+  let status: unknown;
+  if (exception instanceof HttpException) {
+    status = exception.getStatus();
+  } else if (typeof exception === 'object' && exception !== null) {
+    const { code, statusCode } = exception as { code?: unknown; statusCode?: unknown };
+    if (typeof code === 'string' && code.startsWith('FST_')) status = statusCode;
+  }
+  if (typeof status !== 'number') return undefined;
+  return codeForStatus[status] ?? (status >= 400 && status < 500 ? 'VALIDATION_FAILED' : undefined);
 }
 
 function isStudio(request: FastifyRequest) {

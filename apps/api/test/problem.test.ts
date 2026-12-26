@@ -69,6 +69,23 @@ class ProbeController {
     throw new Error(`token=${secret}`);
   }
 
+  // A Fastify rejection that reached the filter without the adapter's HttpException mapping.
+  @Get('public/probe/fastify')
+  fastify() {
+    throw Object.assign(new Error('Unsupported Media Type'), { code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE', statusCode: 415 });
+  }
+
+  // A failed outgoing call carries a status, but it is our fault, not the client's.
+  @Get('public/probe/upstream')
+  upstream() {
+    throw Object.assign(new Error('upstream said no'), { statusCode: 404 });
+  }
+
+  @Get('public/probe/nothing')
+  nothing() {
+    throw null;
+  }
+
   @Get('public/probe/query')
   query() {
     const cause = Object.assign(new Error(`duplicate key value (email)=(${secret})`), {
@@ -161,6 +178,35 @@ test('an unexpected error is 500 INTERNAL_ERROR and its message stays out of the
   assert.match(logs, /GET \/public\/probe\/crash/);
   assert.match(logs, /DrizzleQueryError <- Error 23505 constraint=accounts_email_key/);
   assert.doesNotMatch(logs, /attendee|example\.com|insert into|token=/);
+});
+
+test('Fastify rejections are 400 VALIDATION_FAILED, other errors with a status stay 500', async (t) => {
+  const { app } = await probe(t);
+  const url = '/studio/probe/segments/00000000-0000-4000-8000-000000000000';
+  const rejected = [
+    // Over Fastify's 1 MiB body limit (413).
+    { headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ segments: [{ title: 'x'.repeat(1_100_000) }] }) },
+    // No parser for the content type (415).
+    { headers: { 'content-type': 'text/xml' }, payload: '<segments/>' },
+    // An empty JSON body.
+    { headers: { 'content-type': 'application/json' }, payload: '' },
+  ];
+  for (const request of rejected) {
+    const response = await app.inject({ method: 'POST', url, ...request });
+    assert.equal(response.statusCode, 400, request.headers['content-type']);
+    assert.equal(response.headers['content-type'], problemType);
+    assert.deepEqual(response.json(), { code: 'VALIDATION_FAILED', title: errorCatalog.VALIDATION_FAILED.title, status: 400 });
+  }
+
+  const unmapped = await app.inject({ method: 'GET', url: '/public/probe/fastify' });
+  assert.equal(unmapped.statusCode, 400);
+  assert.equal(unmapped.json().code, 'VALIDATION_FAILED');
+
+  for (const path of ['/public/probe/upstream', '/public/probe/nothing']) {
+    const response = await app.inject({ method: 'GET', url: path });
+    assert.equal(response.statusCode, 500, path);
+    assert.equal(response.json().code, 'INTERNAL_ERROR');
+  }
 });
 
 test('malformed JSON, schema failures and unknown routes become problems', async (t) => {
