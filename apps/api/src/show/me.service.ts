@@ -4,6 +4,7 @@ import { ClubFacade } from '../club/club.facade.js';
 import type { SignedInAccount } from '../common/current-account.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { compareByName, compareMyShows } from './domain/my-shows.js';
+import type { TicketingModeName } from './domain/show-update.js';
 import { ShowRepository, type ShowStatus } from './show.repository.js';
 
 export interface Me {
@@ -17,6 +18,8 @@ export interface Me {
     name: string;
     status: ShowStatus;
     startsAt: Date | null;
+    ticketingMode: TicketingModeName;
+    venueName: string | null;
     roles: ShowRole[];
   }[];
 }

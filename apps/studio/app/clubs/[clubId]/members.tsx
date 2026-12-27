@@ -32,7 +32,7 @@ export function MemberList({ clubId, members, meId, manage }: {
   manage: boolean;
 }) {
   return (
-    <ul className="cards">
+    <ul className="member-list">
       {members.map((member) => (
         <MemberRow
           key={member.accountId} clubId={clubId} member={member} self={member.accountId === meId} manage={manage}
@@ -61,10 +61,12 @@ function MemberRow({ clubId, member, self, manage }: {
   const pending = rolePending || removePending;
 
   return (
-    <li className="card">
-      <span className="card-title">{member.name}{self && " (나)"}</span>
-      <span className="card-meta email">{member.email}</span>
-      <span className="tags"><span className="tag">{clubRoles[member.role]}</span></span>
+    <li className="member">
+      <div className="member-top">
+        <span className="member-name">{member.name}{self && " (나)"}</span>
+        <span className="tag">{clubRoles[member.role]}</span>
+      </div>
+      <span className="member-email email">{member.email}</span>
       {manage && (
         <>
           <Notice state={roleState} />

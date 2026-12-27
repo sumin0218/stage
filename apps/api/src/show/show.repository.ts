@@ -13,11 +13,11 @@ export interface ShowSummary {
   name: string;
   status: ShowStatus;
   startsAt: Date | null;
+  ticketingMode: TicketingModeName;
+  venueName: string | null;
 }
 
 export interface ShowRow extends ShowSummary {
-  ticketingMode: TicketingModeName;
-  venueName: string | null;
   venueGuide: string | null;
   posterKey: string | null;
   theme: 'UNDERGROUND';
@@ -74,6 +74,8 @@ export class ShowRepository {
         name: shows.name,
         status: shows.status,
         startsAt: shows.startsAt,
+        ticketingMode: shows.ticketingMode,
+        venueName: shows.venueName,
       })
       .from(shows)
       .where(inArray(shows.id, [...showIds]));

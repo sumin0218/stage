@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState } from "react";
 import type { FormState } from "../../../lib/messages";
 import { Field, Notice, Submit, TextArea } from "../../form-parts";
@@ -26,7 +25,6 @@ export function ClubForm() {
         defaultValue={state.values?.description} error={state.fields?.description}
       />
       <Submit pending={pending} idle="동아리 만들기" busy="만드는 중" />
-      <p className="form-links"><Link href="/">스튜디오 홈으로</Link></p>
     </form>
   );
 }

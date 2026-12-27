@@ -80,7 +80,7 @@ export async function logIn(page: Page, account: Account) {
   await page.getByLabel("이메일").fill(account.email);
   await page.getByLabel("비밀번호").fill(password);
   await page.getByRole("button", { name: "로그인" }).click();
-  await expect(page.getByText(`${account.name}님, 반가워요.`)).toBeVisible();
+  await expect(page.getByText(`${account.name}님, 반가워요!`)).toBeVisible();
 }
 
 // Next.js adds its own role=alert route announcer, so look for the form's message by its text.

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useId, useState, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import type { FormState } from "../lib/messages";
 
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; name: string; hint?: string; error?: string };
@@ -29,6 +29,35 @@ export function TextArea({ label, hint, error, ...textarea }: TextAreaProps) {
       <label htmlFor={id}>{label}</label>
       <textarea id={id} aria-invalid={error ? true : undefined} aria-describedby={described} {...textarea} />
       {hint && <span id={`${id}-hint`} className="field-hint">{hint}</span>}
+      {error && <span id={`${id}-error`} className="field-error">{error}</span>}
+    </div>
+  );
+}
+
+// A six-digit code as one input, so typing, pasting and one-time-code autofill work as usual. The
+// digits are drawn in six cells behind the input; the label stays for screen readers only, since the
+// card title above says what the code is.
+export function CodeField({ label, name, error }: { label: string; name: string; error?: string }) {
+  const id = useId();
+  const [value, setValue] = useState("");
+  const active = Math.min(value.length, 5);
+  return (
+    <div className="field">
+      <label htmlFor={id} className="sr-only">{label}</label>
+      <div className="code-field" data-invalid={error ? true : undefined}>
+        <div className="code-cells" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, index) => (
+            <span key={index} className={index === active ? "code-cell is-active" : "code-cell"}>{value[index] ?? ""}</span>
+          ))}
+        </div>
+        <input
+          id={id} name={name} className="code-input" value={value} required inputMode="numeric" autoComplete="one-time-code"
+          pattern="[0-9]{6}" maxLength={6} aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(event) => setValue(event.target.value.replace(/\D/g, "").slice(0, 6))}
+          onFocus={(event) => event.currentTarget.select()}
+        />
+      </div>
       {error && <span id={`${id}-error`} className="field-error">{error}</span>}
     </div>
   );
