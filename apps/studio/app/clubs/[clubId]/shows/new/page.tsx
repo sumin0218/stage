@@ -1,9 +1,10 @@
+import { TicketCard } from "@stage/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { callApi, type Club } from "../../../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../../../lib/auth";
 import { LogoutButton } from "../../../../logout-button";
-import { Shell } from "../../../../shell";
+import { Crumbs, Shell } from "../../../../shell";
 import { ShowCreateForm } from "./show-create-form";
 
 export const metadata = { title: "공연 만들기 | STAGE Studio" };
@@ -19,24 +20,30 @@ export default async function NewShowPage({ params }: { params: Promise<{ clubId
   if (!club.ok) {
     if (club.problem.code === "NOT_FOUND" || club.problem.code === "VALIDATION_FAILED") notFound();
     return (
-      <Shell actions={<LogoutButton />}>
-        <h1>공연 만들기</h1>
-        <p className="lead">
-          {club.problem.code === "FORBIDDEN"
-            ? "이 동아리의 구성원만 공연을 만들 수 있어요. 동아리 관리자에게 구성원으로 추가해 달라고 요청하세요."
-            : "지금은 동아리를 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요."}
-        </p>
-        <p className="form-links"><Link href="/">스튜디오 홈으로</Link></p>
+      <Shell actions={<LogoutButton />} width="form">
+        <div className="page-head">
+          <h1>공연 만들기</h1>
+          <p className="lead">
+            {club.problem.code === "FORBIDDEN"
+              ? "이 동아리의 구성원만 공연을 만들 수 있어요. 동아리 관리자에게 구성원으로 추가해 달라고 요청하세요."
+              : "지금은 동아리를 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요."}
+          </p>
+        </div>
+        <p><Link href="/" className="button button-quiet">스튜디오 홈으로</Link></p>
       </Shell>
     );
   }
+  const clubPath = `/clubs/${encodeURIComponent(club.data.clubId)}`;
   return (
-    <Shell actions={<LogoutButton />}>
-      <h1>공연 만들기</h1>
-      <p className="lead">
-        {club.data.name}의 공연을 작성 중 상태로 만들어요. 만든 계정이 이 공연의 대표 운영진이 돼요.
-      </p>
-      <ShowCreateForm clubId={club.data.clubId} />
+    <Shell actions={<LogoutButton />} width="form">
+      <Crumbs items={[{ href: "/", label: "스튜디오 홈" }, { href: clubPath, label: club.data.name }]} />
+      <TicketCard tone="yellow" title="공연 만들기" mascot="mic">
+        <p className="form-note">
+          {club.data.name}의 공연을 작성 중 상태로 만들어요. 만든 계정이 이 공연의 대표 운영진이 돼요.
+        </p>
+        <ShowCreateForm clubId={club.data.clubId} />
+      </TicketCard>
+      <p className="form-links"><Link href={clubPath}>동아리로 돌아가기</Link></p>
     </Shell>
   );
 }

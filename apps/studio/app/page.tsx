@@ -35,34 +35,48 @@ export default async function Home() {
 function Dashboard({ me }: { me: Me }) {
   return (
     <Shell actions={<LogoutButton />}>
-      <h1>공연 스튜디오</h1>
-      <p className="lead">
-        {me.account.name}님, 반가워요. <span className="email">{me.account.email}</span>
-      </p>
+      <div className="page-head">
+        <h1>공연 스튜디오</h1>
+        <p className="lead">{me.account.name}님, 반가워요.</p>
+        <p className="lead-sub email">{me.account.email}</p>
+      </div>
 
       <section className="panel" aria-labelledby="my-shows">
-        <h2 id="my-shows">내 공연</h2>
+        <h2 id="my-shows" className="section-title">
+          내 공연
+          {me.shows.length > 0 && <span className="count-badge">{me.shows.length}<span className="sr-only">개</span></span>}
+        </h2>
         {me.shows.length === 0 ? (
           <p className="empty">
             역할을 받은 공연이 없어요. 동아리 화면에서 공연을 만들거나, 대표 운영진에게 공연 스태프로 지정해 달라고 요청하세요.
           </p>
         ) : (
-          <ShowCards shows={me.shows} />
+          <ShowCards shows={me.shows} clubs={me.clubs} />
         )}
       </section>
 
       <section className="panel" aria-labelledby="my-clubs">
-        <h2 id="my-clubs">내 동아리</h2>
+        <h2 id="my-clubs" className="section-title">내 동아리</h2>
         {me.clubs.length === 0 ? (
           <p className="empty">
             아직 속한 동아리가 없어요. 동아리 관리자에게 이 이메일로 추가해 달라고 요청하거나 새 동아리를 만드세요.
           </p>
         ) : (
-          <ul className="cards">
+          <ul className="club-cards">
             {me.clubs.map((club) => (
-              <li key={club.clubId} className="card">
-                <Link href={`/clubs/${encodeURIComponent(club.clubId)}`} className="card-title">{club.name}</Link>
-                <span className="tags"><span className="tag">{clubRoles[club.role]}</span></span>
+              <li key={club.clubId} className="club-card tone-blue">
+                <div className="club-card-text">
+                  <h3>
+                    <Link href={`/clubs/${encodeURIComponent(club.clubId)}`} className="club-card-title">{club.name}</Link>
+                  </h3>
+                  <span className="club-card-meta email">/{club.slug}</span>
+                  <span className="tag">{clubRoles[club.role]}</span>
+                </div>
+                <span className="arrow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22">
+                    <path d="M5 12 H18 M13 6 L19 12 L13 18" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
               </li>
             ))}
           </ul>

@@ -38,3 +38,19 @@ export function formatShowTime(instant: string): string {
   const part = Object.fromEntries(parts.formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
   return `${part.year}년 ${part.month}월 ${part.day}일 (${part.weekday}) ${part.dayPeriod} ${part.hour}:${part.minute}`;
 }
+
+const shortParts = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  month: "2-digit",
+  day: "2-digit",
+  weekday: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+// The same time for a show card, in Korea time and without the year: 03.14 (일) 19:00.
+export function shortShowTime(instant: string): string {
+  const part = Object.fromEntries(shortParts.formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
+  return `${part.month}.${part.day} (${part.weekday}) ${part.hour}:${part.minute}`;
+}

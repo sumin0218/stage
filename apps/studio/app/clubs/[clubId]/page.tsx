@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { callApi, type Club, type ClubMember, type Me } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { LogoutButton } from "../../logout-button";
-import { Shell } from "../../shell";
+import { Crumbs, Shell } from "../../shell";
 import { ShowCards } from "../../show-card";
 import { AddMemberForm, MemberList } from "./members";
 
@@ -27,14 +27,16 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
   if (!club.ok) {
     if (club.problem.code === "NOT_FOUND" || club.problem.code === "VALIDATION_FAILED") notFound();
     return (
-      <Shell actions={<LogoutButton />}>
-        <h1>동아리</h1>
-        <p className="lead">
-          {club.problem.code === "FORBIDDEN"
-            ? "이 동아리의 구성원만 볼 수 있어요. 동아리 관리자에게 구성원으로 추가해 달라고 요청하세요."
-            : "지금은 동아리를 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요."}
-        </p>
-        <p className="form-links"><Link href="/">스튜디오 홈으로</Link></p>
+      <Shell actions={<LogoutButton />} width="form">
+        <div className="page-head">
+          <h1>동아리</h1>
+          <p className="lead">
+            {club.problem.code === "FORBIDDEN"
+              ? "이 동아리의 구성원만 볼 수 있어요. 동아리 관리자에게 구성원으로 추가해 달라고 요청하세요."
+              : "지금은 동아리를 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요."}
+          </p>
+        </div>
+        <p><Link href="/" className="button button-quiet">스튜디오 홈으로</Link></p>
       </Shell>
     );
   }
@@ -46,27 +48,27 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
 
   return (
     <Shell actions={<LogoutButton />}>
-      <p className="form-links"><Link href="/">스튜디오 홈</Link></p>
-      <h1>{club.data.name}</h1>
-      <p className="lead">
-        <span className="email">/{club.data.slug}</span>
-        {club.data.description && <span className="club-description">{club.data.description}</span>}
-      </p>
+      <Crumbs items={[{ href: "/", label: "스튜디오 홈" }]} />
+      <div className="club-head">
+        <h1>{club.data.name}</h1>
+        <span className="club-slug email">/{club.data.slug}</span>
+        {club.data.description && <p className="lead">{club.data.description}</p>}
+      </div>
 
       <section className="panel" aria-labelledby="shows">
-        <h2 id="shows">공연</h2>
+        <h2 id="shows" className="section-title">공연</h2>
         {myShows.length === 0 ? (
           <p className="empty">이 동아리에서 역할을 받은 공연이 없어요. 구성원 누구나 공연을 만들 수 있고, 만든 사람이 대표 운영진이 돼요.</p>
         ) : (
-          <ShowCards shows={myShows} />
+          <ShowCards shows={myShows} clubs={me.ok ? me.data.clubs : []} />
         )}
         <p className="panel-actions">
-          <Link href={`/clubs/${encodeURIComponent(club.data.clubId)}/shows/new`} className="button button-quiet">공연 만들기</Link>
+          <Link href={`/clubs/${encodeURIComponent(club.data.clubId)}/shows/new`} className="button">공연 만들기</Link>
         </p>
       </section>
 
       <section className="panel" aria-labelledby="members">
-        <h2 id="members">구성원 {members.ok ? `${members.data.length}명` : ""}</h2>
+        <h2 id="members" className="section-title">구성원 {members.ok ? `${members.data.length}명` : ""}</h2>
         {members.ok ? (
           <MemberList clubId={club.data.clubId} members={members.data} meId={meId} manage={manage} />
         ) : (
@@ -75,8 +77,8 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
       </section>
 
       {manage ? (
-        <section className="panel" aria-labelledby="add-member">
-          <h2 id="add-member">구성원 추가</h2>
+        <section className="sheet" aria-labelledby="add-member">
+          <h2 id="add-member" className="sheet-title">구성원 추가</h2>
           <AddMemberForm clubId={club.data.clubId} />
         </section>
       ) : (
