@@ -15,7 +15,7 @@
 
 - 식별자는 UUID v7이다. PostgreSQL 17에는 UUID v7 함수가 없으므로 API가 Drizzle의 `$defaultFn`으로 만들어 넣는다. 연결 테이블과 공연마다 한 행인 테이블은 식별자를 따로 두지 않고 복합 기본 키를 쓴다.
 - 유입 테이블만 UUID v4를 쓴다. UUID v7에는 만든 시각이 들어 있어, 같은 트랜잭션에서 발급한 티켓과 이어 볼 수 있기 때문이다(R37).
-- QR 토큰과 초대 링크 토큰은 식별자와 따로 만든다. 32바이트 보안 난수를 base64url로 쓴 43자다. 관객과 대표 운영진에게 다시 보여 줘야 하므로 원문을 저장한다. 인증 비밀값(인증 코드와 인증 토큰)은 해시만 저장한다. 세 값 모두 로그와 오류 응답에 넣지 않는다.
+- QR 토큰, 초대 링크 토큰, 가입 링크 토큰은 식별자와 따로 만든다. 32바이트 보안 난수를 base64url로 쓴 43자다. QR 토큰과 초대 링크 토큰은 관객과 임원진에게 다시 보여 줘야 하므로 원문을 저장한다. 가입 링크 토큰은 켜져 있는 동안 누구나 부원이 될 수 있는 값이라 만들 때 한 번만 보여 주고 해시만 저장한다. 잃어버리면 새로 만든다. 인증 비밀값(인증 코드와 인증 토큰)도 해시만 저장한다. 이 값들은 모두 로그와 오류 응답에 넣지 않는다.
 - 이메일은 소문자로 바꿔 저장하고 CHECK(`email = lower(email)`)로 확인한다. 대소문자만 바꾼 이메일로 계정을 하나 더 만들거나(R1) 티켓을 한 장 더 받는(R28) 일을 막는다.
 - 규칙을 판단하는 시각(예매 오픈, 초대 링크와 인증의 만료)과 진행 기록의 시각은 잠금을 얻은 뒤의 `statement_timestamp()`로 정한다. `now()`는 트랜잭션을 시작한 시각이라 잠금을 기다린 시간을 반영하지 못한다. `created_at` 같은 기록 시각의 기본값은 `now()`다.
 - 시각은 UTC로 저장하고 화면에서 한국 시간으로 보여 준다.
@@ -27,7 +27,8 @@
 | 계정과 권한 | `accounts` | 계정 | `Account` | `id` |
 | 계정과 권한 | `account_sessions` | 세션 | `AccountSession` | `id` |
 | 계정과 권한 | `club_members` | 구성원 | `ClubMember` | `club_id`, `account_id` |
-| 계정과 권한 | `show_staff` | 공연 스태프 | `ShowStaff` | `show_id`, `account_id`, `role` |
+| 계정과 권한 | `club_join_links` | 가입 링크 | `ClubJoinLink` | `id` |
+| 계정과 권한 | `show_participants` | 공연 참여자 | `ShowParticipant` | `show_id`, `account_id`, `role` |
 | 계정과 권한 | `email_verifications` | 이메일 인증 | `EmailVerification` | `id` |
 | 동아리 | `clubs` | 동아리 | `Club` | `id` |
 | 동아리 | `artists` | 아티스트 | `Artist` | `id` |
@@ -58,9 +59,11 @@ erDiagram
   accounts ||--o{ account_sessions : "로그인"
   accounts ||--o{ club_members : "속한다"
   clubs ||--o{ club_members : "구성원"
-  club_members ||--o{ show_staff : "공연 역할"
-  shows ||--o{ show_staff : "스태프"
+  clubs ||--o{ club_join_links : "가입 링크"
+  club_members ||--o{ show_participants : "공연 역할"
+  shows ||--o{ show_participants : "참여자"
   clubs ||--o{ artists : "소속"
+  club_members |o--o| artists : "계정 연결"
   clubs ||--o{ shows : "연다"
 
   accounts {
@@ -102,7 +105,15 @@ erDiagram
     club_role role
     timestamptz created_at
   }
-  show_staff {
+  club_join_links {
+    uuid id PK
+    uuid club_id FK
+    text token_hash UK "가입 링크 토큰의 SHA-256"
+    uuid created_by_account_id FK
+    timestamptz created_at
+    timestamptz disabled_at "끈 시각"
+  }
+  show_participants {
     uuid show_id PK, FK
     uuid account_id PK, FK
     show_role role PK
@@ -112,6 +123,7 @@ erDiagram
   artists {
     uuid id PK
     uuid club_id FK
+    uuid account_id FK "연결한 부원 계정"
     text slug "동아리 안에서 UNIQUE"
     text name
     text photo_key "S3 객체 키"
@@ -133,18 +145,25 @@ erDiagram
 | `account_sessions` | UNIQUE(`token_hash`), CHECK(`expires_at > created_at`) | — |
 | `email_verifications` | CHECK(`attempt_count >= 0`), CHECK(`email = lower(email)`) | R5 |
 | `clubs` | UNIQUE(`slug`), CHECK(주소 이름 형식) | R6 |
-| `club_members` | 기본 키(`club_id`, `account_id`). `show_staff`의 외래 키가 가리킨다 | R4 |
-| `show_staff` | 외래 키 (`club_id`, `account_id`) → `club_members`, (`show_id`, `club_id`) → `shows`(`id`, `club_id`) | R4 |
+| `club_members` | 기본 키(`club_id`, `account_id`). `show_participants`와 `artists`의 외래 키가 가리킨다 | R4, R41 |
+| `club_members` | 부분 UNIQUE(`club_id`) WHERE `role = 'PRESIDENT'` | R2 |
+| `club_join_links` | UNIQUE(`token_hash`), 부분 UNIQUE(`club_id`) WHERE `disabled_at IS NULL` | R40 |
+| `show_participants` | 외래 키 (`club_id`, `account_id`) → `club_members`, (`show_id`, `club_id`) → `shows`(`id`, `club_id`) | R4 |
+| `show_participants` | 부분 UNIQUE(`show_id`) WHERE `role = 'LEAD'` | R3 |
 | `artists` | UNIQUE(`club_id`, `slug`), CHECK(주소 이름 형식) | R6 |
+| `artists` | 외래 키 (`club_id`, `account_id`) → `club_members` ON DELETE SET NULL (`account_id`), UNIQUE(`club_id`, `account_id`) | R41 |
 
 - 주소 이름은 `^[a-z0-9]+(-[a-z0-9]+)*$` 형식에 60자 이하다. 소문자만 받으므로 대소문자만 다른 주소 이름이 생기지 않는다. 동아리, 아티스트, 공연이 같은 형식을 쓴다.
-- 공연 스태프 한 행은 역할 하나다. 한 계정이 한 공연에서 여러 역할을 맡으면 행이 여럿이다(UC-05). R2는 그 동아리의 `ADMIN` 행을, R3은 그 공연의 `LEAD` 행을 잠근 뒤 센다.
-- `show_staff.club_id`는 공연을 연 동아리다. (`show_id`, `club_id`) 외래 키가 이 값을 공연과 맞추고, (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받는다. 공연 역할을 남긴 채 구성원을 지우면 이 외래 키가 막는다(R4).
+- 대표와 공연 대표가 한 명 이상인지는 제약조건으로 나타낼 수 없다. 동아리 만들기와 공연 만들기가 대표 행과 공연 대표 행을 함께 넣고, 넘기기와 바꾸기가 한 트랜잭션에서 행을 옮긴다. 한 명을 넘지 않는 것은 부분 UNIQUE가 막는다(R2, R3). 둘 다 [정합성 점검 쿼리](#정합성-점검-쿼리)로 본다.
+- 공연 참여자 한 행은 역할 하나다. 한 계정이 한 공연에서 스태프와 아티스트를 함께 맡으면 행이 둘이다(UC-05, D10).
+- `show_participants.club_id`는 공연을 연 동아리다. (`show_id`, `club_id`) 외래 키가 이 값을 공연과 맞추고, (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받는다. 공연 역할을 남긴 채 방출하면 이 외래 키가 막는다(R4).
+- `artists.account_id`는 그 프로필에 연결한 부원의 계정이다. 외부 게스트의 프로필은 비워 둔다. (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받고, 방출로 구성원 행이 지워지면 `account_id`만 비운다. UNIQUE(`club_id`, `account_id`)는 비운 값끼리 겹쳐도 통과하므로 연결한 계정만 한 프로필에 묶는다(R41).
+- 가입 링크는 끄면 `disabled_at`을 적고 지우지 않는다. 새로 만들 때는 같은 트랜잭션에서 켜진 링크를 먼저 끈다(R40).
 - 이메일 인증은 코드를 비교하기 전에 조건부 UPDATE로 `attempt_count`를 하나 올린다. `verified_at IS NULL`이고 만료 전이며 `attempt_count`가 정한 횟수보다 작을 때만 올라가고, 행 잠금이 동시에 보낸 확인 요청을 한 번에 하나씩 세므로 시도는 다섯 번을 넘지 않는다(R5). 코드가 맞으면 `verified_at IS NULL`이고 만료 전일 때만 `secret_hash`를 인증 토큰의 해시로 바꾸고 `expires_at`을 30분 뒤로 옮긴다. 그래서 같은 코드도 한 번만 성공한다. 그 뒤로는 `verified_at`이 있고 만료 전인 행만 인증 토큰으로 받는다([API 설계](api.md#이메일-인증)).
 - 로그인은 이메일과 비밀번호로 한다. 비밀번호는 argon2id 해시만 저장한다. 공연 당일 메일이 늦어도 스태프가 로그인할 수 있어야 하기 때문이다. 로그인 상태는 해시만 저장하는 세션 토큰으로 유지한다([API 설계](api.md#운영진-로그인)).
 - 세션 한 행은 로그인 한 번이다. 세션 토큰의 SHA-256만 저장하므로 테이블이 새어도 토큰을 쓸 수 없다. 세션은 `last_used_at`에서 7일 뒤와 `expires_at`(로그인한 뒤 30일) 가운데 이른 때 끝난다. `last_used_at`은 한 시간에 한 번까지만 고친다. 로그아웃하면 그 행을 지우고, 같은 계정이 다시 로그인하면 끝난 세션을 지운다.
 - 계정은 이메일 인증에 성공한 뒤 만든다(UC-01). 그래서 계정에는 인증 여부를 나타내는 열이 없다.
-- 인덱스: `account_sessions(account_id)`, `club_members(account_id)`, `show_staff(account_id)`, `show_staff(club_id, account_id)`, `email_verifications(email)`.
+- 인덱스: `account_sessions(account_id)`, `club_members(account_id)`, `show_participants(account_id)`, `show_participants(club_id, account_id)`, `email_verifications(email)`. `artists(club_id, account_id)`는 UNIQUE가 인덱스를 만든다.
 
 ## 공연과 실시간 진행
 
@@ -217,8 +236,6 @@ erDiagram
     uuid completed_segment_id "START가 완료로 바꾼 무대"
     timestamptz effective_at "실제 시각이나 고친 시각"
     uuid corrects_log_id FK "정정한 기록"
-    integer cue_sheet_version "REORDER 뒤 버전"
-    jsonb detail "REORDER 내용"
     uuid actor_account_id FK
     timestamptz recorded_at
   }
@@ -236,7 +253,7 @@ erDiagram
 | 테이블 | 제약조건 | 규칙 |
 | --- | --- | --- |
 | `shows` | UNIQUE(`club_id`, `slug`), CHECK(주소 이름 형식) | R8 |
-| `shows` | UNIQUE(`id`, `club_id`). `show_staff`의 복합 외래 키가 가리킨다 | R4 |
+| `shows` | UNIQUE(`id`, `club_id`). `show_participants`의 복합 외래 키가 가리킨다 | R4 |
 | `shows` | CHECK(`status = 'DRAFT'` 이거나 `starts_at`과 `venue_name`이 있다) | 게시 조건 |
 | `shows` | CHECK((`status = 'DRAFT'`) = (`published_at IS NULL`)), CHECK((`status = 'ENDED'`) = (`ended_at IS NOT NULL`)) | R9 |
 | `shows` | CHECK(`accent_color ~ '^#[0-9A-F]{6}$'`) | — |
@@ -265,7 +282,6 @@ erDiagram
 | `START` | `segment_id`, `effective_at` | 무대 시작. 공연 중이던 무대를 완료로 바꿨으면 `completed_segment_id`에 적는다 |
 | `END` | `segment_id`, `effective_at` | 무대 종료 |
 | `SKIP` | `segment_id` | 생략 |
-| `REORDER` | `cue_sheet_version`, `detail` | 공연 중 순서 변경. `detail`에 옮긴 무대와 앞뒤 순번을 담는다 |
 | `CORRECTION` | `corrects_log_id` | 정정. `effective_at`이 있으면 시각만 고친 정정(R21), 없으면 상태를 되돌린 정정(R20)이다 |
 
 - 상태를 되돌리는 정정은 기록마다 한 번이다. 부분 UNIQUE가 같은 기록을 두 번 되돌리는 일을 막는다. 시각 정정은 여러 번 할 수 있고 마지막 정정이 무대의 시각이 된다.
@@ -455,7 +471,7 @@ erDiagram
 
 - 입장 기록의 기본 키가 티켓이므로 티켓 하나에 입장 기록은 하나다(R32). 검표, 현장 발급, 수동 입장 대조가 모두 이 테이블에 쓰고 `method`로 나눈다. 입구별 입장 현황과 현장 발급 집계가 이 열을 센다.
 - 복합 외래 키가 입장 기록의 티켓과 입구를 같은 공연으로 맞춘다. 다른 공연의 티켓으로 입장 기록을 만들 수 없다.
-- 입구는 대표 운영진이 공연 전에 만들고, 입장 담당은 검표할 때 입구를 고르기만 한다([API 설계](api.md#정한-것)).
+- 입구는 공연 대표나 임원진이 공연 전에 만들고, 스태프는 검표할 때 입구를 고르기만 한다([API 설계](api.md#정한-것)).
 - 수동 입장은 연결이 돌아온 뒤 책임자가 입력한 기록이고, 대조한 결과를 `result`에 남긴다. `CHECKED_IN`이면 같은 트랜잭션에서 티켓을 입장 완료로 바꾸고 `method = 'MANUAL'`인 입장 기록을 넣는다. 이미 입장 완료이거나 취소된 티켓은 바꾸지 않고 `ALREADY_CHECKED_IN`이나 `CANCELED`로 표시한다(R34).
 - 책임자가 종이에 무엇을 적을지는 리허설에서 정한다(UC-19). 대조하려면 티켓을 찾아야 하므로 `ticket_id`는 비울 수 없다.
 - 알림 작업자는 `status = 'PENDING' AND next_attempt_at <= statement_timestamp()`인 이벤트 가운데 보낼 수 있는 종류를 한 번에 하나씩 `FOR UPDATE SKIP LOCKED`로 가져온다. 메일을 보내는 동안 행 잠금을 쥐고, 보낸 뒤 `status = 'PENDING'`일 때만 `SENT`로 바꾼다(R36). 작업자가 아직 보내지 못하는 종류(#40 전의 `TICKET_ISSUED`)는 `PENDING`으로 남는다.
@@ -475,14 +491,14 @@ erDiagram
 
 | 타입 | 값 | 쓰는 열 |
 | --- | --- | --- |
-| `club_role` | `ADMIN`, `MEMBER` | `club_members.role` |
-| `show_role` | `LEAD`, `STAGE_MANAGER`, `DOOR_STAFF` | `show_staff.role` |
+| `club_role` | `PRESIDENT`, `OFFICER`, `MEMBER` | `club_members.role` |
+| `show_role` | `LEAD`, `STAFF`, `ARTIST` | `show_participants.role` |
 | `verification_purpose` | `ACCOUNT`, `ATTENDEE` | `email_verifications.purpose` |
 | `show_status` | `DRAFT`, `PUBLISHED`, `ENDED` | `shows.status` |
 | `ticketing_mode` | `FREE_GENERAL_ADMISSION`, `NONE` | `shows.ticketing_mode` |
 | `show_theme` | `UNDERGROUND` | `shows.theme` |
 | `segment_status` | `SCHEDULED`, `LIVE`, `DONE`, `SKIPPED` | `segments.status` |
-| `live_log_kind` | `START`, `END`, `SKIP`, `REORDER`, `CORRECTION` | `live_logs.kind` |
+| `live_log_kind` | `START`, `END`, `SKIP`, `CORRECTION` | `live_logs.kind` |
 | `ticket_type` | `GENERAL`, `PERFORMER_INVITE`, `GUEST_INVITE`, `WALK_IN` | `ticket_allocations`, `invite_links`, `tickets` |
 | `ticket_status` | `ISSUED`, `CANCELED`, `CHECKED_IN` | `tickets.status` |
 | `invite_link_status` | `ACTIVE`, `USED`, `REVOKED` | `invite_links.status` |
@@ -491,7 +507,7 @@ erDiagram
 | `outbox_event_kind` | `TICKET_ISSUED`, `EMAIL_VERIFICATION` | `outbox_events.kind` |
 | `outbox_status` | `PENDING`, `SENT`, `FAILED` | `outbox_events.status` |
 
-음향 담당 `SOUND`처럼 값을 더할 때는 `ALTER TYPE ... ADD VALUE` 마이그레이션을 쓴다. 이미 쓴 값을 빼거나 이름을 바꾸지 않는다.
+값을 더할 때는 `ALTER TYPE ... ADD VALUE` 마이그레이션을 쓴다. 값을 빼거나 바꿀 때는 새 타입을 만들고 열의 값을 옮긴 뒤 이전 타입을 지운다. `club_role`, `show_role`, `live_log_kind`는 권한 모델을 다시 정하면서 이렇게 바꾼다([ADR 0007](../adr/0007-club-roles.md)).
 
 ## 규칙과 제약조건
 
@@ -500,7 +516,9 @@ erDiagram
 | 규칙 | 제약조건 | 테이블 |
 | --- | --- | --- |
 | R1 | UNIQUE(`email`), CHECK(`email = lower(email)`) | `accounts` |
-| R4 | 외래 키 (`club_id`, `account_id`) → `club_members`, (`show_id`, `club_id`) → `shows` | `show_staff` |
+| R2 | 부분 UNIQUE(`club_id`) WHERE `role = 'PRESIDENT'` | `club_members` |
+| R3 | 부분 UNIQUE(`show_id`) WHERE `role = 'LEAD'` | `show_participants` |
+| R4 | 외래 키 (`club_id`, `account_id`) → `club_members`, (`show_id`, `club_id`) → `shows` | `show_participants` |
 | R6 | UNIQUE(`slug`), UNIQUE(`club_id`, `slug`) | `clubs`, `artists` |
 | R7 | `artist_id` → `artists` 외래 키(삭제 제한) | `appearances`, `invite_quotas`, `invite_links`, `booking_referrals`, `visit_referrals` |
 | R8 | UNIQUE(`club_id`, `slug`) | `shows` |
@@ -515,6 +533,8 @@ erDiagram
 | R31 | 기본 키(`show_id`, `key`) | `idempotency_keys` |
 | R32 | 기본 키(`ticket_id`) | `check_ins` |
 | R37 | 이메일, IP, 기기 식별자, 티켓, 시각 열이 없다 | `booking_referrals`, `visit_referrals` |
+| R40 | 부분 UNIQUE(`club_id`) WHERE `disabled_at IS NULL` | `club_join_links` |
+| R41 | 외래 키 (`club_id`, `account_id`) → `club_members` ON DELETE SET NULL (`account_id`), UNIQUE(`club_id`, `account_id`) | `artists` |
 
 조건부 UPDATE, 행 잠금, 버전 비교로 지키는 규칙은 아래 열과 행을 쓴다.
 
@@ -528,11 +548,8 @@ erDiagram
 | 조건부 UPDATE | `outbox_events.status` | R36 |
 | 버전 비교 | `cue_sheets.version` | R14 |
 | DB 시각 비교 | `inventories.booking_opens_at` | R26 |
-| advisory lock | 동아리마다 하나인 구성원 변경 잠금. 관리자 행보다 먼저 얻는다 | R2 |
-| 행 잠금 | 그 동아리의 `club_members` `ADMIN` 행 | R2 |
-| 행 잠금 | 제외할 `club_members` 행(`FOR UPDATE`) | R4 |
-| 행 잠금 | 공연을 만드는 계정의 `club_members` 행(`FOR KEY SHARE`) | R4 |
-| 행 잠금 | 그 공연의 `show_staff` `LEAD` 행 | R3 |
+| advisory lock | 동아리마다 하나인 구성원 변경 잠금. 역할과 구성원을 바꾸는 요청이 역할을 읽기 전에 얻는다 | R2–R4, R38–R40 |
+| 행 잠금 | 아티스트에 연결할 `club_members` 행(`FOR KEY SHARE`) | R41 |
 | 행 잠금 | `cue_sheets` 행 | R12, R13, R15, R16, R20, R21 |
 | 행 잠금 | `inventories` 행 | R22 |
 | 행 잠금 | 초대 유형의 `ticket_allocations` 행 | R23, R24 |
@@ -549,20 +566,21 @@ erDiagram
 | `segments`의 상태·시각 CHECK | 시작 기록이 없는 공연 중 무대, 종료가 시작보다 이른 완료 무대 |
 | `tickets`의 유형별 CHECK | 인증 이메일이 없어 R28을 비켜 가는 예매 티켓, 이메일이 있는 현장 입장 티켓, 초대 링크가 없는 초대권 |
 | `invite_links`의 유형 CHECK | 출연자가 없는 출연자 초대 링크, 일반 예매 유형의 초대 링크 |
-| 같은 공연을 맞추는 복합 외래 키 | 다른 공연의 구성원에게 준 공연 역할, 다른 공연의 티켓이나 입구로 쓴 입장 기록, 다른 공연이나 유형의 초대 링크로 발급한 티켓 |
+| 같은 공연을 맞추는 복합 외래 키 | 다른 동아리의 구성원에게 준 공연 역할, 다른 공연의 티켓이나 입구로 쓴 입장 기록, 다른 공연이나 유형의 초대 링크로 발급한 티켓 |
 | 이메일 소문자 CHECK | 대소문자만 바꿔 R1, R28을 비켜 가는 일 |
 | `outbox_events`의 상태 CHECK | 처리를 마친 뒤에도 남은 메일 내용 |
 
 ## 잠금과 외래 키
 
-- 잠그는 행(관리자·대표 운영진 행, 큐시트 루트, 재고 루트, 유형 행)은 `SELECT ... FOR NO KEY UPDATE`로 잠근다. 다른 테이블에 행을 넣을 때 외래 키 검사는 가리키는 행에 `FOR KEY SHARE` 잠금을 건다. 이 잠금은 `FOR UPDATE`와 부딪히고 `FOR NO KEY UPDATE`와는 부딪히지 않는다.
+- 잠그는 행(큐시트 루트, 재고 루트, 유형 행)은 `SELECT ... FOR NO KEY UPDATE`로 잠근다. 다른 테이블에 행을 넣을 때 외래 키 검사는 가리키는 행에 `FOR KEY SHARE` 잠금을 건다. 이 잠금은 `FOR UPDATE`와 부딪히고 `FOR NO KEY UPDATE`와는 부딪히지 않는다.
 - 예: 회수가 일반 예매 유형 행을 잠근 동안에도 일반 예매는 그 행을 가리키는 티켓을 넣고, 마지막 조건부 UPDATE에서만 기다린다. `FOR UPDATE`로 잠그면 티켓을 넣는 순간부터 기다린다.
-- 구성원 추가, 관리자 지정·해제, 제외는 관리자 행을 잠그기 전에 동아리마다 하나인 트랜잭션 단위 advisory lock을 얻는다. 잠금을 기다리는 동안 관리자가 된 행은 그 쿼리의 결과에 들어가지 않기 때문이다([마지막 관리자와 마지막 대표 운영진](../domain/aggregates.md#마지막-관리자와-마지막-대표-운영진)).
-- 구성원 제외만 제외할 `club_members` 행을 `FOR UPDATE`로 잠근다. 그 행을 가리키는 `show_staff`를 넣으려면 외래 키 검사의 `FOR KEY SHARE`가 기다리므로, 공연 역할을 회수하는 동안 새 공연 역할이 생기지 않는다(R4). 제외가 커밋된 뒤에는 그 외래 키가 공연 역할 부여를 막는다.
-- 공연 만들기는 만드는 계정의 `club_members` 행을 `FOR KEY SHARE`로 잠근 뒤 구성원인지 본다. 대표 운영진 행을 넣을 때 외래 키 검사가 걸 잠금을 먼저 거는 것이라, 관리자 지정·해제(`FOR NO KEY UPDATE`)와는 부딪히지 않고 제외(`FOR UPDATE`)만 기다린다.
+- 역할과 구성원을 바꾸는 요청(구성원 추가, 가입 링크 만들기·끄기·들어오기, 임원진 지정·해제, 대표 넘기기, 방출, 공연 만들기, 공연 대표 바꾸기, 공연 참여자 지정·회수)은 동아리마다 하나인 트랜잭션 단위 advisory lock을 먼저 얻고 역할을 읽는다. 잠금을 기다리는 동안 역할이 바뀐 행은 그 전에 시작한 쿼리의 결과에 반영되지 않기 때문이다([동아리 역할과 공연 역할 변경](../domain/aggregates.md#동아리-역할과-공연-역할-변경)).
+- 대표 넘기기는 대표 행을 `OFFICER`로 바꾼 뒤 대상 행을 `PRESIDENT`로 바꾼다. 부분 UNIQUE 인덱스는 행을 바꿀 때마다 바로 검사하므로, 순서를 거꾸로 하면 대표가 둘이 되는 순간 거부된다. 공연 대표 바꾸기도 이전 `LEAD` 행을 지운 뒤 새 행을 넣는다.
+- 방출은 그 계정의 `show_participants`를 지운 뒤 `club_members` 행을 지운다. 공연 참여자를 남긴 채 지우면 외래 키가 막는다(R4). 같은 삭제가 `artists.account_id`를 비운다(R41).
+- 아티스트에 계정을 연결할 때는 그 `club_members` 행을 `FOR KEY SHARE`로 잠근 뒤 구성원인지 본다. 외래 키 검사가 걸 잠금을 먼저 거는 것이라 역할 변경(`FOR NO KEY UPDATE`)과는 부딪히지 않고 방출의 삭제만 기다린다.
 - 잠금 순서는 [Aggregate와 비즈니스 규칙](../domain/aggregates.md#잠금-순서)을 따른다. 같은 종류의 행은 식별자 순으로 잠근다.
 - 외래 키는 컨텍스트를 넘어도 둔다([호출 규칙](contexts.md#호출-규칙)). 외래 키를 걸려고 다른 컨텍스트의 테이블 정의를 import하는 것은 허용하지만 그 테이블을 쿼리하지는 않는다.
-- 삭제는 기본으로 막는다(NO ACTION). 무대를 지울 때 그 출연을 함께 지우는 `appearances.segment_id`만 CASCADE다.
+- 삭제는 기본으로 막는다(NO ACTION). 예외는 둘이다. 무대를 지울 때 그 출연을 함께 지우는 `appearances.segment_id`는 CASCADE이고, 방출할 때 프로필의 계정 연결만 비우는 `artists`(`club_id`, `account_id`)는 `SET NULL (account_id)`다. 열을 적지 않으면 `club_id`까지 비우려 해 NOT NULL에 걸린다.
 
 ## 개인정보와 공연 복제
 
@@ -570,20 +588,20 @@ erDiagram
 
 | 테이블 | 열 | 누구의 정보 | 다루는 방법 |
 | --- | --- | --- | --- |
-| `accounts` | `email`, `name`, `password_hash` | 운영진과 스태프 | 운영 API에만 쓴다. 비밀번호는 해시만 저장한다 |
-| `account_sessions` | `token_hash` | 운영진과 스태프 | 세션 토큰은 해시만 저장한다. 끝난 세션은 다음 로그인 때 지운다 |
-| `email_verifications` | `email` | 운영진, 관객 | 응답에 넣지 않는다. 인증 비밀값은 해시만 저장한다 |
-| `tickets` | `verified_email` | 관객 | 관객 API와 QR에 넣지 않는다. 운영 API에서는 대표 운영진의 예매 명단에만 나온다 |
-| `outbox_events` | `payload` | 관객, 운영진 | 알림 작업자만 읽고, 처리를 마치면 비운다 |
-| `artists` | `name`, `photo_key`, `bio` | 출연자 | 사진과 소개는 공개 동의가 있을 때만 관객 API에 넣는다 |
+| `accounts` | `email`, `name`, `password_hash` | 대표, 임원진, 부원 | 운영 API에만 쓴다. 비밀번호는 해시만 저장한다 |
+| `account_sessions` | `token_hash` | 대표, 임원진, 부원 | 세션 토큰은 해시만 저장한다. 끝난 세션은 다음 로그인 때 지운다 |
+| `email_verifications` | `email` | 계정을 만드는 사람, 관객 | 응답에 넣지 않는다. 인증 비밀값은 해시만 저장한다 |
+| `tickets` | `verified_email` | 관객 | 관객 API와 QR에 넣지 않는다. 운영 API에서는 그 동아리 임원진의 예매 명단에만 나온다 |
+| `outbox_events` | `payload` | 관객, 계정을 만드는 사람 | 알림 작업자만 읽고, 처리를 마치면 비운다 |
+| `artists` | `name`, `photo_key`, `bio`, `account_id` | 출연자 | 사진과 소개는 공개 동의가 있을 때만 관객 API에 넣는다. 연결한 계정은 운영 API에만 쓴다 |
 
 - 관객의 이름, 전화번호, IP, 기기 식별자는 어느 테이블에도 저장하지 않는다. 관객은 인증 이메일로만 구분한다.
-- 진행 이력, 입장 기록, 수동 입장, 초대 링크의 계정 열은 누가 기록했는지 남긴다. 운영 API에서만 쓴다.
+- 진행 이력, 입장 기록, 수동 입장, 초대 링크, 가입 링크의 계정 열은 누가 기록했는지 남긴다. 운영 API에서만 쓴다.
 - 관객 정보를 지우는 일정은 [기획서 14장](../planning/README.md#남은-질문)의 남은 질문이다. 정하면 `tickets.verified_email`, `email_verifications`, 처리하지 못한 `outbox_events`, 요청 키를 정리하는 방법을 이 문서에 더한다. 인증 이메일을 비우면 `tickets`의 유형별 CHECK도 함께 고친다.
 
 ### 공연 복제
 
-공연 복제(이후)는 지난 공연을 새 공연의 초안으로 만든다. [기획서 7장](../planning/README.md#공개-범위와-기록)에 따라 관객 명단, 예매 기록, 초대 링크, 스태프 권한은 복사하지 않는다. 복제 기능을 만들 때 이 표에서 시작한다.
+공연 복제(이후)는 지난 공연을 새 공연의 초안으로 만든다. [기획서 7장](../planning/README.md#공개-범위와-기록)에 따라 관객 명단, 예매 기록, 초대 링크, 공연 참여자는 복사하지 않는다. 복제 기능을 만들 때 이 표에서 시작한다.
 
 | 테이블 | 복제 | 새 공연의 값 |
 | --- | --- | --- |
@@ -594,7 +612,7 @@ erDiagram
 | `inventories`, `ticket_allocations` | 복사한다 | 정원과 배정량만. `valid_count`는 0, `booking_opens_at`은 비운다 |
 | `invite_quotas` | 복사한다 | 그대로 |
 | `gates` | 복사한다 | 새 식별자 |
-| `show_staff` | 복사하지 않는다 | 복제한 계정이 대표 운영진이 된다(UC-04) |
+| `show_participants` | 복사하지 않는다 | 복제한 대표가 공연 대표를 정한다(UC-04) |
 | `tickets`, `idempotency_keys` | 복사하지 않는다 | 관객 명단과 예매 기록 |
 | `invite_links` | 복사하지 않는다 | — |
 | `check_ins`, `manual_entries` | 복사하지 않는다 | 지난 공연의 입장 기록 |
@@ -607,19 +625,19 @@ erDiagram
 동시성 테스트가 끝나면 아래 쿼리로 저장된 상태를 확인한다([검증 시나리오](../../tests/scenarios/README.md)). 모두 결과가 없어야 한다.
 
 ~~~sql
--- R2: 동아리마다 동아리 관리자가 한 명 이상 있다.
+-- R2: 동아리마다 대표는 정확히 한 명이다.
 SELECT c.id
 FROM clubs AS c
-WHERE NOT EXISTS (
-  SELECT 1 FROM club_members AS m WHERE m.club_id = c.id AND m.role = 'ADMIN'
-);
+LEFT JOIN club_members AS m ON m.club_id = c.id AND m.role = 'PRESIDENT'
+GROUP BY c.id
+HAVING count(m.account_id) <> 1;
 
--- R3: 공연마다 대표 운영진이 한 명 이상 있다.
+-- R3: 공연마다 공연 대표는 정확히 한 명이다.
 SELECT s.id
 FROM shows AS s
-WHERE NOT EXISTS (
-  SELECT 1 FROM show_staff AS st WHERE st.show_id = s.id AND st.role = 'LEAD'
-);
+LEFT JOIN show_participants AS p ON p.show_id = s.id AND p.role = 'LEAD'
+GROUP BY s.id
+HAVING count(p.account_id) <> 1;
 
 -- R11: 순번이 1부터 빈틈없다.
 SELECT show_id
