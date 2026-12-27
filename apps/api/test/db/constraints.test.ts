@@ -10,6 +10,7 @@ import {
   accounts,
   checkIns,
   clubApplications,
+  clubJoinLinks,
   clubMembers,
   clubs,
   cueSheets,
@@ -105,6 +106,25 @@ describe('club members', () => {
       await tx.insert(clubMembers).values({ clubId, accountId: next.id, role: 'OFFICER' });
       const [other] = await tx.insert(clubs).values({ slug: 'a-other-club', name: 'Other' }).returning();
       await tx.insert(clubMembers).values({ clubId: other.id, accountId: next.id, role: 'PRESIDENT' });
+    }));
+
+  test('a club has at most one live join link, and link token hashes are unique (R40)', () =>
+    inRollback(async (tx) => {
+      const { clubId } = await seedShow(tx, 'j');
+      const [officer] = await tx
+        .insert(accounts)
+        .values({ email: 'j-officer@example.com', name: 'Officer', passwordHash: 'not-a-real-hash' })
+        .returning();
+      const link = (tokenHash = token()) => ({ clubId, createdByAccountId: officer.id, tokenHash });
+      const [first] = await tx.insert(clubJoinLinks).values(link()).returning();
+      await rejects(tx, 'club_join_links_club_id_key', (sp) => sp.insert(clubJoinLinks).values(link()));
+      // A link turned off frees the club for a new one, and stays as a record.
+      await tx.update(clubJoinLinks).set({ disabledAt: sql`now()` }).where(eq(clubJoinLinks.id, first.id));
+      await tx.insert(clubJoinLinks).values(link());
+      const [other] = await tx.insert(clubs).values({ slug: 'j-other-club', name: 'Other' }).returning();
+      await rejects(tx, 'club_join_links_token_hash_key', (sp) =>
+        sp.insert(clubJoinLinks).values({ ...link(first.tokenHash), clubId: other.id }),
+      );
     }));
 });
 

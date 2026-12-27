@@ -7,6 +7,8 @@ import { AuthFacade } from './auth.facade.js';
 import { ClubMembershipService } from './club-membership.service.js';
 import { LoginThrottle } from './domain/login-throttle.js';
 import { EmailVerificationService } from './email-verification.service.js';
+import { JoinLinkRepository } from './join-link.repository.js';
+import { JoinLinkService } from './join-link.service.js';
 import { MembershipRepository } from './membership.repository.js';
 import { SessionGuard } from './session.guard.js';
 import { SessionRepository } from './session.repository.js';
@@ -24,10 +26,12 @@ import { VerificationRepository } from './verification.repository.js';
     VerificationRepository,
     MembershipRepository,
     StageAdminRepository,
+    JoinLinkRepository,
     EmailVerificationService,
     AccountService,
     SessionService,
     ClubMembershipService,
+    JoinLinkService,
     AuthFacade,
     { provide: LoginThrottle, useFactory: () => new LoginThrottle() },
     { provide: APP_GUARD, useClass: SessionGuard },

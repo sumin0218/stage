@@ -8,12 +8,12 @@ import { ClubFacade } from './club.facade.js';
 import { ClubRepository } from './club.repository.js';
 import { ClubService } from './club.service.js';
 import { StageAdminGuard } from './stage-admin.guard.js';
-import { ClubApplicationStudioController, ClubStudioController } from './studio.controller.js';
+import { ClubApplicationStudioController, ClubJoinStudioController, ClubStudioController } from './studio.controller.js';
 
 // club calls notification for the application decision mail (UC-30, ADR 0008).
 @Module({
   imports: [AuthModule, NotificationModule],
-  controllers: [ClubStudioController, ClubApplicationStudioController, ClubAdminController],
+  controllers: [ClubStudioController, ClubApplicationStudioController, ClubJoinStudioController, ClubAdminController],
   providers: [ClubRepository, ClubApplicationRepository, ClubService, ClubApplicationService, ClubFacade, StageAdminGuard],
   exports: [ClubFacade],
 })
