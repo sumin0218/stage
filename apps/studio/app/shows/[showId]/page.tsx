@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { callApi, type Me, type StudioShow } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { formatShowTime, toLocalInput } from "../../../lib/datetime";
-import { showRoles, ticketingModes } from "../../../lib/labels";
+import { clubRoles, showRoles, ticketingModes } from "../../../lib/labels";
+import { isOfficer } from "../../../lib/roles";
 import { LogoutButton } from "../../logout-button";
 import { Crumbs, Shell } from "../../shell";
 import { StatusSticker } from "../../show-card";
@@ -13,8 +14,9 @@ import { ShowInfoForm } from "./show-info-form";
 export const metadata = { title: "공연 | STAGE Studio" };
 export const dynamic = "force-dynamic";
 
-// UC-04: a show's basic info for its staff, and the form to change it for its leads. The page
-// reads the roles from /studio/me, and the API checks them again on every request.
+// UC-04: a show's basic info for its staff and the officers of its club, and the form to change it
+// for its lead and those officers. The page reads the roles from /studio/me, and the API checks them
+// again on every request.
 export default async function ShowPage({ params }: { params: Promise<{ showId: string }> }) {
   const { showId } = await params;
   const token = await requireToken();
@@ -32,7 +34,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
           <h1>공연</h1>
           <p className="lead">
             {show.problem.code === "FORBIDDEN"
-              ? "이 공연의 공연 스태프만 볼 수 있어요. 대표 운영진에게 공연 역할을 받아야 해요."
+              ? "이 공연의 공연 참여자와 동아리 임원진만 볼 수 있어요. 임원진에게 공연 역할을 받아야 해요."
               : "지금은 공연을 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요."}
           </p>
         </div>
@@ -44,6 +46,8 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
   const data = show.data;
   const roles = me.ok ? (me.data.shows.find((mine) => mine.showId === data.showId)?.roles ?? []) : [];
   const club = me.ok ? me.data.clubs.find((mine) => mine.clubId === data.clubId) : undefined;
+  const officer = isOfficer(club?.role);
+  const canEdit = roles.includes("LEAD") || officer;
   const published = data.status !== "DRAFT";
   const look = showLook(data.showId);
 
@@ -84,13 +88,15 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
             <span>{club?.name ?? ""}</span>
             <span className="tags">
               <span className="sr-only">내 역할: </span>
-              {roles.map((role) => <span key={role} className="tag">{showRoles[role]}</span>)}
+              {roles.length === 0 && club
+                ? <span className="tag">{clubRoles[club.role]}</span>
+                : roles.map((role) => <span key={role} className="tag">{showRoles[role]}</span>)}
             </span>
           </div>
         </div>
       </article>
 
-      {roles.includes("LEAD") && data.status !== "ENDED" ? (
+      {canEdit && data.status !== "ENDED" ? (
         <section className="sheet" aria-labelledby="edit-info">
           <h2 id="edit-info" className="sheet-title">기본 정보 수정</h2>
           <ShowInfoForm
@@ -107,7 +113,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
         </section>
       ) : (
         <p className="empty">
-          {data.status === "ENDED" ? "종료된 공연은 고칠 수 없어요." : "공연 정보 수정은 대표 운영진이 해요."}
+          {data.status === "ENDED" ? "종료된 공연은 고칠 수 없어요." : "공연 정보 수정은 공연 대표와 임원진이 해요."}
         </p>
       )}
     </Shell>

@@ -6,14 +6,26 @@ import { allowsShow } from '../src/auth/domain/show-roles.js';
 import { refusal, updateGuard } from '../src/show/domain/show-update.js';
 
 test('a show route needs one of its x-stage-roles in this show; SHOW_STAFF is any show role', () => {
-  assert.equal(allowsShow(['DOOR_STAFF'], ['SHOW_STAFF']), true);
-  assert.equal(allowsShow([], ['SHOW_STAFF']), false);
-  assert.equal(allowsShow(['LEAD'], ['LEAD']), true);
-  assert.equal(allowsShow(['STAGE_MANAGER', 'DOOR_STAFF'], ['LEAD']), false);
+  assert.equal(allowsShow(['DOOR_STAFF'], 'MEMBER', ['SHOW_STAFF']), true);
+  assert.equal(allowsShow([], 'MEMBER', ['SHOW_STAFF']), false);
+  assert.equal(allowsShow(['LEAD'], 'MEMBER', ['LEAD']), true);
+  assert.equal(allowsShow(['STAGE_MANAGER', 'DOOR_STAFF'], 'MEMBER', ['LEAD']), false);
   // One listed role is enough.
-  assert.equal(allowsShow(['DOOR_STAFF'], ['LEAD', 'DOOR_STAFF']), true);
+  assert.equal(allowsShow(['DOOR_STAFF'], 'MEMBER', ['LEAD', 'DOOR_STAFF']), true);
   // A lead does not stand in for the other roles (docs/architecture/contexts.md, 역할별 운영 API).
-  assert.equal(allowsShow(['LEAD'], ['STAGE_MANAGER']), false);
+  assert.equal(allowsShow(['LEAD'], 'MEMBER', ['STAGE_MANAGER']), false);
+});
+
+test('OFFICER is the club role in the club that runs the show; the president counts as one', () => {
+  assert.equal(allowsShow([], 'OFFICER', ['SHOW_STAFF', 'OFFICER']), true);
+  assert.equal(allowsShow([], 'PRESIDENT', ['LEAD', 'OFFICER']), true);
+  assert.equal(allowsShow([], 'MEMBER', ['SHOW_STAFF', 'OFFICER']), false);
+  // Not a member of the show's club, so an officer elsewhere does not count.
+  assert.equal(allowsShow([], undefined, ['LEAD', 'OFFICER']), false);
+  // An officer is not a show role: a route without OFFICER still needs the show role.
+  assert.equal(allowsShow([], 'OFFICER', ['SHOW_STAFF']), false);
+  assert.equal(allowsShow([], 'OFFICER', ['PRESIDENT']), false);
+  assert.equal(allowsShow([], 'PRESIDENT', ['PRESIDENT']), true);
 });
 
 test('only clearing the date or the venue limits an update to draft shows', () => {

@@ -82,40 +82,21 @@ export class MembershipRepository {
     return row;
   }
 
-  // Member changes in one club run one at a time, behind a transaction-level advisory lock taken
-  // before the admin rows (docs/domain/aggregates.md, 마지막 관리자와 마지막 대표 운영진).
-  // Row locks alone are not enough: under READ COMMITTED a query that waited on an admin row still
-  // misses a member promoted meanwhile, so two requests could lock different admin sets, refuse
-  // an admin they did not see, or deadlock. After this lock the next query sees every earlier change.
+  // Member and role changes in one club run one at a time, behind a transaction-level advisory lock
+  // taken before any role is read (docs/domain/aggregates.md, 동아리 역할과 공연 역할 변경).
+  // Row locks alone are not enough: under READ COMMITTED a query that waited on a locked row still
+  // misses a member promoted meanwhile, so two hand-overs could both see the same president. After
+  // this lock the next query sees every earlier change.
   async lockClubMembers(clubId: string): Promise<void> {
     await this.transactions
       .executor()
       .execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`club_members:${clubId}`}, 0))`);
   }
 
-  // The club's admins, locked in account order (R2, docs/domain/aggregates.md 잠금 순서).
-  // FOR NO KEY UPDATE does not block show_staff inserts, whose foreign key check takes FOR KEY SHARE.
-  // A row another request demoted or removed while this one waited is left out, as READ COMMITTED
-  // checks the WHERE clause again on the newest row version.
-  async lockAdmins(clubId: string): Promise<string[]> {
-    const rows = await this.transactions
-      .executor()
-      .select({ accountId: clubMembers.accountId })
-      .from(clubMembers)
-      .where(and(eq(clubMembers.clubId, clubId), eq(clubMembers.role, 'ADMIN')))
-      .orderBy(asc(clubMembers.accountId))
-      .for('no key update');
-    return rows.map((row) => row.accountId);
-  }
-
   // Locks one member's row. 'update' also waits out and then blocks show_staff inserts that point at
-  // it, so no show role can be granted to a member while it is being removed (R4). 'key share' is
-  // what such an insert takes: it keeps the member until the insert commits, and waits for a removal.
-  async lockMember(
-    clubId: string,
-    accountId: string,
-    strength: 'update' | 'no key update' | 'key share',
-  ): Promise<ClubRole | undefined> {
+  // it, so no show role can be granted to a member while it is being expelled (R4). 'no key update'
+  // changes the role and does not block those inserts, whose foreign key check takes FOR KEY SHARE.
+  async lockMember(clubId: string, accountId: string, strength: 'update' | 'no key update'): Promise<ClubRole | undefined> {
     const [row] = await this.transactions
       .executor()
       .select({ role: clubMembers.role })

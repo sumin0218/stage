@@ -68,7 +68,7 @@ async function seedShow(tx: Tx, prefix: string) {
     .values({ email: `${prefix}-lead@example.com`, name: 'Lead', passwordHash: 'not-a-real-hash' })
     .returning();
   const [club] = await tx.insert(clubs).values({ slug: `${prefix}-club`, name: 'Club' }).returning();
-  await tx.insert(clubMembers).values({ clubId: club.id, accountId: lead.id, role: 'ADMIN' });
+  await tx.insert(clubMembers).values({ clubId: club.id, accountId: lead.id, role: 'PRESIDENT' });
   const [show] = await tx
     .insert(shows)
     .values({ clubId: club.id, slug: `${prefix}-show`, name: 'Show', ticketingMode: 'FREE_GENERAL_ADMISSION' })
@@ -87,6 +87,24 @@ const generalTicket = (showId: string, verifiedEmail: string) => ({
   ticketType: 'GENERAL' as const,
   verifiedEmail,
   qrToken: token(),
+});
+
+describe('club members', () => {
+  test('a club has at most one president (R2)', () =>
+    inRollback(async (tx) => {
+      const { clubId } = await seedShow(tx, 'a');
+      const [next] = await tx
+        .insert(accounts)
+        .values({ email: 'a-next@example.com', name: 'Next', passwordHash: 'not-a-real-hash' })
+        .returning();
+      await rejects(tx, 'club_members_club_id_key', (sp) =>
+        sp.insert(clubMembers).values({ clubId, accountId: next.id, role: 'PRESIDENT' }),
+      );
+      // Officers are not limited, and another club has its own president.
+      await tx.insert(clubMembers).values({ clubId, accountId: next.id, role: 'OFFICER' });
+      const [other] = await tx.insert(clubs).values({ slug: 'a-other-club', name: 'Other' }).returning();
+      await tx.insert(clubMembers).values({ clubId: other.id, accountId: next.id, role: 'PRESIDENT' });
+    }));
 });
 
 describe('ticket issuance', () => {

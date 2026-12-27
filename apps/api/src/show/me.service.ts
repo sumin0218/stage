@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AuthFacade, type ClubRole, type ShowRole } from '../auth/auth.facade.js';
+import { AuthFacade, isOfficer, type ClubRole, type ShowRole } from '../auth/auth.facade.js';
 import { ClubFacade } from '../club/club.facade.js';
 import type { SignedInAccount } from '../common/current-account.js';
 import { TransactionService } from '../database/transaction.service.js';
@@ -25,8 +25,9 @@ export interface Me {
 }
 
 // GET /studio/me (UC-01 step 2). show answers it because it is the one context that may call both
-// auth and club (docs/architecture/contexts.md, 유스케이스 배정). Only shows where the account holds
-// a role are listed.
+// auth and club (docs/architecture/contexts.md, 유스케이스 배정). Shows where the account holds a
+// show role are listed with those roles; the other shows of clubs where it is an officer are listed
+// with no roles, because an officer may open every show of its club (docs/architecture/api.md).
 @Injectable()
 export class MeService {
   constructor(
@@ -39,23 +40,22 @@ export class MeService {
   of(account: SignedInAccount): Promise<Me> {
     return this.transactions.run(async () => {
       const memberships = await this.auth.membershipsOf(account.accountId);
-      const clubIds = new Set([
-        ...memberships.clubs.map((club) => club.clubId),
-        ...memberships.shows.map((show) => show.clubId),
-      ]);
+      const officerClubIds = memberships.clubs.filter((club) => isOfficer(club.role)).map((club) => club.clubId);
+      const rolesByShow = new Map<string, ShowRole[]>(memberships.shows.map((show) => [show.showId, show.roles]));
+      for (const showId of await this.shows.idsInClubs(officerClubIds)) {
+        if (!rolesByShow.has(showId)) rolesByShow.set(showId, []);
+      }
+      const shows = await this.shows.summaries([...rolesByShow.keys()]);
+      const clubIds = new Set([...memberships.clubs.map((club) => club.clubId), ...shows.map((show) => show.clubId)]);
       const clubs = new Map((await this.clubs.summaries([...clubIds])).map((club) => [club.clubId, club]));
-      const shows = new Map(
-        (await this.shows.summaries(memberships.shows.map((show) => show.showId))).map((show) => [show.showId, show]),
-      );
 
       const myClubs = memberships.clubs.flatMap(({ clubId, role }) => {
         const club = clubs.get(clubId);
         return club ? [{ ...club, role }] : [];
       });
-      const myShows = memberships.shows.flatMap(({ showId, roles }) => {
-        const show = shows.get(showId);
-        const club = show && clubs.get(show.clubId);
-        return show && club ? [{ ...show, clubSlug: club.slug, roles }] : [];
+      const myShows = shows.flatMap((show) => {
+        const club = clubs.get(show.clubId);
+        return club ? [{ ...show, clubSlug: club.slug, roles: rolesByShow.get(show.showId) ?? [] }] : [];
       });
       const { accountId, email, name } = account;
       return {

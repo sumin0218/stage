@@ -7,6 +7,7 @@ import { MembershipRepository, type ClubRole, type MemberRow, type ShowRole } fr
 
 export type { ClubRole, ShowRole } from './membership.repository.js';
 export type { ShowAccess } from './domain/show-roles.js';
+export { isOfficer } from './domain/club-roles.js';
 export type ClubMember = MemberRow;
 
 export interface Memberships {
@@ -47,47 +48,60 @@ export class AuthFacade {
     return this.clubMembers.roleOf(clubId, accountId);
   }
 
-  // UC-04: the account making a show must be a member of the club. Its member row is locked
-  // FOR KEY SHARE until the show commits, so a removal of that member waits for the show and then
-  // finds its new lead role (LAST_LEAD), or goes first and this returns undefined (R4).
-  lockClubMember(clubId: string, accountId: string): Promise<ClubRole | undefined> {
-    return this.memberships.lockMember(clubId, accountId, 'key share');
+  // UC-04: only the president makes a show (D9). Takes the club's member lock, so an expel or a
+  // hand-over waits for the show and then sees its lead role. Throws FORBIDDEN.
+  lockAsPresident(clubId: string, accountId: string): Promise<void> {
+    return this.clubMembers.lockAsPresident(clubId, accountId);
   }
 
-  // UC-04 step 3, D5: the account that made the show is its first lead.
+  // UC-04 step 3: the president that made the show is its first lead.
   addFirstLead(showId: string, clubId: string, accountId: string): Promise<void> {
     return this.memberships.insertShowRole(showId, clubId, accountId, 'LEAD');
   }
 
   // A show route's x-stage-roles, checked against the database on every request (docs/architecture/api.md,
-  // 공연별 권한). Roles in other shows do not count. Throws FORBIDDEN.
-  async requireShowRole(showId: string, accountId: string, required: readonly ShowAccess[]): Promise<void> {
-    const held = await this.memberships.rolesInShow(showId, accountId);
-    if (!allowsShow(held, required)) throw new AppError('FORBIDDEN');
+  // 공연별 권한). show.clubId is the club that runs the show: an officer there may use the routes that
+  // allow OFFICER. Roles in other shows and other clubs do not count. Throws FORBIDDEN.
+  async requireShowAccess(
+    show: { showId: string; clubId: string },
+    accountId: string,
+    required: readonly ShowAccess[],
+  ): Promise<void> {
+    const [held, clubRole] = await Promise.all([
+      this.memberships.rolesInShow(show.showId, accountId),
+      this.memberships.roleIn(show.clubId, accountId),
+    ]);
+    if (!allowsShow(held, clubRole, required)) throw new AppError('FORBIDDEN');
   }
 
-  // UC-02 step 1: the account that made the club is its first admin.
-  addFirstAdmin(clubId: string, accountId: string): Promise<void> {
-    return this.clubMembers.addFirstAdmin(clubId, accountId);
+  // UC-02 step 1: the account that made the club is its first president (D8).
+  addFirstPresident(clubId: string, accountId: string): Promise<void> {
+    return this.clubMembers.addFirstPresident(clubId, accountId);
   }
 
-  // Members of the club, admins first and then by name.
+  // Members of the club: the president, officers, then members, each by name.
   clubMembersOf(clubId: string): Promise<ClubMember[]> {
     return this.clubMembers.members(clubId);
   }
 
-  // UC-02 steps 2–4. actorId must be an admin of the club; each throws FORBIDDEN otherwise.
-  // addMember: ACCOUNT_NOT_FOUND, ALREADY_EXISTS. changeMemberRole: NOT_FOUND, LAST_ADMIN.
-  // removeMember: NOT_FOUND, LAST_ADMIN, LAST_LEAD with showIds.
-  addMember(clubId: string, actorId: string, email: string, role: ClubRole): Promise<ClubMember> {
-    return this.clubMembers.add(clubId, actorId, email, role);
+  // UC-02 steps 2–5. Each throws FORBIDDEN when actorId lacks the role: officer for addMember and
+  // expelMember, president for setMemberRole and handOver.
+  // addMember: ACCOUNT_NOT_FOUND, ALREADY_EXISTS. setMemberRole: NOT_FOUND, TARGET_IS_PRESIDENT.
+  // handOver: NOT_FOUND, TARGET_NOT_OFFICER. expelMember: NOT_FOUND, TARGET_IS_PRESIDENT,
+  // TARGET_IS_OFFICER, LAST_LEAD with showIds.
+  addMember(clubId: string, actorId: string, email: string): Promise<ClubMember> {
+    return this.clubMembers.add(clubId, actorId, email);
   }
 
-  changeMemberRole(clubId: string, actorId: string, accountId: string, role: ClubRole): Promise<ClubMember> {
-    return this.clubMembers.changeRole(clubId, actorId, accountId, role);
+  setMemberRole(clubId: string, actorId: string, accountId: string, role: 'OFFICER' | 'MEMBER'): Promise<ClubMember> {
+    return this.clubMembers.setRole(clubId, actorId, accountId, role);
   }
 
-  removeMember(clubId: string, actorId: string, accountId: string): Promise<void> {
-    return this.clubMembers.remove(clubId, actorId, accountId);
+  handOver(clubId: string, actorId: string, accountId: string): Promise<ClubMember> {
+    return this.clubMembers.handOver(clubId, actorId, accountId);
+  }
+
+  expelMember(clubId: string, actorId: string, accountId: string): Promise<void> {
+    return this.clubMembers.expel(clubId, actorId, accountId);
   }
 }

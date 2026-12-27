@@ -355,7 +355,7 @@ test('logout ends that session only', async () => {
   });
 });
 
-test('/studio/me lists clubs by name and only the shows where the account has a role', async () => {
+test('/studio/me lists clubs by name, the shows where the account has a role and every show of its officer clubs', async () => {
   await rolledBack(async () => {
     const { sessionToken, account } = await signUp();
     const tag = randomBytes(4).toString('hex');
@@ -367,10 +367,10 @@ test('/studio/me lists clubs by name and only the shows where the account has a 
       ])
       .returning({ id: clubs.id });
     await db().insert(clubMembers).values([
-      { clubId: drama.id, accountId: account.accountId, role: 'ADMIN' },
+      { clubId: drama.id, accountId: account.accountId, role: 'OFFICER' },
       { clubId: band.id, accountId: account.accountId, role: 'MEMBER' },
     ]);
-    const [spring, winter, unassigned] = await db()
+    const [spring, winter, other, unassigned] = await db()
       .insert(shows)
       .values([
         {
@@ -379,6 +379,7 @@ test('/studio/me lists clubs by name and only the shows where the account has a 
         },
         { clubId: band.id, slug: 'winter', name: '겨울 공연', ticketingMode: 'NONE' },
         { clubId: drama.id, slug: 'other', name: '역할 없는 공연', ticketingMode: 'NONE' },
+        { clubId: band.id, slug: 'unassigned', name: '부원 공연', ticketingMode: 'NONE' },
       ])
       .returning({ id: shows.id });
     await db().insert(showStaff).values([
@@ -392,7 +393,7 @@ test('/studio/me lists clubs by name and only the shows where the account has a 
     const body = me.json();
     assert.deepEqual(body.clubs, [
       { clubId: band.id, slug: `band-${tag}`, name: '밴드부', role: 'MEMBER' },
-      { clubId: drama.id, slug: `drama-${tag}`, name: '연극부', role: 'ADMIN' },
+      { clubId: drama.id, slug: `drama-${tag}`, name: '연극부', role: 'OFFICER' },
     ]);
     assert.deepEqual(body.shows, [
       {
@@ -404,7 +405,13 @@ test('/studio/me lists clubs by name and only the shows where the account has a 
         showId: winter.id, clubId: band.id, clubSlug: `band-${tag}`, slug: 'winter', name: '겨울 공연',
         status: 'DRAFT', startsAt: null, ticketingMode: 'NONE', venueName: null, roles: ['STAGE_MANAGER'],
       },
+      // An officer opens every show of its club, so a show without a show role is listed with none.
+      {
+        showId: other.id, clubId: drama.id, clubSlug: `drama-${tag}`, slug: 'other', name: '역할 없는 공연',
+        status: 'DRAFT', startsAt: null, ticketingMode: 'NONE', venueName: null, roles: [],
+      },
     ]);
+    // In a club where it is a member, a show without a show role is not its show.
     assert.ok(!JSON.stringify(body).includes(unassigned.id));
   });
 });

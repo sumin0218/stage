@@ -2,11 +2,12 @@ import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { alertWith, apiSession, callApi, logIn, noSideScroll, signUp, studio } from "./helpers";
 
-// UC-04 end to end: a member makes a show from the club page, opens it from the home list and
-// changes its basic info. Needs a migrated database and Mailpit (docs/operations/README.md, e2e).
+// UC-04 end to end: the president makes a show from the club page, opens it from the home list and
+// changes its basic info; an officer opens and changes it without a show role. Needs a migrated
+// database and Mailpit (docs/operations/README.md, e2e).
 
-test("UC-04: make a show, open it from my show list and change its basic info", async ({ page }) => {
-  const owner = await signUp("공연 대표", "show-owner");
+test("UC-04: make a show, open it from my show list and change its basic info", async ({ page, browser }) => {
+  const owner = await signUp("공연 만든 대표", "show-owner");
   const clubSlug = `e2e-${randomBytes(4).toString("hex")}`;
   const showSlug = `spring-${randomBytes(4).toString("hex")}`;
 
@@ -35,7 +36,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   const showUrl = page.url();
   const facts = page.locator("dl.facts");
   await expect(page.getByText("작성 중", { exact: true })).toBeVisible();
-  await expect(page.getByText("대표 운영진", { exact: true })).toBeVisible();
+  await expect(page.getByText("공연 대표", { exact: true })).toBeVisible();
   await expect(facts).toContainText("2027년 3월 14일");
   await expect(facts).toContainText("학생회관 대강당");
   await expect(facts).toContainText("무료 자유석 공연");
@@ -70,7 +71,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   // My show list on the home and on the club page opens it.
   await page.goto(studio);
   const card = page.getByRole("listitem").filter({ hasText: "봄 정기공연 2027" });
-  await expect(card.getByText("대표 운영진", { exact: true })).toBeVisible();
+  await expect(card.getByText("공연 대표", { exact: true })).toBeVisible();
   await expect(card).toContainText("작성 중");
   await expect(card).toContainText("소극장");
   await card.getByRole("link", { name: "봄 정기공연 2027" }).click();
@@ -96,4 +97,30 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await expect(alertWith(page, "이 동아리에 같은 주소 이름의 공연이 있어요.")).toBeVisible();
   await expect(page.getByLabel("공연 이름")).toHaveValue("겹치는 공연");
   await expect(page.getByRole("radio", { name: /예매 없는 공연/ })).toBeChecked();
+
+  // An officer of the club holds no show role, yet finds the show on its home and changes it.
+  // A member does not make shows (D9).
+  const officer = await signUp("임원진", "show-officer");
+  const clubPath = new URL(clubUrl).pathname.replace(/^\/clubs\//, "/studio/clubs/");
+  const added = await callApi("POST", `${clubPath}/members`, token, { email: officer.email });
+  expect(added.status).toBe(201);
+  const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const officerPage = await other.newPage();
+  await logIn(officerPage, officer);
+  await officerPage.goto(clubUrl);
+  await expect(officerPage.getByRole("link", { name: "공연 만들기" })).toHaveCount(0);
+  const { accountId } = (await added.json()) as { accountId: string };
+  expect((await callApi("PATCH", `${clubPath}/members/${accountId}`, token, { role: "OFFICER" })).status).toBe(200);
+
+  await officerPage.goto(studio);
+  const officerCard = officerPage.getByRole("listitem").filter({ hasText: "봄 정기공연 2027" });
+  await expect(officerCard.getByText("임원진", { exact: true })).toBeVisible();
+  await officerCard.getByRole("link", { name: "봄 정기공연 2027" }).click();
+  await expect(officerPage).toHaveURL(showUrl);
+  await officerPage.getByLabel("공연 이름").fill("봄 정기공연 2027 앙코르");
+  await officerPage.getByRole("button", { name: "저장" }).click();
+  await expect(officerPage.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
+  await expect(officerPage.getByRole("heading", { name: "봄 정기공연 2027 앙코르" })).toBeVisible();
+  await noSideScroll(officerPage);
+  await other.close();
 });

@@ -66,7 +66,7 @@ export async function apiSession(account: Account): Promise<string> {
   return ((await response.json()) as { sessionToken: string }).sessionToken;
 }
 
-export function callApi(method: "GET" | "PATCH", path: string, token: string, body?: object) {
+export function callApi(method: "GET" | "POST" | "PATCH", path: string, token: string, body?: object) {
   return fetch(`${api}${path}`, {
     method,
     headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },

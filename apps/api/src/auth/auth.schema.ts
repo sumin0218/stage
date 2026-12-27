@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { clubs } from '../club/club.schema.js';
 import { createdAt, id, lowercaseCheck, timestamptz } from '../database/columns.js';
 import { shows } from '../show/show.schema.js';
 
-export const clubRole = pgEnum('club_role', ['ADMIN', 'MEMBER']);
+// PRESIDENT 대표, OFFICER 임원진, MEMBER 부원 (D8, ADR 0007).
+export const clubRole = pgEnum('club_role', ['PRESIDENT', 'OFFICER', 'MEMBER']);
 export const showRole = pgEnum('show_role', ['LEAD', 'STAGE_MANAGER', 'DOOR_STAFF']);
 export const verificationPurpose = pgEnum('verification_purpose', ['ACCOUNT', 'ATTENDEE']);
 
@@ -73,6 +74,11 @@ export const clubMembers = pgTable(
     foreignKey({ name: 'club_members_club_id_fkey', columns: [t.clubId], foreignColumns: [clubs.id] }),
     foreignKey({ name: 'club_members_account_id_fkey', columns: [t.accountId], foreignColumns: [accounts.id] }),
     index('club_members_account_id_idx').on(t.accountId),
+    // One president per club (R2). Checked on every row change, so a hand-over demotes the president
+    // before it promotes the officer (docs/architecture/erd.md, 잠금과 외래 키).
+    uniqueIndex('club_members_club_id_key')
+      .on(t.clubId)
+      .where(sql`${t.role} = 'PRESIDENT'`),
   ],
 );
 

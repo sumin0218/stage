@@ -1,10 +1,10 @@
 import type { ClubRole, ShowRole, ShowStatus, TicketingMode } from "./api";
 
 // Names of roles, states and modes as the studio shows them (docs/domain/glossary.md).
-export const clubRoles: Record<ClubRole, string> = { ADMIN: "동아리 관리자", MEMBER: "구성원" };
+export const clubRoles: Record<ClubRole, string> = { PRESIDENT: "대표", OFFICER: "임원진", MEMBER: "부원" };
 
 export const showRoles: Record<ShowRole, string> = {
-  LEAD: "대표 운영진",
+  LEAD: "공연 대표",
   STAGE_MANAGER: "무대 담당",
   DOOR_STAFF: "입장 담당",
 };

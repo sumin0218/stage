@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { callApi, type Club, type ClubMember, type Me } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
+import { isOfficer } from "../../../lib/roles";
 import { LogoutButton } from "../../logout-button";
 import { Crumbs, Shell } from "../../shell";
 import { ShowCards } from "../../show-card";
@@ -10,9 +11,11 @@ import { AddMemberForm, MemberList } from "./members";
 export const metadata = { title: "동아리 | STAGE Studio" };
 export const dynamic = "force-dynamic";
 
-// UC-02: club info and members for every member; adding, role changes and removal for admins.
-// The page reads the role from the member list, and the API checks it again on every action.
-// UC-04: any member makes a show here. Only shows the account holds a role in are listed.
+// UC-02: club info and members for every member; adding and expelling for officers, naming officers
+// and handing over for the president. The page reads the role from the member list, and the API
+// checks it again on every action.
+// UC-04: the president makes a show here. Officers see every show of the club; members see the
+// shows where they hold a role.
 export default async function ClubPage({ params }: { params: Promise<{ clubId: string }> }) {
   const { clubId } = await params;
   const token = await requireToken();
@@ -32,7 +35,7 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
           <h1>동아리</h1>
           <p className="lead">
             {club.problem.code === "FORBIDDEN"
-              ? "이 동아리의 구성원만 볼 수 있어요. 동아리 관리자에게 구성원으로 추가해 달라고 요청하세요."
+              ? "이 동아리의 구성원만 볼 수 있어요. 동아리 임원진에게 부원으로 추가해 달라고 요청하세요."
               : "지금은 동아리를 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요."}
           </p>
         </div>
@@ -43,7 +46,8 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
 
   const meId = me.ok ? me.data.account.accountId : "";
   const myRole = members.ok ? members.data.find((member) => member.accountId === meId)?.role : undefined;
-  const manage = myRole === "ADMIN";
+  const officer = isOfficer(myRole);
+  const president = myRole === "PRESIDENT";
   const myShows = me.ok ? me.data.shows.filter((show) => show.clubId === club.data.clubId) : [];
 
   return (
@@ -58,31 +62,39 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
       <section className="panel" aria-labelledby="shows">
         <h2 id="shows" className="section-title">공연</h2>
         {myShows.length === 0 ? (
-          <p className="empty">이 동아리에서 역할을 받은 공연이 없어요. 구성원 누구나 공연을 만들 수 있고, 만든 사람이 대표 운영진이 돼요.</p>
+          <p className="empty">
+            {president
+              ? "아직 공연이 없어요. 공연을 만들면 이 공연의 공연 대표가 돼요."
+              : officer
+                ? "아직 이 동아리 공연이 없어요. 공연은 대표가 만들어요."
+                : "이 동아리에서 역할을 받은 공연이 없어요. 공연은 대표가 만들고, 공연 역할은 임원진이 줘요."}
+          </p>
         ) : (
           <ShowCards shows={myShows} clubs={me.ok ? me.data.clubs : []} />
         )}
-        <p className="panel-actions">
-          <Link href={`/clubs/${encodeURIComponent(club.data.clubId)}/shows/new`} className="button">공연 만들기</Link>
-        </p>
+        {president && (
+          <p className="panel-actions">
+            <Link href={`/clubs/${encodeURIComponent(club.data.clubId)}/shows/new`} className="button">공연 만들기</Link>
+          </p>
+        )}
       </section>
 
       <section className="panel" aria-labelledby="members">
         <h2 id="members" className="section-title">구성원 {members.ok ? `${members.data.length}명` : ""}</h2>
         {members.ok ? (
-          <MemberList clubId={club.data.clubId} members={members.data} meId={meId} manage={manage} />
+          <MemberList clubId={club.data.clubId} members={members.data} meId={meId} viewerRole={myRole} />
         ) : (
           <p className="empty">지금은 구성원 목록을 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요.</p>
         )}
       </section>
 
-      {manage ? (
+      {officer ? (
         <section className="sheet" aria-labelledby="add-member">
-          <h2 id="add-member" className="sheet-title">구성원 추가</h2>
+          <h2 id="add-member" className="sheet-title">부원 추가</h2>
           <AddMemberForm clubId={club.data.clubId} />
         </section>
       ) : (
-        <p className="empty">구성원 추가와 제외, 관리자 지정은 동아리 관리자가 해요.</p>
+        <p className="empty">부원 추가와 방출은 임원진이, 임원진 지정과 대표 넘기기는 대표가 해요.</p>
       )}
     </Shell>
   );

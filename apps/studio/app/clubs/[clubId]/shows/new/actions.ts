@@ -43,7 +43,7 @@ export async function createShow(clubId: string, _previous: FormState, form: For
         values,
       };
     case "FORBIDDEN":
-      return { error: "이 동아리의 구성원만 공연을 만들 수 있어요. 그 사이 동아리에서 제외되었을 수 있어요.", values };
+      return { error: "동아리 대표만 공연을 만들 수 있어요. 그 사이 대표를 넘겼을 수 있어요.", values };
     case "NOT_FOUND":
       return { error: "동아리를 찾을 수 없어요.", values };
     default:

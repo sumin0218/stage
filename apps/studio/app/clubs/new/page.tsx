@@ -14,7 +14,7 @@ export default async function NewClubPage() {
     <Shell actions={<LogoutButton />} width="form">
       <Crumbs items={[{ href: "/", label: "스튜디오 홈" }]} />
       <ColorCard tone="pink" title="동아리 만들기" mascot="speaker">
-        <p className="form-note">만든 계정이 첫 동아리 관리자가 돼요. 구성원은 만든 뒤 이메일로 추가해요.</p>
+        <p className="form-note">만든 계정이 첫 대표가 돼요. 부원은 만든 뒤 이메일로 추가해요.</p>
         <ClubForm />
       </ColorCard>
       <p className="form-links"><Link href="/">스튜디오 홈으로</Link></p>
