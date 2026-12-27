@@ -1448,6 +1448,8 @@ export interface components {
             status: components["schemas"]["ShowStatus"];
             /** Format: date-time */
             startsAt: string | null;
+            ticketingMode: components["schemas"]["TicketingMode"];
+            venueName: string | null;
             roles: components["schemas"]["ShowRole"][];
         };
         Me: {

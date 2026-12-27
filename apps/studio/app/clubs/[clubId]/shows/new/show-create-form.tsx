@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState } from "react";
 import type { FormState } from "../../../../../lib/messages";
 import { Field, Notice, Submit } from "../../../../form-parts";
@@ -21,7 +20,6 @@ export function ShowCreateForm({ clubId }: { clubId: string }) {
         />
       </ShowFields>
       <Submit pending={pending} idle="공연 만들기" busy="만드는 중" />
-      <p className="form-links"><Link href={`/clubs/${encodeURIComponent(clubId)}`}>동아리로 돌아가기</Link></p>
     </form>
   );
 }

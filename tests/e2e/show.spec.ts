@@ -72,10 +72,20 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   const card = page.getByRole("listitem").filter({ hasText: "봄 정기공연 2027" });
   await expect(card.getByText("대표 운영진", { exact: true })).toBeVisible();
   await expect(card).toContainText("작성 중");
+  await expect(card).toContainText("소극장");
   await card.getByRole("link", { name: "봄 정기공연 2027" }).click();
   await expect(page).toHaveURL(showUrl);
   await page.goto(clubUrl);
   await expect(page.getByRole("link", { name: "봄 정기공연 2027" })).toBeVisible();
+
+  // The picture on the card is decoration, and a click on it still opens the show.
+  const scene = page.getByRole("listitem").filter({ hasText: "봄 정기공연 2027" }).locator(".show-scene");
+  await scene.scrollIntoViewIfNeeded();
+  const picture = await scene.boundingBox();
+  if (!picture) throw new Error("The show picture is not on the club page.");
+  await page.mouse.click(picture.x + picture.width / 2, picture.y + picture.height / 2);
+  await expect(page).toHaveURL(showUrl);
+  await page.goto(clubUrl);
 
   // R8: the same slug in the same club is refused, and what was typed stays.
   await page.getByRole("link", { name: "공연 만들기" }).click();
