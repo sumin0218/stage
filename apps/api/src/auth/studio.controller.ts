@@ -2,13 +2,10 @@ import { Body, Controller, Delete, HttpCode, Inject, Param, Post, Req } from '@n
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AllowAnonymous, CurrentAccount, type SignedInAccount } from '../common/current-account.js';
-import { ZodPipe } from '../common/validation.js';
+import { emailField as email, ZodPipe } from '../common/validation.js';
 import { AccountService } from './account.service.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { SessionService, type OpenedSession } from './session.service.js';
-
-// Email (openapi.yaml): stored and compared lowercase (R1), with surrounding spaces dropped.
-const email = z.string().trim().pipe(z.email().max(254)).transform((value) => value.toLowerCase());
 
 const emailVerificationRequest = z.object({ email });
 const emailVerificationConfirmRequest = z.object({ verificationCode: z.string().regex(/^[0-9]{6}$/) });

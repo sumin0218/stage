@@ -4,6 +4,7 @@ import { NotificationModule } from '../notification/notification.module.js';
 import { AccountRepository } from './account.repository.js';
 import { AccountService } from './account.service.js';
 import { AuthFacade } from './auth.facade.js';
+import { ClubMembershipService } from './club-membership.service.js';
 import { LoginThrottle } from './domain/login-throttle.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { MembershipRepository } from './membership.repository.js';
@@ -24,6 +25,7 @@ import { VerificationRepository } from './verification.repository.js';
     EmailVerificationService,
     AccountService,
     SessionService,
+    ClubMembershipService,
     AuthFacade,
     { provide: LoginThrottle, useFactory: () => new LoginThrottle() },
     { provide: APP_GUARD, useClass: SessionGuard },

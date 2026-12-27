@@ -3,6 +3,8 @@ import type { ApiResult } from "./api";
 // What a form shows after an action. Errors are picked by code, never by the API's title text.
 export interface FormState {
   error?: string;
+  // Shown after a success that keeps the user on the page.
+  done?: string;
   fields?: Record<string, string>;
   // What the user typed, put back after the form resets. Never a password or a code.
   values?: Record<string, string>;
