@@ -29,6 +29,7 @@ export const errorCatalog = {
   NOT_SCHOOL_EMAIL: { status: 422, title: '.ac.kr로 끝나는 학교 메일만 쓸 수 있습니다.' },
   APPLICATION_PENDING: { status: 409, title: '결정을 기다리는 동아리 등록 신청이 있습니다.' },
   APPLICATION_DECIDED: { status: 409, title: '이미 결정한 동아리 등록 신청입니다.' },
+  JOIN_LINK_DISABLED: { status: 410, title: '꺼진 가입 링크입니다.' },
 
   // 공연과 큐시트
   INVALID_SHOW_STATUS: { status: 409, title: '지금 공연 상태에서는 할 수 없습니다.' },

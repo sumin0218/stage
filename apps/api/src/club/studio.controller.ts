@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Res } from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { isOfficer, type ClubMember } from '../auth/auth.facade.js';
+import { isOfficer, type ClubMember, type JoinLink } from '../auth/auth.facade.js';
 import { CurrentAccount, type SignedInAccount } from '../common/current-account.js';
 import { emailField, slugField, ZodPipe } from '../common/validation.js';
 import type { ClubApplicationRow } from './club-application.repository.js';
@@ -23,6 +24,8 @@ const clubApplicationRequest = z.object({
 // A new member always starts as a member; the president makes officers (UC-02).
 const memberAddRequest = z.object({ email: emailField });
 const memberRoleRequest = z.object({ role: z.enum(['OFFICER', 'MEMBER']) });
+// 32 random bytes in base64url (openapi.yaml SecretToken). The token never goes into an error.
+const joinTokenRequest = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 const uuid = new ZodPipe(z.uuid());
 
 // UC-30 for the applicant: file an application and follow it. Any signed-in account (ACCOUNT).
@@ -105,6 +108,55 @@ export class ClubStudioController {
   ) {
     await this.clubs.expelMember(clubId, account.accountId, accountId);
   }
+
+  // UC-29: one live join link per club, so the path is singular like /cue-sheet (R40).
+  @Get(':clubId/join-link')
+  async getJoinLink(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
+    return joinLinkResponse(await this.clubs.liveJoinLink(clubId, account.accountId));
+  }
+
+  // The only response that carries the token; the database keeps its hash.
+  @Post(':clubId/join-link')
+  @HttpCode(201)
+  async createJoinLink(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
+    const link = await this.clubs.createJoinLink(clubId, account.accountId);
+    return { ...joinLinkResponse(link), token: link.token };
+  }
+
+  @Delete(':clubId/join-link')
+  @HttpCode(204)
+  async disableJoinLink(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
+    await this.clubs.disableJoinLink(clubId, account.accountId);
+  }
+}
+
+// UC-29 for any signed-in account (ACCOUNT): see what a join link opens, then join. The token comes in
+// the body so it stays out of access logs (docs/architecture/api.md, 경로 규칙).
+@Controller('studio/join-links')
+export class ClubJoinStudioController {
+  constructor(@Inject(ClubService) private readonly clubs: ClubService) {}
+
+  @Post('lookup')
+  @HttpCode(200)
+  async lookupJoinLink(
+    @CurrentAccount() account: SignedInAccount,
+    @Body(new ZodPipe(joinTokenRequest)) body: z.output<typeof joinTokenRequest>,
+  ) {
+    const { club, role } = await this.clubs.previewJoinLink(body.token, account.accountId);
+    return { club: clubResponse(club), role: role ?? null };
+  }
+
+  // 201 when the account became a member here, 200 when it already was one.
+  @Post('join')
+  async joinClub(
+    @CurrentAccount() account: SignedInAccount,
+    @Body(new ZodPipe(joinTokenRequest)) body: z.output<typeof joinTokenRequest>,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const { club, role, joined } = await this.clubs.joinWithLink(body.token, account.accountId);
+    void reply.status(joined ? 201 : 200);
+    return { club: clubResponse(club), role };
+  }
 }
 
 // The applicant's own view and the base of the admin view. The school email and the note appear
@@ -130,6 +182,10 @@ export function myApplicationResponse(application: ClubApplicationRow) {
 
 function clubResponse(club: ClubRow) {
   return { ...club, createdAt: club.createdAt.toISOString() };
+}
+
+function joinLinkResponse(link: JoinLink) {
+  return { joinLinkId: link.joinLinkId, createdAt: link.createdAt.toISOString(), createdBy: link.createdBy };
 }
 
 // The add, role and hand-over routes answer an officer or the president, so they carry the email.

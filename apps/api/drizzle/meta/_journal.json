@@ -36,6 +36,13 @@
       "when": 1798387404328,
       "tag": "0004_club_applications",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798391971532,
+      "tag": "0005_club_join_links",
+      "breakpoints": true
     }
   ]
 }

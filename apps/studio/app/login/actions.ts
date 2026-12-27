@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { callApi, type Session } from "../../lib/api";
-import { keepSession } from "../../lib/cookies";
+import { keepSession, takeReturnTo } from "../../lib/cookies";
 import { commonFailure, text, unexpected, type FormState } from "../../lib/messages";
 
 export async function login(_previous: FormState, form: FormData): Promise<FormState> {
@@ -19,5 +19,6 @@ export async function login(_previous: FormState, form: FormData): Promise<FormS
     return { ...state, values };
   }
   await keepSession(result.data.sessionToken);
-  redirect("/");
+  // Back to the join link that sent the user here, if any (UC-29).
+  redirect((await takeReturnTo()) ?? "/");
 }

@@ -95,6 +95,33 @@ export const clubMembers = pgTable(
   ],
 );
 
+// A link a signed-in account opens to join the club as a member (UC-29). Anyone holding a live link
+// can join, so only the SHA-256 of its token is kept and the token is shown once, when it is made.
+// A link is turned off, not deleted, and a club has one live link at a time (R40).
+export const clubJoinLinks = pgTable(
+  'club_join_links',
+  {
+    id: id(),
+    clubId: uuid().notNull(),
+    tokenHash: text().notNull(),
+    createdByAccountId: uuid().notNull(),
+    createdAt: createdAt(),
+    disabledAt: timestamptz(),
+  },
+  (t) => [
+    foreignKey({ name: 'club_join_links_club_id_fkey', columns: [t.clubId], foreignColumns: [clubs.id] }),
+    foreignKey({
+      name: 'club_join_links_created_by_account_id_fkey',
+      columns: [t.createdByAccountId],
+      foreignColumns: [accounts.id],
+    }),
+    unique('club_join_links_token_hash_key').on(t.tokenHash),
+    uniqueIndex('club_join_links_club_id_key')
+      .on(t.clubId)
+      .where(sql`${t.disabledAt} IS NULL`),
+  ],
+);
+
 // One row per role. club_id is the club that runs the show: the two composite keys
 // accept only members of that club and block removing a member who still holds a role (R4).
 export const showStaff = pgTable(

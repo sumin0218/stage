@@ -73,8 +73,9 @@ test("UC-02: add a member, hand over the president and expel the former presiden
   await expect(page.getByRole("heading", { name: "구성원 2명" })).toBeVisible();
   await expect(page.getByText(next.email)).toHaveCount(0);
   await expect(page.getByText(owner.email)).toHaveCount(0);
-  await expect(page.getByText("부원 추가와 방출은 임원진이, 임원진 지정과 대표 넘기기는 대표가 해요.")).toBeVisible();
+  await expect(page.getByText("부원 추가, 가입 링크, 방출은 임원진이, 임원진 지정과 대표 넘기기는 대표가 해요.")).toBeVisible();
   await expect(page.getByRole("link", { name: "공연 만들기" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "가입 링크" })).toHaveCount(0);
 
   await formerRow.getByRole("button", { name: "방출", exact: true }).click();
   await expect(formerRow.getByText("동아리 대표님을 동아리에서 방출할까요?", { exact: false })).toBeVisible();

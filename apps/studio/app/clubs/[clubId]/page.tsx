@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { callApi, type Club, type ClubMember, type Me } from "../../../lib/api";
+import { callApi, type Club, type ClubJoinLink, type ClubMember, type Me } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { isOfficer } from "../../../lib/roles";
 import { LogoutButton } from "../../logout-button";
 import { Crumbs, Shell } from "../../shell";
 import { ShowCards } from "../../show-card";
+import { JoinLinkSheet } from "./join-link";
 import { AddMemberForm, MemberList } from "./members";
 
 export const metadata = { title: "동아리 | STAGE Studio" };
@@ -16,16 +17,19 @@ export const dynamic = "force-dynamic";
 // checks it again on every action.
 // UC-04: the president makes a show here. Officers see every show of the club; members see the
 // shows where they hold a role.
+// UC-29: officers make, copy and turn off the join link here. Members are refused the link, so the
+// answer is used only when the page shows the officer sheets.
 export default async function ClubPage({ params }: { params: Promise<{ clubId: string }> }) {
   const { clubId } = await params;
   const token = await requireToken();
   const path = `/studio/clubs/${encodeURIComponent(clubId)}`;
-  const [club, members, me] = await Promise.all([
+  const [club, members, me, joinLink] = await Promise.all([
     callApi<Club>("GET", path, { token }),
     callApi<ClubMember[]>("GET", `${path}/members`, { token }),
     callApi<Me>("GET", "/studio/me", { token }),
+    callApi<ClubJoinLink>("GET", `${path}/join-link`, { token }),
   ]);
-  for (const result of [club, members, me]) leaveIfSignedOut(result);
+  for (const result of [club, members, me, joinLink]) leaveIfSignedOut(result);
 
   if (!club.ok) {
     if (club.problem.code === "NOT_FOUND" || club.problem.code === "VALIDATION_FAILED") notFound();
@@ -89,12 +93,22 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
       </section>
 
       {officer ? (
-        <section className="sheet" aria-labelledby="add-member">
-          <h2 id="add-member" className="sheet-title">부원 추가</h2>
-          <AddMemberForm clubId={club.data.clubId} />
-        </section>
+        <>
+          <section className="sheet" aria-labelledby="join-link">
+            <h2 id="join-link" className="sheet-title">가입 링크</h2>
+            <JoinLinkSheet
+              clubId={club.data.clubId}
+              live={joinLink.ok ? joinLink.data : null}
+              unknown={!joinLink.ok && joinLink.problem.code !== "NOT_FOUND"}
+            />
+          </section>
+          <section className="sheet" aria-labelledby="add-member">
+            <h2 id="add-member" className="sheet-title">부원 추가</h2>
+            <AddMemberForm clubId={club.data.clubId} />
+          </section>
+        </>
       ) : (
-        <p className="empty">부원 추가와 방출은 임원진이, 임원진 지정과 대표 넘기기는 대표가 해요.</p>
+        <p className="empty">부원 추가, 가입 링크, 방출은 임원진이, 임원진 지정과 대표 넘기기는 대표가 해요.</p>
       )}
     </Shell>
   );

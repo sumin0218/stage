@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AuthFacade, type ClubLeadership, type ClubMember, type ClubRole } from '../auth/auth.facade.js';
+import { AuthFacade, type ClubLeadership, type ClubMember, type ClubRole, type JoinLink } from '../auth/auth.facade.js';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { ClubRepository, type ClubRow } from './club.repository.js';
@@ -64,6 +64,35 @@ export class ClubService {
 
   expelMember(clubId: string, actorId: string, accountId: string): Promise<void> {
     return this.inClub(clubId, () => this.auth.expelMember(clubId, actorId, accountId));
+  }
+
+  // UC-29 for officers: the live join link, a new one in its place, or none.
+  liveJoinLink(clubId: string, actorId: string): Promise<JoinLink> {
+    return this.inClub(clubId, () => this.auth.liveJoinLink(clubId, actorId));
+  }
+
+  createJoinLink(clubId: string, actorId: string): Promise<JoinLink & { token: string }> {
+    return this.inClub(clubId, () => this.auth.createJoinLink(clubId, actorId));
+  }
+
+  disableJoinLink(clubId: string, actorId: string): Promise<void> {
+    return this.inClub(clubId, () => this.auth.disableJoinLink(clubId, actorId));
+  }
+
+  // UC-29 for the account that opened a link: the club it opens, and the account's role there if it
+  // is a member already.
+  previewJoinLink(token: string, accountId: string): Promise<{ club: ClubRow; role: ClubRole | undefined }> {
+    return this.transactions.run(async () => {
+      const { clubId, role } = await this.auth.previewJoinLink(token, accountId);
+      return { club: await this.existing(clubId), role };
+    });
+  }
+
+  joinWithLink(token: string, accountId: string): Promise<{ club: ClubRow; role: ClubRole; joined: boolean }> {
+    return this.transactions.run(async () => {
+      const { clubId, role, joined } = await this.auth.joinWithLink(token, accountId);
+      return { club: await this.existing(clubId), role, joined };
+    });
   }
 
   private inClub<T>(clubId: string, change: () => Promise<T>): Promise<T> {

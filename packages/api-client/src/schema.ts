@@ -501,6 +501,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/studio/join-links/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 가입 링크 확인
+         * @description 가입 링크를 연 화면이 어느 동아리의 링크인지, 내가 이미 그 동아리의 구성원인지 확인한다. 토큰은 본문으로 보낸다(UC-29).
+         */
+        post: operations["lookupClubJoinLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/join-links/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 가입 링크로 들어오기
+         * @description 켜진 가입 링크로 그 동아리의 부원이 된다. 이미 구성원이면 역할을 바꾸지 않고 지금 역할을 200으로 준다.
+         *     방출된 계정도 켜진 링크로 다시 들어온다. 구성원 변경 잠금을 얻은 뒤 링크가 켜져 있는지 본다(UC-29, R40).
+         */
+        post: operations["joinClub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/studio/clubs/{clubId}": {
         parameters: {
             query?: never;
@@ -581,6 +622,36 @@ export interface paths {
          */
         post: operations["handOverPresident"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/clubs/{clubId}/join-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 켜진 가입 링크
+         * @description 켜진 가입 링크를 언제 누가 만들었는지 본다. 토큰은 만들 때 한 번만 응답에 담고 해시만 저장하므로 여기에는 없다.
+         *     켜진 링크가 없으면 404다(UC-29).
+         */
+        get: operations["getClubJoinLink"];
+        put?: never;
+        /**
+         * 가입 링크 만들기
+         * @description 새 가입 링크를 만든다. 켜진 링크가 있으면 같은 트랜잭션에서 먼저 끈다. 동아리마다 켜진 링크는 하나다(R40).
+         *     토큰은 이 응답에만 있다. 잃어버리면 새로 만든다(UC-29).
+         */
+        post: operations["createClubJoinLink"];
+        /**
+         * 가입 링크 끄기
+         * @description 켜진 가입 링크를 끈다. 끈 링크로는 들어오지 못하고, 링크는 끈 시각과 함께 남는다(UC-29, R40).
+         */
+        delete: operations["disableClubJoinLink"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1252,7 +1323,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "LAST_LEAD" | "ARTIST_IN_USE" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "LIVE_REORDER_REQUIRED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "LAST_LEAD" | "ARTIST_IN_USE" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "LIVE_REORDER_REQUIRED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1747,6 +1818,31 @@ export interface components {
              * @enum {string}
              */
             role: "OFFICER" | "MEMBER";
+        };
+        /** @description 켜진 가입 링크. 토큰은 담지 않는다 */
+        ClubJoinLink: {
+            /** Format: uuid */
+            joinLinkId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description 링크를 만든 임원진 */
+            createdBy: components["schemas"]["StaffRef"];
+        };
+        ClubJoinLinkCreated: components["schemas"]["ClubJoinLink"] & {
+            /** @description 가입 링크 토큰. 이 응답에만 담고 서버에는 SHA-256 해시만 남긴다 */
+            token: components["schemas"]["SecretToken"];
+        };
+        ClubJoinTokenRequest: {
+            token: components["schemas"]["SecretToken"];
+        };
+        ClubJoinLinkPreview: {
+            club: components["schemas"]["Club"];
+            /** @description 이미 구성원이면 그 역할, 아니면 비어 있다 */
+            role: components["schemas"]["ClubRole"] | null;
+        };
+        ClubJoinResult: {
+            club: components["schemas"]["Club"];
+            role: components["schemas"]["ClubRole"];
         };
         ArtistCreateRequest: {
             slug: components["schemas"]["Slug"];
@@ -3200,6 +3296,87 @@ export interface operations {
             };
         };
     };
+    lookupClubJoinLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClubJoinTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description 가입 링크의 동아리 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubJoinLinkPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description JOIN_LINK_DISABLED. 임원진이 끄거나 새 링크로 바꾼 가입 링크다 */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    joinClub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClubJoinTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description 이미 구성원이다 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubJoinResult"];
+                };
+            };
+            /** @description 이 요청에서 부원이 됐다 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubJoinResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description JOIN_LINK_DISABLED. 임원진이 끄거나 새 링크로 바꾼 가입 링크다 */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
     getClub: {
         parameters: {
             query?: never;
@@ -3404,6 +3581,78 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
+        };
+    };
+    getClubJoinLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 켜진 가입 링크 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubJoinLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createClubJoinLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 새 가입 링크와 토큰 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubJoinLinkCreated"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    disableClubJoinLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 껐다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listArtists: {

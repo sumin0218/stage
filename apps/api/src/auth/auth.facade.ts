@@ -5,6 +5,7 @@ import { showRole } from './auth.schema.js';
 import { ClubMembershipService } from './club-membership.service.js';
 import { allowsShow, type ShowAccess } from './domain/show-roles.js';
 import { EmailVerificationService } from './email-verification.service.js';
+import { JoinLinkService, type JoinLink, type JoinResult } from './join-link.service.js';
 import { MembershipRepository, type ClubRole, type MemberRow, type ShowRole } from './membership.repository.js';
 import { StageAdminRepository } from './stage-admin.repository.js';
 
@@ -13,6 +14,7 @@ export type { ShowAccess } from './domain/show-roles.js';
 export { isOfficer } from './domain/club-roles.js';
 export type ClubMember = MemberRow;
 export type { AccountSummary } from './account.repository.js';
+export type { JoinLink, JoinResult } from './join-link.service.js';
 
 export interface ClubLeadership {
   clubId: string;
@@ -37,6 +39,7 @@ export class AuthFacade {
     @Inject(StageAdminRepository) private readonly stageAdmins: StageAdminRepository,
     @Inject(EmailVerificationService) private readonly verifications: EmailVerificationService,
     @Inject(AccountRepository) private readonly accounts: AccountRepository,
+    @Inject(JoinLinkService) private readonly joinLinks: JoinLinkService,
   ) {}
 
   // D14: read from the database on every admin request, like club and show roles.
@@ -147,5 +150,29 @@ export class AuthFacade {
 
   expelMember(clubId: string, actorId: string, accountId: string): Promise<void> {
     return this.clubMembers.expel(clubId, actorId, accountId);
+  }
+
+  // UC-29 for officers; each throws FORBIDDEN when actorId is not an officer. liveJoinLink and
+  // disableJoinLink throw NOT_FOUND when no link is on. createJoinLink turns the live one off (R40).
+  liveJoinLink(clubId: string, actorId: string): Promise<JoinLink> {
+    return this.joinLinks.live(clubId, actorId);
+  }
+
+  createJoinLink(clubId: string, actorId: string): Promise<JoinLink & { token: string }> {
+    return this.joinLinks.create(clubId, actorId);
+  }
+
+  disableJoinLink(clubId: string, actorId: string): Promise<void> {
+    return this.joinLinks.disable(clubId, actorId);
+  }
+
+  // UC-29 for the account that opened a link: NOT_FOUND for an unknown token, JOIN_LINK_DISABLED for
+  // one turned off. role is the account's role there, if it is a member already.
+  previewJoinLink(token: string, accountId: string): Promise<{ clubId: string; role: ClubRole | undefined }> {
+    return this.joinLinks.preview(token, accountId);
+  }
+
+  joinWithLink(token: string, accountId: string): Promise<JoinResult> {
+    return this.joinLinks.join(token, accountId);
   }
 }

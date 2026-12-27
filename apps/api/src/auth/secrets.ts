@@ -46,6 +46,11 @@ export function newSessionToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
+// A club join link token: 32 random bytes in 43 base64url characters, stored as its SHA-256 (UC-29).
+export function newLinkToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
 // A verification token starts with the verification id, so the server finds its row by primary key:
 // base64url(16 id bytes + 32 random bytes), 64 characters.
 export function newVerificationToken(verificationId: string): string {

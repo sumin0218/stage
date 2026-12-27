@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { callApi, type ApiResult, type EmailVerificationStarted, type Session, type VerificationToken } from "../../lib/api";
-import { endSignup, keepSession, keepVerificationToken, readSignup, startSignup } from "../../lib/cookies";
+import { endSignup, keepSession, keepVerificationToken, readSignup, startSignup, takeReturnTo } from "../../lib/cookies";
 import { commonFailure, text, unexpected, type FormState } from "../../lib/messages";
 
 // UC-01: email, then the six-digit code from the mail, then name and password.
@@ -84,7 +84,8 @@ export async function createAccount(_previous: FormState, form: FormData): Promi
   if (!result.ok) return { ...accountFailure(result), values };
   await endSignup();
   await keepSession(result.data.sessionToken);
-  redirect("/");
+  // Back to the join link that sent the user here, if any (UC-29).
+  redirect((await takeReturnTo()) ?? "/");
 }
 
 // The cookies stay as they are, so this form stays on screen to show what happened.
