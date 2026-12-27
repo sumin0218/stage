@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { callApi } from "../lib/api";
-import { forgetSession, schoolCheck, sessionToken } from "../lib/cookies";
+import { forgetReturnTo, forgetSession, schoolCheck, sessionToken } from "../lib/cookies";
 import type { FormState } from "../lib/messages";
 
 // Ends this browser's session only. Other devices stay signed in.
@@ -19,5 +19,6 @@ export async function logout(): Promise<FormState> {
   }
   await forgetSession();
   await schoolCheck.end();
+  await forgetReturnTo();
   redirect("/");
 }

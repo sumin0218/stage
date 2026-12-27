@@ -7,6 +7,7 @@ const SIGNUP = "stage_signup";
 const SIGNUP_TOKEN = "stage_signup_token";
 const SCHOOL = "stage_school";
 const SCHOOL_TOKEN = "stage_school_token";
+const RETURN_TO = "stage_return_to";
 
 const DAY = 24 * 60 * 60;
 
@@ -86,6 +87,27 @@ export const readSignup = signup.read;
 export const startSignup = signup.start;
 export const keepVerificationToken = signup.keepToken;
 export const endSignup = signup.end;
+
+// Where login or sign-up goes next, for a join link opened before signing in (UC-29). Only a join
+// link page is kept, so the cookie cannot send the browser anywhere else.
+const returnPath = /^\/join\/[A-Za-z0-9_-]{43}$/;
+
+export async function rememberReturnTo(path: string) {
+  if (returnPath.test(path)) await set(RETURN_TO, path, 30 * 60);
+}
+
+// Read once: the next login or sign-up goes home again.
+export async function takeReturnTo(): Promise<string | undefined> {
+  const store = await cookies();
+  const path = store.get(RETURN_TO)?.value;
+  if (path === undefined) return undefined;
+  store.delete(RETURN_TO);
+  return returnPath.test(path) ? path : undefined;
+}
+
+export async function forgetReturnTo() {
+  await remove(RETURN_TO);
+}
 
 // The school email of a club application. The token is used once by the application (R5) and the
 // cookies go with the session at logout, so the next account on this browser cannot use it.

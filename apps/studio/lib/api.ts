@@ -19,6 +19,10 @@ export type MyClubApplication = Schemas["MyClubApplication"];
 export type AdminClubApplication = Schemas["AdminClubApplication"];
 export type ClubApplicationStatus = Schemas["ClubApplicationStatus"];
 export type AdminClub = Schemas["AdminClub"];
+export type ClubJoinLink = Schemas["ClubJoinLink"];
+export type ClubJoinLinkCreated = Schemas["ClubJoinLinkCreated"];
+export type ClubJoinLinkPreview = Schemas["ClubJoinLinkPreview"];
+export type ClubJoinResult = Schemas["ClubJoinResult"];
 
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }

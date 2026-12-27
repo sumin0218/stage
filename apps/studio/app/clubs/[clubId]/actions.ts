@@ -1,11 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { callApi, type ApiResult, type ClubMember } from "../../../lib/api";
+import { callApi, type ApiResult, type ClubJoinLinkCreated, type ClubMember } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { commonFailure, text, unexpected, type FormState } from "../../../lib/messages";
 
 // UC-02 steps 2–5. Officers add and expel members; the president names officers and hands over.
+// UC-29: officers make and turn off the join link.
 // The API checks the role on every request, so a form shown to someone whose role changed meanwhile
 // is refused and the page is drawn again.
 
@@ -14,6 +15,7 @@ type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 const clubPath = (clubId: string) => `/clubs/${encodeURIComponent(clubId)}`;
 const membersPath = (clubId: string) => `/studio/clubs/${encodeURIComponent(clubId)}/members`;
 const memberPath = (clubId: string, accountId: string) => `${membersPath(clubId)}/${encodeURIComponent(accountId)}`;
+const joinLinkPath = (clubId: string) => `/studio/clubs/${encodeURIComponent(clubId)}/join-link`;
 
 // Failures the member actions share. Most redraw the page so it shows the roles as they are now.
 function memberFailure(clubId: string, result: Failure): FormState {
@@ -83,6 +85,39 @@ export async function handOver(clubId: string, accountId: string): Promise<FormS
   if (!result.ok) return memberFailure(clubId, result);
   revalidatePath(clubPath(clubId));
   return {};
+}
+
+// The API gives the token of a new link once, in this answer, so the sheet shows the address now.
+export interface JoinLinkState extends FormState {
+  token?: string;
+  joinLinkId?: string;
+}
+
+// Making a link turns off the one before it (R40).
+export async function createJoinLink(clubId: string): Promise<JoinLinkState> {
+  const token = await requireToken();
+  const result = await callApi<ClubJoinLinkCreated>("POST", joinLinkPath(clubId), { token });
+  if (!result.ok) return joinLinkFailure(clubId, result);
+  revalidatePath(clubPath(clubId));
+  return { token: result.data.token, joinLinkId: result.data.joinLinkId };
+}
+
+export async function disableJoinLink(clubId: string): Promise<JoinLinkState> {
+  const token = await requireToken();
+  const result = await callApi("DELETE", joinLinkPath(clubId), { token });
+  // Already off: another officer turned it off or made a new one meanwhile, so the page is drawn again.
+  if (!result.ok && result.problem.code !== "NOT_FOUND") return joinLinkFailure(clubId, result);
+  revalidatePath(clubPath(clubId));
+  return { done: "가입 링크를 껐어요. 이제 그 링크로는 들어올 수 없어요." };
+}
+
+function joinLinkFailure(clubId: string, result: Failure): JoinLinkState {
+  leaveIfSignedOut(result);
+  if (result.problem.code === "FORBIDDEN") {
+    revalidatePath(clubPath(clubId));
+    return { error: "가입 링크는 임원진만 다룰 수 있어요. 그 사이 역할이 바뀌었을 수 있어요." };
+  }
+  return commonFailure(result, {}) ?? unexpected();
 }
 
 // Expelling takes back the member's show roles in this club; the account and its records stay.
