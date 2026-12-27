@@ -1,3 +1,4 @@
+/// <reference path="./assets.d.ts" />
 import type { ReactNode } from "react";
 import logo from "./assets/stage-logo.png";
 import { Mascot, type MascotName } from "./mascots";
