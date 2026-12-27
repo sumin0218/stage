@@ -6,28 +6,9 @@ import { sessionToken } from "../lib/cookies";
 import { clubRoles } from "../lib/labels";
 import { LogoutButton } from "./logout-button";
 import { Shell } from "./shell";
+import { ShowCards } from "./show-card";
 
 export const dynamic = "force-dynamic";
-
-const showRoles: Record<Me["shows"][number]["roles"][number], string> = {
-  LEAD: "대표 운영진",
-  STAGE_MANAGER: "무대 담당",
-  DOOR_STAFF: "입장 담당",
-};
-const showStatuses: Record<Me["shows"][number]["status"], string> = {
-  DRAFT: "작성 중",
-  PUBLISHED: "게시",
-  ENDED: "종료",
-};
-
-const dateTime = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul",
-  month: "long",
-  day: "numeric",
-  weekday: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 export default async function Home() {
   const token = await sessionToken();
@@ -49,7 +30,8 @@ export default async function Home() {
   );
 }
 
-// UC-01 step 2: the clubs the account belongs to and the shows where it holds a role.
+// UC-01 step 2: the clubs the account belongs to and the shows where it holds a role. A show opens
+// its page (UC-04).
 function Dashboard({ me }: { me: Me }) {
   return (
     <Shell actions={<LogoutButton />}>
@@ -61,21 +43,11 @@ function Dashboard({ me }: { me: Me }) {
       <section className="panel" aria-labelledby="my-shows">
         <h2 id="my-shows">내 공연</h2>
         {me.shows.length === 0 ? (
-          <p className="empty">역할을 받은 공연이 없어요. 대표 운영진이 공연 스태프로 지정하면 여기에 보여요.</p>
+          <p className="empty">
+            역할을 받은 공연이 없어요. 동아리 화면에서 공연을 만들거나, 대표 운영진에게 공연 스태프로 지정해 달라고 요청하세요.
+          </p>
         ) : (
-          <ul className="cards">
-            {me.shows.map((show) => (
-              <li key={show.showId} className="card">
-                <span className="card-title">{show.name}</span>
-                <span className="card-meta">
-                  {showStatuses[show.status]} · {show.startsAt ? dateTime.format(new Date(show.startsAt)) : "일시 미정"}
-                </span>
-                <span className="tags">
-                  {show.roles.map((role) => <span key={role} className="tag">{showRoles[role]}</span>)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <ShowCards shows={me.shows} />
         )}
       </section>
 

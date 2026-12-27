@@ -11,6 +11,10 @@ export type VerificationToken = Schemas["VerificationToken"];
 export type Club = Schemas["Club"];
 export type ClubMember = Schemas["ClubMember"];
 export type ClubRole = Schemas["ClubRole"];
+export type StudioShow = Schemas["StudioShow"];
+export type ShowRole = Schemas["ShowRole"];
+export type ShowStatus = Schemas["ShowStatus"];
+export type TicketingMode = Schemas["TicketingMode"];
 
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }

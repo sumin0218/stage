@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { callApi, type Club } from "../../../../../lib/api";
+import { leaveIfSignedOut, requireToken } from "../../../../../lib/auth";
+import { LogoutButton } from "../../../../logout-button";
+import { Shell } from "../../../../shell";
+import { ShowCreateForm } from "./show-create-form";
+
+export const metadata = { title: "공연 만들기 | STAGE Studio" };
+export const dynamic = "force-dynamic";
+
+// UC-04. The club is read first so a non-member learns it before filling in the form; the API
+// checks membership again when the show is made.
+export default async function NewShowPage({ params }: { params: Promise<{ clubId: string }> }) {
+  const { clubId } = await params;
+  const token = await requireToken();
+  const club = await callApi<Club>("GET", `/studio/clubs/${encodeURIComponent(clubId)}`, { token });
+  leaveIfSignedOut(club);
+  if (!club.ok) {
+    if (club.problem.code === "NOT_FOUND" || club.problem.code === "VALIDATION_FAILED") notFound();
+    return (
+      <Shell actions={<LogoutButton />}>
+        <h1>공연 만들기</h1>
+        <p className="lead">
+          {club.problem.code === "FORBIDDEN"
+            ? "이 동아리의 구성원만 공연을 만들 수 있어요. 동아리 관리자에게 구성원으로 추가해 달라고 요청하세요."
+            : "지금은 동아리를 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요."}
+        </p>
+        <p className="form-links"><Link href="/">스튜디오 홈으로</Link></p>
+      </Shell>
+    );
+  }
+  return (
+    <Shell actions={<LogoutButton />}>
+      <h1>공연 만들기</h1>
+      <p className="lead">
+        {club.data.name}의 공연을 작성 중 상태로 만들어요. 만든 계정이 이 공연의 대표 운영진이 돼요.
+      </p>
+      <ShowCreateForm clubId={club.data.clubId} />
+    </Shell>
+  );
+}

@@ -1,0 +1,66 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { AuthFacade } from '../auth/auth.facade.js';
+import { ClubFacade } from '../club/club.facade.js';
+import { AppError } from '../common/app-error.js';
+import { TransactionService } from '../database/transaction.service.js';
+import { refusal, updateGuard, type ShowPatch } from './domain/show-update.js';
+import { ShowRepository, type NewShow, type ShowRow } from './show.repository.js';
+
+// UC-04: making a show and changing its info. Show roles are read from the database on every
+// request through the auth facade; a role in another show does not count (docs/architecture/api.md,
+// 공연별 권한).
+//
+// Checks run in this order: the club or show exists (404), then the account's role (403), then the rule.
+@Injectable()
+export class ShowService {
+  constructor(
+    @Inject(TransactionService) private readonly transactions: TransactionService,
+    @Inject(ShowRepository) private readonly shows: ShowRepository,
+    @Inject(AuthFacade) private readonly auth: AuthFacade,
+    @Inject(ClubFacade) private readonly clubs: ClubFacade,
+  ) {}
+
+  // Any member of the club may make a show (D5). The show, its empty cue sheet and the maker's LEAD
+  // role are made in one transaction, so a show never exists without a lead (R3).
+  create(clubId: string, accountId: string, values: NewShow): Promise<ShowRow> {
+    return this.transactions.run(async () => {
+      const [club] = await this.clubs.summaries([clubId]);
+      if (!club) throw new AppError('NOT_FOUND');
+      if (!(await this.auth.lockClubMember(clubId, accountId))) throw new AppError('FORBIDDEN');
+      const show = await this.shows.create(clubId, values);
+      if (!show) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
+      await this.shows.createCueSheet(show.showId);
+      await this.auth.addFirstLead(show.showId, clubId, accountId);
+      return show;
+    });
+  }
+
+  // SHOW_STAFF: any role in this show.
+  get(showId: string, accountId: string): Promise<ShowRow> {
+    return this.transactions.run(async () => {
+      const show = await this.existing(showId);
+      await this.auth.requireShowRole(showId, accountId, ['SHOW_STAFF']);
+      return show;
+    });
+  }
+
+  // LEAD. After publishing the mode stays (R10) and the date and venue stay set; an ended show is
+  // not changed.
+  update(showId: string, accountId: string, patch: ShowPatch): Promise<ShowRow> {
+    return this.transactions.run(async () => {
+      await this.existing(showId);
+      await this.auth.requireShowRole(showId, accountId, ['LEAD']);
+      const updated = await this.shows.update(showId, patch, updateGuard(patch));
+      if (updated) return updated;
+      const reason = refusal(await this.existing(showId), patch);
+      if (!reason) throw new Error('a guarded show update changed no row for no reason');
+      throw new AppError(reason);
+    });
+  }
+
+  private async existing(showId: string): Promise<ShowRow> {
+    const show = await this.shows.find(showId);
+    if (!show) throw new AppError('NOT_FOUND');
+    return show;
+  }
+}

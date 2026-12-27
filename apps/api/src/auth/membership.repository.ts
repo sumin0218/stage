@@ -44,6 +44,16 @@ export class MembershipRepository {
       .where(eq(showStaff.accountId, accountId));
   }
 
+  // The account's roles in one show. Roles in other shows are left out.
+  async rolesInShow(showId: string, accountId: string): Promise<ShowRole[]> {
+    const rows = await this.transactions
+      .executor()
+      .select({ role: showStaff.role })
+      .from(showStaff)
+      .where(and(eq(showStaff.showId, showId), eq(showStaff.accountId, accountId)));
+    return rows.map((row) => row.role);
+  }
+
   async roleIn(clubId: string, accountId: string): Promise<ClubRole | undefined> {
     const [row] = await this.transactions
       .executor()
@@ -99,8 +109,13 @@ export class MembershipRepository {
   }
 
   // Locks one member's row. 'update' also waits out and then blocks show_staff inserts that point at
-  // it, so no show role can be granted to a member while it is being removed (R4).
-  async lockMember(clubId: string, accountId: string, strength: 'update' | 'no key update'): Promise<ClubRole | undefined> {
+  // it, so no show role can be granted to a member while it is being removed (R4). 'key share' is
+  // what such an insert takes: it keeps the member until the insert commits, and waits for a removal.
+  async lockMember(
+    clubId: string,
+    accountId: string,
+    strength: 'update' | 'no key update' | 'key share',
+  ): Promise<ClubRole | undefined> {
     const [row] = await this.transactions
       .executor()
       .select({ role: clubMembers.role })
@@ -119,6 +134,10 @@ export class MembershipRepository {
       .onConflictDoNothing({ target: [clubMembers.clubId, clubMembers.accountId] })
       .returning({ createdAt: clubMembers.createdAt });
     return row;
+  }
+
+  async insertShowRole(showId: string, clubId: string, accountId: string, role: ShowRole): Promise<void> {
+    await this.transactions.executor().insert(showStaff).values({ showId, clubId, accountId, role });
   }
 
   async updateRole(clubId: string, accountId: string, role: ClubRole): Promise<void> {

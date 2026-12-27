@@ -4,6 +4,7 @@ import { callApi, type Club, type ClubMember, type Me } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { LogoutButton } from "../../logout-button";
 import { Shell } from "../../shell";
+import { ShowCards } from "../../show-card";
 import { AddMemberForm, MemberList } from "./members";
 
 export const metadata = { title: "동아리 | STAGE Studio" };
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 // UC-02: club info and members for every member; adding, role changes and removal for admins.
 // The page reads the role from the member list, and the API checks it again on every action.
+// UC-04: any member makes a show here. Only shows the account holds a role in are listed.
 export default async function ClubPage({ params }: { params: Promise<{ clubId: string }> }) {
   const { clubId } = await params;
   const token = await requireToken();
@@ -40,6 +42,7 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
   const meId = me.ok ? me.data.account.accountId : "";
   const myRole = members.ok ? members.data.find((member) => member.accountId === meId)?.role : undefined;
   const manage = myRole === "ADMIN";
+  const myShows = me.ok ? me.data.shows.filter((show) => show.clubId === club.data.clubId) : [];
 
   return (
     <Shell actions={<LogoutButton />}>
@@ -49,6 +52,18 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
         <span className="email">/{club.data.slug}</span>
         {club.data.description && <span className="club-description">{club.data.description}</span>}
       </p>
+
+      <section className="panel" aria-labelledby="shows">
+        <h2 id="shows">공연</h2>
+        {myShows.length === 0 ? (
+          <p className="empty">이 동아리에서 역할을 받은 공연이 없어요. 구성원 누구나 공연을 만들 수 있고, 만든 사람이 대표 운영진이 돼요.</p>
+        ) : (
+          <ShowCards shows={myShows} />
+        )}
+        <p className="panel-actions">
+          <Link href={`/clubs/${encodeURIComponent(club.data.clubId)}/shows/new`} className="button button-quiet">공연 만들기</Link>
+        </p>
+      </section>
 
       <section className="panel" aria-labelledby="members">
         <h2 id="members">구성원 {members.ok ? `${members.data.length}명` : ""}</h2>

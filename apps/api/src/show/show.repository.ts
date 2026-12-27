@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
-import { shows, showStatus } from './show.schema.js';
+import type { ShowPatch, TicketingModeName, UpdateGuard } from './domain/show-update.js';
+import { cueSheets, shows, showStatus } from './show.schema.js';
 
 export type ShowStatus = (typeof showStatus.enumValues)[number];
 
@@ -12,6 +13,50 @@ export interface ShowSummary {
   name: string;
   status: ShowStatus;
   startsAt: Date | null;
+}
+
+export interface ShowRow extends ShowSummary {
+  ticketingMode: TicketingModeName;
+  venueName: string | null;
+  venueGuide: string | null;
+  posterKey: string | null;
+  theme: 'UNDERGROUND';
+  accentColor: string | null;
+  description: string | null;
+  notice: string | null;
+  publishedAt: Date | null;
+  endedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const columns = {
+  showId: shows.id,
+  clubId: shows.clubId,
+  slug: shows.slug,
+  name: shows.name,
+  status: shows.status,
+  ticketingMode: shows.ticketingMode,
+  startsAt: shows.startsAt,
+  venueName: shows.venueName,
+  venueGuide: shows.venueGuide,
+  posterKey: shows.posterKey,
+  theme: shows.theme,
+  accentColor: shows.accentColor,
+  description: shows.description,
+  notice: shows.notice,
+  publishedAt: shows.publishedAt,
+  endedAt: shows.endedAt,
+  createdAt: shows.createdAt,
+  updatedAt: shows.updatedAt,
+};
+
+export interface NewShow {
+  slug: string;
+  name: string;
+  ticketingMode: TicketingModeName;
+  startsAt: Date | null;
+  venueName: string | null;
 }
 
 @Injectable()
@@ -32,5 +77,43 @@ export class ShowRepository {
       })
       .from(shows)
       .where(inArray(shows.id, [...showIds]));
+  }
+
+  async find(showId: string): Promise<ShowRow | undefined> {
+    const [row] = await this.transactions.executor().select(columns).from(shows).where(eq(shows.id, showId));
+    return row;
+  }
+
+  // A draft show. Returns nothing if the club already has a show with this slug: shows_club_id_slug_key
+  // decides, so two requests for one slug at once make one show (R8).
+  async create(clubId: string, values: NewShow): Promise<ShowRow | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .insert(shows)
+      .values({ clubId, ...values })
+      .onConflictDoNothing({ target: [shows.clubId, shows.slug] })
+      .returning(columns);
+    return row;
+  }
+
+  // The cue sheet root is made with the show, at version 0 (docs/architecture/erd.md).
+  async createCueSheet(showId: string): Promise<void> {
+    await this.transactions.executor().insert(cueSheets).values({ showId });
+  }
+
+  // Changes the sent fields if the show meets the guard and has not ended. Returns nothing otherwise.
+  async update(showId: string, patch: ShowPatch, guard: UpdateGuard): Promise<ShowRow | undefined> {
+    const conditions: SQL[] = [eq(shows.id, showId), ne(shows.status, 'ENDED')];
+    if (guard.ticketingMode) {
+      conditions.push(or(eq(shows.status, 'DRAFT'), eq(shows.ticketingMode, guard.ticketingMode))!);
+    }
+    if (guard.draftOnly) conditions.push(eq(shows.status, 'DRAFT'));
+    const [row] = await this.transactions
+      .executor()
+      .update(shows)
+      .set({ ...patch, updatedAt: sql`now()` })
+      .where(and(...conditions))
+      .returning(columns);
+    return row;
   }
 }

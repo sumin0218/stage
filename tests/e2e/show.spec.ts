@@ -1,0 +1,75 @@
+import { randomBytes } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import { alertWith, logIn, noSideScroll, signUp, studio } from "./helpers";
+
+// UC-04 end to end: a member makes a show from the club page, opens it from the home list and
+// changes its basic info. Needs a migrated database and Mailpit (docs/operations/README.md, e2e).
+
+test("UC-04: make a show, open it from my show list and change its basic info", async ({ page }) => {
+  const owner = await signUp("공연 대표", "show-owner");
+  const clubSlug = `e2e-${randomBytes(4).toString("hex")}`;
+  const showSlug = `spring-${randomBytes(4).toString("hex")}`;
+
+  await logIn(page, owner);
+  await expect(page.getByText("역할을 받은 공연이 없어요.", { exact: false })).toBeVisible();
+  await page.getByRole("link", { name: "동아리 만들기" }).click();
+  await page.getByLabel("동아리 이름").fill("E2E 공연 동아리");
+  await page.getByLabel("주소 이름").fill(clubSlug);
+  await page.getByRole("button", { name: "동아리 만들기" }).click();
+  await expect(page.getByRole("heading", { name: "E2E 공연 동아리" })).toBeVisible();
+  const clubUrl = page.url();
+
+  // Make the show. The date is Korea time.
+  await page.getByRole("link", { name: "공연 만들기" }).click();
+  await expect(page.getByRole("heading", { name: "공연 만들기" })).toBeVisible();
+  await page.getByLabel("공연 이름").fill("봄 정기공연");
+  await page.getByLabel("주소 이름").fill(showSlug.toUpperCase());
+  await page.getByLabel("일시 (선택)").fill("2027-03-14T19:00");
+  await page.getByLabel("공연장 (선택)").fill("학생회관 대강당");
+  await page.getByRole("radio", { name: /무료 자유석 공연/ }).check();
+  await noSideScroll(page);
+  await page.getByRole("button", { name: "공연 만들기" }).click();
+
+  // It opens as a draft, with the maker as its lead.
+  await expect(page.getByRole("heading", { name: "봄 정기공연" })).toBeVisible();
+  const showUrl = page.url();
+  const facts = page.locator("dl.facts");
+  await expect(page.getByText("작성 중", { exact: true })).toBeVisible();
+  await expect(page.getByText("대표 운영진", { exact: true })).toBeVisible();
+  await expect(facts).toContainText("2027년 3월 14일");
+  await expect(facts).toContainText("학생회관 대강당");
+  await expect(facts).toContainText("무료 자유석 공연");
+  await expect(facts).toContainText(showSlug);
+  await noSideScroll(page);
+
+  // The lead changes the basic info; the form keeps the saved values.
+  await page.getByLabel("공연 이름").fill("봄 정기공연 2027");
+  await page.getByRole("radio", { name: /예매 없는 공연/ }).check();
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "봄 정기공연 2027" })).toBeVisible();
+  await expect(facts).toContainText("예매 없는 공연");
+  await expect(page.getByLabel("공연 이름")).toHaveValue("봄 정기공연 2027");
+  await expect(page.getByLabel("일시 (선택)")).toHaveValue("2027-03-14T19:00");
+  await expect(page.getByRole("radio", { name: /예매 없는 공연/ })).toBeChecked();
+
+  // My show list on the home and on the club page opens it.
+  await page.goto(studio);
+  const card = page.getByRole("listitem").filter({ hasText: "봄 정기공연 2027" });
+  await expect(card.getByText("대표 운영진", { exact: true })).toBeVisible();
+  await expect(card).toContainText("작성 중");
+  await card.getByRole("link", { name: "봄 정기공연 2027" }).click();
+  await expect(page).toHaveURL(showUrl);
+  await page.goto(clubUrl);
+  await expect(page.getByRole("link", { name: "봄 정기공연 2027" })).toBeVisible();
+
+  // R8: the same slug in the same club is refused, and what was typed stays.
+  await page.getByRole("link", { name: "공연 만들기" }).click();
+  await page.getByLabel("공연 이름").fill("겹치는 공연");
+  await page.getByLabel("주소 이름").fill(showSlug);
+  await page.getByRole("radio", { name: /예매 없는 공연/ }).check();
+  await page.getByRole("button", { name: "공연 만들기" }).click();
+  await expect(alertWith(page, "이 동아리에 같은 주소 이름의 공연이 있어요.")).toBeVisible();
+  await expect(page.getByLabel("공연 이름")).toHaveValue("겹치는 공연");
+  await expect(page.getByRole("radio", { name: /예매 없는 공연/ })).toBeChecked();
+});
