@@ -8,12 +8,15 @@ export type Session = Schemas["Session"];
 export type Me = Schemas["Me"];
 export type EmailVerificationStarted = Schemas["EmailVerificationStarted"];
 export type VerificationToken = Schemas["VerificationToken"];
+export type Club = Schemas["Club"];
+export type ClubMember = Schemas["ClubMember"];
+export type ClubRole = Schemas["ClubRole"];
 
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }
   | { ok: false; status: number; problem: StudioProblem; retryAfter?: number };
 
-type Method = "GET" | "POST" | "DELETE";
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 const baseUrl = () => process.env.STAGE_API_URL ?? "http://127.0.0.1:8080";
 

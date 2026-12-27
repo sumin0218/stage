@@ -24,6 +24,11 @@ export class AccountRepository {
     return rows.length > 0;
   }
 
+  async findByEmail(email: string): Promise<AccountSummary | undefined> {
+    const [row] = await this.transactions.executor().select(summary).from(accounts).where(eq(accounts.email, email));
+    return row;
+  }
+
   async findForLogin(email: string): Promise<(AccountSummary & { passwordHash: string }) | undefined> {
     const [row] = await this.transactions
       .executor()

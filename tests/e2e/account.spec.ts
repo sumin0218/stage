@@ -1,38 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { alertWith, mailedCode, noSideScroll, studio } from "./helpers";
 
 // UC-01 end to end: the API, the notification worker, Mailpit and the studio.
 // Needs a migrated database and Mailpit (docs/operations/README.md, e2e).
-const studio = "http://127.0.0.1:3001";
-const mailpit = process.env.MAILPIT_URL ?? "http://127.0.0.1:8025";
-
-interface MailpitSearch {
-  messages?: { Subject: string }[];
-}
-
-// The worker sends the mail after the request commits, so wait for it to arrive.
-async function mailedCode(email: string): Promise<string> {
-  let code = "";
-  await expect
-    .poll(
-      async () => {
-        const response = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
-        const found = (await response.json()) as MailpitSearch;
-        code = /인증 코드 (\d{6})/.exec(found.messages?.[0]?.Subject ?? "")?.[1] ?? "";
-        return code;
-      },
-      { timeout: 30_000, message: `verification mail for ${email}` },
-    )
-    .toMatch(/^\d{6}$/);
-  return code;
-}
-
-// Next.js adds its own role=alert route announcer, so look for the form's message by its text.
-const alertWith = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
-
-async function noSideScroll(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-}
 
 test("UC-01: make an account with a mailed code, log out and log back in", async ({ page, context }) => {
   const email = `e2e-${randomBytes(5).toString("hex")}@example.com`;

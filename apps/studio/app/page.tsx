@@ -3,12 +3,12 @@ import { StageCover } from "@stage/ui";
 import Link from "next/link";
 import { callApi, type Me } from "../lib/api";
 import { sessionToken } from "../lib/cookies";
+import { clubRoles } from "../lib/labels";
 import { LogoutButton } from "./logout-button";
 import { Shell } from "./shell";
 
 export const dynamic = "force-dynamic";
 
-const clubRoles: Record<Me["clubs"][number]["role"], string> = { ADMIN: "동아리 관리자", MEMBER: "구성원" };
 const showRoles: Record<Me["shows"][number]["roles"][number], string> = {
   LEAD: "대표 운영진",
   STAGE_MANAGER: "무대 담당",
@@ -82,17 +82,22 @@ function Dashboard({ me }: { me: Me }) {
       <section className="panel" aria-labelledby="my-clubs">
         <h2 id="my-clubs">내 동아리</h2>
         {me.clubs.length === 0 ? (
-          <p className="empty">아직 속한 동아리가 없어요. 동아리 관리자에게 이 이메일로 추가해 달라고 요청하세요.</p>
+          <p className="empty">
+            아직 속한 동아리가 없어요. 동아리 관리자에게 이 이메일로 추가해 달라고 요청하거나 새 동아리를 만드세요.
+          </p>
         ) : (
           <ul className="cards">
             {me.clubs.map((club) => (
               <li key={club.clubId} className="card">
-                <span className="card-title">{club.name}</span>
+                <Link href={`/clubs/${encodeURIComponent(club.clubId)}`} className="card-title">{club.name}</Link>
                 <span className="tags"><span className="tag">{clubRoles[club.role]}</span></span>
               </li>
             ))}
           </ul>
         )}
+        <p className="panel-actions">
+          <Link href="/clubs/new" className="button button-quiet">동아리 만들기</Link>
+        </p>
       </section>
     </Shell>
   );

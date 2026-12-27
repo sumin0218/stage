@@ -529,6 +529,7 @@ erDiagram
 | 버전 비교 | `cue_sheets.version` | R14 |
 | DB 시각 비교 | `inventories.booking_opens_at` | R26 |
 | 행 잠금 | 그 동아리의 `club_members` `ADMIN` 행 | R2 |
+| 행 잠금 | 제외할 `club_members` 행(`FOR UPDATE`) | R4 |
 | 행 잠금 | 그 공연의 `show_staff` `LEAD` 행 | R3 |
 | 행 잠금 | `cue_sheets` 행 | R12, R13, R15, R16, R20, R21 |
 | 행 잠금 | `inventories` 행 | R22 |
@@ -554,6 +555,7 @@ erDiagram
 
 - 잠그는 행(관리자·대표 운영진 행, 큐시트 루트, 재고 루트, 유형 행)은 `SELECT ... FOR NO KEY UPDATE`로 잠근다. 다른 테이블에 행을 넣을 때 외래 키 검사는 가리키는 행에 `FOR KEY SHARE` 잠금을 건다. 이 잠금은 `FOR UPDATE`와 부딪히고 `FOR NO KEY UPDATE`와는 부딪히지 않는다.
 - 예: 회수가 일반 예매 유형 행을 잠근 동안에도 일반 예매는 그 행을 가리키는 티켓을 넣고, 마지막 조건부 UPDATE에서만 기다린다. `FOR UPDATE`로 잠그면 티켓을 넣는 순간부터 기다린다.
+- 구성원 제외만 제외할 `club_members` 행을 `FOR UPDATE`로 잠근다. 그 행을 가리키는 `show_staff`를 넣으려면 외래 키 검사의 `FOR KEY SHARE`가 기다리므로, 공연 역할을 회수하는 동안 새 공연 역할이 생기지 않는다(R4). 제외가 커밋된 뒤에는 그 외래 키가 공연 역할 부여를 막는다.
 - 잠금 순서는 [Aggregate와 비즈니스 규칙](../domain/aggregates.md#잠금-순서)을 따른다. 같은 종류의 행은 식별자 순으로 잠근다.
 - 외래 키는 컨텍스트를 넘어도 둔다([호출 규칙](contexts.md#호출-규칙)). 외래 키를 걸려고 다른 컨텍스트의 테이블 정의를 import하는 것은 허용하지만 그 테이블을 쿼리하지는 않는다.
 - 삭제는 기본으로 막는다(NO ACTION). 무대를 지울 때 그 출연을 함께 지우는 `appearances.segment_id`만 CASCADE다.
@@ -601,6 +603,20 @@ erDiagram
 동시성 테스트가 끝나면 아래 쿼리로 저장된 상태를 확인한다([검증 시나리오](../../tests/scenarios/README.md)). 모두 결과가 없어야 한다.
 
 ~~~sql
+-- R2: 동아리마다 동아리 관리자가 한 명 이상 있다.
+SELECT c.id
+FROM clubs AS c
+WHERE NOT EXISTS (
+  SELECT 1 FROM club_members AS m WHERE m.club_id = c.id AND m.role = 'ADMIN'
+);
+
+-- R3: 공연마다 대표 운영진이 한 명 이상 있다.
+SELECT s.id
+FROM shows AS s
+WHERE NOT EXISTS (
+  SELECT 1 FROM show_staff AS st WHERE st.show_id = s.id AND st.role = 'LEAD'
+);
+
 -- R11: 순번이 1부터 빈틈없다.
 SELECT show_id
 FROM segments

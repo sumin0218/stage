@@ -1,0 +1,78 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { callApi, type ApiResult, type ClubMember, type ClubRole } from "../../../lib/api";
+import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
+import { commonFailure, text, unexpected, type FormState } from "../../../lib/messages";
+
+// UC-02 steps 2–4. Only club admins may do these; the API checks the role on every request, so a
+// form shown to someone who lost the role meanwhile is refused and the page is drawn again.
+
+type Failure = Extract<ApiResult<unknown>, { ok: false }>;
+
+const clubPath = (clubId: string) => `/clubs/${encodeURIComponent(clubId)}`;
+const membersPath = (clubId: string) => `/studio/clubs/${encodeURIComponent(clubId)}/members`;
+const memberPath = (clubId: string, accountId: string) => `${membersPath(clubId)}/${encodeURIComponent(accountId)}`;
+
+// Failures the member actions share. They redraw the page so it shows the club as it is now.
+function memberFailure(clubId: string, result: Failure): FormState {
+  leaveIfSignedOut(result);
+  switch (result.problem.code) {
+    case "FORBIDDEN":
+      revalidatePath(clubPath(clubId));
+      return { error: "동아리 관리자만 할 수 있어요. 그 사이 관리자에서 해제되었을 수 있어요." };
+    case "NOT_FOUND":
+      revalidatePath(clubPath(clubId));
+      return { error: "이미 동아리에서 빠진 구성원이에요." };
+    case "LAST_ADMIN":
+      return { error: "마지막 동아리 관리자예요. 다른 구성원을 먼저 관리자로 지정해 주세요." };
+    case "LAST_LEAD": {
+      const count = result.problem.showIds?.length ?? 0;
+      return {
+        error: `이 구성원이 마지막 대표 운영진인 공연이 ${count}개 있어요. 공연마다 다른 대표 운영진을 먼저 지정해 주세요.`,
+      };
+    }
+    default:
+      return commonFailure(result, {}) ?? unexpected();
+  }
+}
+
+export async function addMember(clubId: string, _previous: FormState, form: FormData): Promise<FormState> {
+  const token = await requireToken();
+  const email = text(form, "email");
+  const result = await callApi<ClubMember>("POST", membersPath(clubId), { token, body: { email } });
+  if (result.ok) {
+    revalidatePath(clubPath(clubId));
+    return { done: `${result.data.name}님을 구성원으로 추가했어요.` };
+  }
+  const values = { email };
+  switch (result.problem.code) {
+    case "ACCOUNT_NOT_FOUND":
+      return { error: "이 이메일로 만든 STAGE 계정이 없어요. 먼저 계정을 만들어 달라고 요청해 주세요.", values };
+    case "ALREADY_EXISTS":
+      return { error: "이미 이 동아리의 구성원이에요.", values };
+    case "VALIDATION_FAILED":
+      return { error: "입력한 내용을 확인해 주세요.", fields: { email: "이메일 형식을 확인해 주세요." }, values };
+    default:
+      return { ...memberFailure(clubId, result), values };
+  }
+}
+
+export async function changeRole(clubId: string, accountId: string, role: ClubRole): Promise<FormState> {
+  const token = await requireToken();
+  const result = await callApi<ClubMember>("PATCH", memberPath(clubId, accountId), { token, body: { role } });
+  if (!result.ok) return memberFailure(clubId, result);
+  revalidatePath(clubPath(clubId));
+  return {};
+}
+
+// Removing takes back the member's show roles in this club. Removing oneself leaves the club page.
+export async function removeMember(clubId: string, accountId: string, self: boolean): Promise<FormState> {
+  const token = await requireToken();
+  const result = await callApi("DELETE", memberPath(clubId, accountId), { token });
+  if (!result.ok) return memberFailure(clubId, result);
+  if (self) redirect("/");
+  revalidatePath(clubPath(clubId));
+  return {};
+}

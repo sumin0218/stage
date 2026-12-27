@@ -5,6 +5,12 @@ import { AppError, type FieldError } from './app-error.js';
 // Field messages are shown to Korean users.
 z.config(z.locales.ko());
 
+// Value formats shared by several contexts (openapi.yaml, 값 형식).
+// Email: stored and compared lowercase (R1), with surrounding spaces dropped.
+export const emailField = z.string().trim().pipe(z.email().max(254)).transform((value) => value.toLowerCase());
+// Slug: lowercase words joined by hyphens, at most 60 characters. Same check as slugCheck in the database.
+export const slugField = z.string().max(60).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+
 // Validates a body, query or path value with a Zod schema and returns the parsed value.
 // A failure becomes 400 VALIDATION_FAILED with one entry per field.
 //   @Body(new ZodPipe(cueSheetSaveRequest)) body: z.output<typeof cueSheetSaveRequest>
