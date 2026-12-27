@@ -373,7 +373,10 @@ test('/studio/me lists clubs by name and only the shows where the account has a 
     const [spring, winter, unassigned] = await db()
       .insert(shows)
       .values([
-        { clubId: drama.id, slug: 'spring', name: '봄 정기공연', ticketingMode: 'NONE', startsAt: new Date('2027-04-01T10:00:00Z') },
+        {
+          clubId: drama.id, slug: 'spring', name: '봄 정기공연', ticketingMode: 'FREE_GENERAL_ADMISSION',
+          startsAt: new Date('2027-04-01T10:00:00Z'), venueName: '학생회관 소극장',
+        },
         { clubId: band.id, slug: 'winter', name: '겨울 공연', ticketingMode: 'NONE' },
         { clubId: drama.id, slug: 'other', name: '역할 없는 공연', ticketingMode: 'NONE' },
       ])
@@ -394,11 +397,12 @@ test('/studio/me lists clubs by name and only the shows where the account has a 
     assert.deepEqual(body.shows, [
       {
         showId: spring.id, clubId: drama.id, clubSlug: `drama-${tag}`, slug: 'spring', name: '봄 정기공연',
-        status: 'DRAFT', startsAt: '2027-04-01T10:00:00.000Z', roles: ['LEAD', 'DOOR_STAFF'],
+        status: 'DRAFT', startsAt: '2027-04-01T10:00:00.000Z', ticketingMode: 'FREE_GENERAL_ADMISSION',
+        venueName: '학생회관 소극장', roles: ['LEAD', 'DOOR_STAFF'],
       },
       {
         showId: winter.id, clubId: band.id, clubSlug: `band-${tag}`, slug: 'winter', name: '겨울 공연',
-        status: 'DRAFT', startsAt: null, roles: ['STAGE_MANAGER'],
+        status: 'DRAFT', startsAt: null, ticketingMode: 'NONE', venueName: null, roles: ['STAGE_MANAGER'],
       },
     ]);
     assert.ok(!JSON.stringify(body).includes(unassigned.id));

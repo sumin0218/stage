@@ -2888,7 +2888,7 @@ components:
           $ref: '#/components/schemas/ClubRole'
     MyShow:
       type: object
-      required: [showId, clubId, clubSlug, slug, name, status, startsAt, roles]
+      required: [showId, clubId, clubSlug, slug, name, status, startsAt, ticketingMode, venueName, roles]
       properties:
         showId:
           type: string
@@ -2907,6 +2907,11 @@ components:
         startsAt:
           type: string
           format: date-time
+          nullable: true
+        ticketingMode:
+          $ref: '#/components/schemas/TicketingMode'
+        venueName:
+          type: string
           nullable: true
         roles:
           type: array
