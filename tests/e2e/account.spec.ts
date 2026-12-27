@@ -32,7 +32,7 @@ test("UC-01: make an account with a mailed code, log out and log back in", async
   await page.getByRole("button", { name: "계정 만들기" }).click();
 
   await expect(page.getByRole("heading", { name: "공연 스튜디오" })).toBeVisible();
-  await expect(page.getByText("스테이지 운영진님, 반가워요.")).toBeVisible();
+  await expect(page.getByText("스테이지 운영진님, 반가워요!")).toBeVisible();
   await expect(page.getByText("역할을 받은 공연이 없어요.", { exact: false })).toBeVisible();
   await noSideScroll(page);
 
@@ -63,5 +63,5 @@ test("UC-01: make an account with a mailed code, log out and log back in", async
 
   await page.getByLabel("비밀번호").fill(password);
   await page.getByRole("button", { name: "로그인" }).click();
-  await expect(page.getByText("스테이지 운영진님, 반가워요.")).toBeVisible();
+  await expect(page.getByText("스테이지 운영진님, 반가워요!")).toBeVisible();
 });

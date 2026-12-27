@@ -1,18 +1,28 @@
-/* STAGE design language: Ticket Club, light mode (docs/design/README.md).
-   Tokens first, then the base, the layout and the components. Dark mode (#75) overrides the
-   surface tokens only; the card colors and the black outline stay the same. */
+/* STAGE design language: Pop Friends (docs/design/README.md).
+   Tokens first, then the base, the layout and the components. The page is dark and the cards
+   carry the color. A light mode (#75) will override the surface tokens only; the card colors and
+   the black ink inside the cards stay the same. */
+
+/* Pretendard, the one typeface (OFL 1.1). The dynamic subset splits it by unicode-range, so a page
+   downloads only the pieces holding the characters it shows, not the whole 2 MB variable font. */
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  /* Surfaces and text */
+  /* Surfaces and text on the page */
+  --bg: #18181b;
+  --surface: #26262b;
+  --on-bg: #ffffff;
+  --muted: #b9b9c2;
+  --line: #6b6b75;
+
+  /* Ink and fills inside the cards */
   --ink: #151410;
-  --bg: #fff9e9;
-  --paper: #fffdf5;
   --field: #ffffff;
+  --paper: #fff6e0;
   --sand: #f2ede0;
-  --text: var(--ink);
-  --muted: #5c574c;
+  --choice-hint: #4d4a42;
   --placeholder: #77726a;
 
   /* Card colors. Black text is 6.5:1 or more on each. */
@@ -33,20 +43,24 @@
   --danger: #b3261e;
   --danger-soft: #ffe0db;
   --ok-soft: #d6f5e4;
-  --focus: var(--ink);
+
+  /* What changes between the page and a card: the text, the focus ring and the main button.
+     The page uses white; a card uses black. */
+  --text: var(--on-bg);
+  --focus: var(--yellow);
+  --button-bg: #ffffff;
+  --button-fg: var(--ink);
 
   /* Shape */
   --stroke: 2px;
-  --radius: 12px;
-  --radius-small: 8px;
-  --shadow: 5px 5px 0 var(--ink);
-  --shadow-small: 3px 3px 0 var(--ink);
+  --radius-card: 24px;
+  --radius: 16px;
+  --radius-small: 12px;
   --column: 960px;
   --gutter: 20px;
 
   /* Type */
-  --font: var(--font-noto-kr), "Noto Sans KR", system-ui, sans-serif;
-  --font-code: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
 }
 
 /* Base */
@@ -114,18 +128,28 @@ a {
   word-break: break-all;
 }
 
+/* The inside of a card: black text and a black main button. */
+.color-card,
+.show-card,
+.club-card,
+.sheet,
+.notice,
+.done {
+  --text: var(--ink);
+  --focus: var(--ink);
+  --button-bg: var(--ink);
+  --button-fg: #ffffff;
+  color: var(--text);
+  /* Native controls (radio buttons, the date picker icon) are drawn for a light surface here. */
+  color-scheme: light;
+}
+
 /* Layout */
 
 .shell {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-}
-
-.topbar {
-  --focus: var(--yellow);
-  background: var(--ink);
-  color: #fff;
 }
 
 .topbar-inner {
@@ -135,9 +159,9 @@ a {
   gap: 12px;
   width: 100%;
   max-width: calc(var(--column) + 2 * var(--gutter));
-  min-height: 72px;
+  min-height: 76px;
   margin: 0 auto;
-  padding: 0 var(--gutter);
+  padding: 12px var(--gutter) 0;
 }
 
 .topbar-brand {
@@ -151,7 +175,7 @@ a {
 .logo {
   display: block;
   width: auto;
-  height: 30px;
+  height: 32px;
 }
 
 .app-pill {
@@ -182,6 +206,7 @@ a {
   background: #fff;
   color: var(--ink);
   font-size: 14px;
+  font-weight: 900;
   text-decoration: none;
 }
 
@@ -194,11 +219,11 @@ a {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 32px;
+  gap: 28px;
   width: 100%;
   max-width: calc(var(--column) + 2 * var(--gutter));
   margin: 0 auto;
-  padding: 28px var(--gutter) 56px;
+  padding: 24px var(--gutter) 56px;
 }
 
 .page-narrow {
@@ -213,7 +238,7 @@ a {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 0 0 -16px;
+  margin: 0 0 -12px;
   padding: 0;
   list-style: none;
   font-size: 14px;
@@ -229,23 +254,27 @@ a {
 .page-head {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .page-head h1 {
-  font-size: 34px;
+  font-size: 36px;
 }
 
 .page-head h1 + * {
-  margin-top: 4px;
+  margin-top: 8px;
 }
 
 .lead {
   font-size: 16px;
 }
 
+.page-head .lead,
 .lead-sub {
   color: var(--muted);
+}
+
+.lead-sub {
   font-size: 15px;
 }
 
@@ -258,8 +287,8 @@ a {
 .section-title {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 24px;
+  gap: 8px;
+  font-size: 26px;
 }
 
 .count-badge {
@@ -270,6 +299,7 @@ a {
   padding: 0 8px;
   border-radius: 999px;
   background: var(--red);
+  color: var(--ink);
   font-size: 14px;
   letter-spacing: 0;
 }
@@ -282,24 +312,22 @@ a {
 
 .empty {
   padding: 18px 20px;
-  border: var(--stroke) dashed var(--ink);
+  border: var(--stroke) dashed var(--line);
   border-radius: var(--radius);
-  background: var(--paper);
+  color: #dcdce2;
 }
 
 .sheet {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: 22px;
-  border: var(--stroke) solid var(--ink);
-  border-radius: var(--radius);
+  padding: 26px 24px;
+  border-radius: var(--radius-card);
   background: var(--paper);
-  box-shadow: var(--shadow);
 }
 
 .sheet-title {
-  font-size: 22px;
+  font-size: 26px;
 }
 
 /* Tones */
@@ -325,100 +353,72 @@ a {
   overflow: visible;
 }
 
-/* Ticket card */
+/* Color card: one solid color, no outline, with a mascot that can sit on the top edge. */
 
-.ticket-stack {
+.card-stack {
   position: relative;
 }
 
-.ticket-stack.has-mascot {
-  margin-top: 96px;
+.card-stack.has-mascot {
+  margin-top: 84px;
 }
 
-.ticket-mascot {
+.card-mascot {
   position: absolute;
   z-index: 1;
-  right: 10px;
-  bottom: calc(100% - 34px);
-  width: 158px;
+  right: 4px;
+  bottom: calc(100% - 46px);
+  width: 132px;
   pointer-events: none;
 }
 
-.ticket {
-  position: relative;
-  border: var(--stroke) solid var(--ink);
-  border-radius: var(--radius);
-  background: var(--paper);
-  box-shadow: var(--shadow);
+.color-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 30px 24px 28px;
+  border-radius: var(--radius-card);
+  background: var(--tone);
 }
 
-.ticket-head {
+/* The mascot reaches 46px into the card, so the title starts below it and keeps the full width. */
+.has-mascot .color-card {
+  padding-top: 54px;
+}
+
+.card-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 26px 22px 30px;
-  border-radius: calc(var(--radius) - var(--stroke)) calc(var(--radius) - var(--stroke)) 0 0;
-  background: var(--tone);
 }
 
-.ticket-head h1,
-.ticket-head h2 {
+.card-head h1,
+.card-head h2 {
   font-size: 42px;
   line-height: 1.1;
 }
 
-.ticket-head .display {
+.card-head .display {
   font-size: 58px;
-  line-height: 1.08;
+  line-height: 1.05;
 }
 
-/* The perforation, with a notch cut into each side. Each notch is half a circle in the page color
-   that covers the card edge. */
-.ticket-cut {
-  position: relative;
-  height: var(--stroke);
-  background: repeating-linear-gradient(90deg, var(--ink) 0 6px, transparent 6px 10px);
-}
-
-.ticket-cut::before,
-.ticket-cut::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  width: 24px;
-  height: 24px;
-  margin-top: -12px;
-  border: var(--stroke) solid var(--ink);
-  border-radius: 50%;
-  background: var(--bg);
-}
-
-.ticket-cut::before {
-  left: calc(-12px - var(--stroke));
-  clip-path: inset(-2px -2px -2px 50%);
-}
-
-.ticket-cut::after {
-  right: calc(-12px - var(--stroke));
-  clip-path: inset(-2px 50% -2px -2px);
-}
-
-.ticket-body {
+.card-body {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 20px;
-  padding: 22px 22px 24px;
 }
 
-.ticket-foot,
+.card-foot,
 .show-card-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding-top: 14px;
-  background: repeating-linear-gradient(90deg, var(--ink) 0 7px, transparent 7px 12px) top / 100% var(--stroke) no-repeat;
+  border-top: var(--stroke) solid var(--ink);
   font-size: 14px;
   font-weight: 900;
   letter-spacing: 0.02em;
@@ -430,26 +430,50 @@ a {
   gap: 20px;
 }
 
+.cover .color-card {
+  min-height: 520px;
+}
+
 .cover-message {
   font-size: 16px;
 }
 
 .cover-art {
+  position: relative;
   display: flex;
+  flex: 1;
   align-items: flex-end;
   justify-content: center;
-  min-height: 190px;
-  padding-top: 24px;
+  min-height: 220px;
+  padding: 24px 0 14px;
+}
+
+/* The black ground both characters stand on. */
+.cover-art::after {
+  content: "";
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: min(100%, 240px);
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink);
+  transform: translateX(-50%);
+}
+
+.cover-art .mascot {
+  position: relative;
+  z-index: 1;
 }
 
 .cover-art .mascot:first-child {
-  width: 170px;
+  width: 160px;
 }
 
 .cover-art .mascot + .mascot {
-  width: 140px;
-  margin-left: -22px;
-  margin-bottom: 8px;
+  width: 132px;
+  margin-left: -18px;
+  margin-bottom: 4px;
 }
 
 .cover-actions {
@@ -487,12 +511,12 @@ a {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 54px;
-  padding: 0 24px;
-  border: var(--stroke) solid var(--ink);
-  border-radius: var(--radius-small);
-  background: var(--ink);
-  color: #fff;
+  min-height: 56px;
+  padding: 0 26px;
+  border: var(--stroke) solid var(--button-bg);
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--button-fg);
   font: inherit;
   font-size: 17px;
   font-weight: 900;
@@ -503,11 +527,18 @@ a {
 }
 
 .button:hover {
+  filter: brightness(0.9);
+}
+
+.color-card .button:hover,
+.sheet .button:hover {
+  filter: none;
   background: #36322a;
+  border-color: #36322a;
 }
 
 .button:active {
-  transform: translate(1px, 1px);
+  transform: translateY(1px);
 }
 
 .button:disabled {
@@ -515,22 +546,28 @@ a {
   opacity: 0.65;
 }
 
+/* The second button: an outline in the text color, white on the page and black in a card. */
 .button-quiet {
+  border-color: currentColor;
   background: transparent;
   color: var(--text);
 }
 
 .button-quiet:hover {
-  background: var(--paper);
+  filter: none;
+  background: rgb(255 255 255 / 0.1);
+}
+
+.color-card .button-quiet:hover,
+.sheet .button-quiet:hover {
+  background: rgb(0 0 0 / 0.08);
+  border-color: currentColor;
 }
 
 .button-danger {
-  background: var(--danger);
-  color: #fff;
-}
-
-.button-danger:hover {
-  background: #8f1e18;
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--ink);
 }
 
 .link-button {
@@ -575,15 +612,15 @@ a {
 .field label,
 .choices legend {
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 900;
 }
 
 input,
 textarea,
 select {
   width: 100%;
-  min-height: 54px;
-  padding: 12px 16px;
+  min-height: 56px;
+  padding: 12px 18px;
   border: var(--stroke) solid var(--ink);
   border-radius: var(--radius-small);
   background: var(--field);
@@ -614,14 +651,34 @@ select:focus-visible {
 }
 
 .field-hint {
-  color: var(--muted);
   font-size: 14px;
+  font-weight: 500;
 }
 
+/* Red text is too faint on the blue and red cards, so the message stays in the text color behind a
+   red mark. */
 .field-error {
-  color: var(--danger);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   font-size: 14px;
   font-weight: 700;
+}
+
+.field-error::before {
+  content: "!";
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
 }
 
 .choices {
@@ -646,12 +703,13 @@ select:focus-visible {
   border: var(--stroke) solid var(--ink);
   border-radius: var(--radius-small);
   background: var(--field);
+  color: var(--ink);
   cursor: pointer;
 }
 
 .choice:has(input:checked) {
-  background: var(--yellow);
-  box-shadow: var(--shadow-small);
+  background: var(--ink);
+  color: #fff;
 }
 
 .choice input {
@@ -661,7 +719,7 @@ select:focus-visible {
   min-height: 0;
   margin: 3px 0 0;
   padding: 0;
-  accent-color: var(--ink);
+  accent-color: var(--yellow);
 }
 
 .choice-text {
@@ -675,8 +733,12 @@ select:focus-visible {
 }
 
 .choice-hint {
-  color: var(--muted);
+  color: var(--choice-hint);
   font-size: 14px;
+}
+
+.choice:has(input:checked) .choice-hint {
+  color: #dcdcd4;
 }
 
 .choices:disabled .choice {
@@ -737,7 +799,7 @@ select:focus-visible {
   gap: 8px;
 }
 
-/* Sign-up steps */
+/* Sign-up steps: outlined boxes on the page, the current one filled white. */
 
 .steps {
   display: grid;
@@ -753,13 +815,13 @@ select:focus-visible {
   flex-direction: column;
   gap: 2px;
   padding: 10px 12px;
-  border: var(--stroke) solid var(--ink);
+  border: var(--stroke) solid var(--on-bg);
   border-radius: var(--radius-small);
-  background: var(--paper);
 }
 
 .steps li[aria-current="step"] {
-  background: var(--tone);
+  background: var(--on-bg);
+  color: var(--ink);
 }
 
 .step-number {
@@ -850,28 +912,26 @@ select:focus-visible {
   position: relative;
   display: flex;
   flex-direction: column;
-  border: var(--stroke) solid var(--ink);
-  border-radius: var(--radius);
-  background: var(--paper);
-  box-shadow: var(--shadow);
+  gap: 18px;
+  padding: 24px 20px 20px;
+  border-radius: var(--radius-card);
+  background: var(--tone);
 }
 
 .show-card:hover {
-  box-shadow: 7px 7px 0 var(--ink);
-  transform: translate(-2px, -2px);
+  transform: translateY(-3px);
 }
 
 .show-detail:hover {
-  box-shadow: var(--shadow);
   transform: none;
 }
 
 .show-detail .show-card-head h1 {
-  font-size: 36px;
+  font-size: 38px;
 }
 
 .show-card:has(.show-card-title:focus-visible) {
-  outline: 3px solid var(--focus);
+  outline: 3px solid var(--yellow);
   outline-offset: 4px;
 }
 
@@ -880,15 +940,12 @@ select:focus-visible {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 22px 20px 20px;
-  border-radius: calc(var(--radius) - var(--stroke)) calc(var(--radius) - var(--stroke)) 0 0;
-  background: var(--tone);
 }
 
 .show-card-head h3,
 .show-card-head h1 {
   font-size: 32px;
-  line-height: 1.12;
+  line-height: 1.1;
 }
 
 .show-card-title {
@@ -905,15 +962,14 @@ select:focus-visible {
   position: absolute;
   z-index: 2;
   inset: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 
 .show-card-body {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
-  padding: 0 20px 18px;
+  gap: 14px;
 }
 
 .show-card-body .show-card-foot {
@@ -992,15 +1048,16 @@ select:focus-visible {
 .facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
   margin: 0;
 }
 
 .facts > div {
   min-width: 0;
-  padding: 10px 12px;
+  padding: 9px 12px;
+  border: var(--stroke) solid var(--ink);
   border-radius: var(--radius-small);
-  background: var(--sand);
+  background: var(--field);
 }
 
 .facts .fact-wide {
@@ -1008,7 +1065,7 @@ select:focus-visible {
 }
 
 .facts dt {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -1032,20 +1089,17 @@ select:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 20px;
-  border: var(--stroke) solid var(--ink);
-  border-radius: var(--radius);
+  padding: 22px 22px;
+  border-radius: var(--radius-card);
   background: var(--tone, var(--blue));
-  box-shadow: var(--shadow);
 }
 
 .club-card:hover {
-  box-shadow: 7px 7px 0 var(--ink);
-  transform: translate(-2px, -2px);
+  transform: translateY(-3px);
 }
 
 .club-card:has(.club-card-title:focus-visible) {
-  outline: 3px solid var(--focus);
+  outline: 3px solid var(--yellow);
   outline-offset: 4px;
 }
 
@@ -1058,7 +1112,7 @@ select:focus-visible {
 }
 
 .club-card-title {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 900;
   line-height: 1.15;
   letter-spacing: -0.03em;
@@ -1073,7 +1127,7 @@ select:focus-visible {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 
 .club-card-meta {
@@ -1095,19 +1149,23 @@ select:focus-visible {
 .club-head {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .club-head h1 {
   font-size: 40px;
 }
 
+.club-head .lead {
+  color: var(--muted);
+}
+
 .club-slug {
   align-self: flex-start;
   padding: 2px 12px;
-  border: var(--stroke) solid var(--ink);
   border-radius: 999px;
   background: var(--blue);
+  color: var(--ink);
   font-size: 14px;
   font-weight: 700;
 }
@@ -1135,10 +1193,10 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-/* Members */
+/* Members: dark rows on the page, so the list does not compete with the cards. */
 
 .member-list {
-  gap: 14px;
+  gap: 12px;
 }
 
 .member {
@@ -1146,10 +1204,8 @@ select:focus-visible {
   flex-direction: column;
   gap: 8px;
   padding: 16px 18px;
-  border: var(--stroke) solid var(--ink);
   border-radius: var(--radius);
-  background: var(--paper);
-  box-shadow: var(--shadow-small);
+  background: var(--surface);
 }
 
 .member-top {
@@ -1182,7 +1238,7 @@ select:focus-visible {
   flex-direction: column;
   gap: 12px;
   padding-top: 12px;
-  background: repeating-linear-gradient(90deg, var(--ink) 0 7px, transparent 7px 12px) top / 100% var(--stroke) no-repeat;
+  border-top: var(--stroke) dashed var(--line);
 }
 
 .confirm .button {
@@ -1198,7 +1254,7 @@ select:focus-visible {
   }
 
   .page {
-    padding-top: 44px;
+    padding-top: 40px;
   }
 
   .page-head h1 {

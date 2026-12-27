@@ -26,7 +26,7 @@ export function showLook(seed: string): { tone: Tone; scene: Scene } {
   return { tone: showTones[value % showTones.length], scene: scenes[Math.floor(value / showTones.length) % scenes.length] };
 }
 
-// The logo drawn for dark backgrounds: white letters with the yellow A.
+// The logo drawn for the dark page: white letters with the yellow A.
 export function Logo() {
   return <img className="logo" src={logo.src} width={118} height={30} alt="STAGE" />;
 }
@@ -40,7 +40,8 @@ export function Brand({ app }: { app: "studio" | "live" }) {
   );
 }
 
-// The black bar on top of every page. brand is the logo, as a link home where there is one.
+// The top of every page: the logo on the left and page actions on the right. brand is the logo, as
+// a link home where there is one.
 export function Topbar({ brand, children }: { brand: ReactNode; children?: ReactNode }) {
   return (
     <header className="topbar">
@@ -54,9 +55,10 @@ export function Topbar({ brand, children }: { brand: ReactNode; children?: React
 
 type Heading = "h1" | "h2";
 
-// The ticket card: a colored head with the title, a perforated line with notches, and the body.
-// A mascot can peek over the top edge.
-export function TicketCard({
+// The color card: one solid color with the title on top, then the text and the form. A mascot can
+// sit on the top edge, half over the dark page, so it is drawn in its light variant. A foot line
+// closes the card.
+export function ColorCard({
   tone,
   title,
   as: Title = "h1",
@@ -78,17 +80,16 @@ export function TicketCard({
   children?: ReactNode;
 }) {
   return (
-    <div className={mascot ? "ticket-stack has-mascot" : "ticket-stack"}>
-      {mascot && <Mascot name={mascot} className="ticket-mascot" />}
-      <section className={`ticket tone-${tone}`} aria-labelledby={labelledBy}>
-        <div className="ticket-head">
+    <div className={mascot ? "card-stack has-mascot" : "card-stack"}>
+      {mascot && <Mascot name={mascot} sparkles={false} light className="card-mascot" />}
+      <section className={`color-card tone-${tone}`} aria-labelledby={labelledBy}>
+        <div className="card-head">
           <Title id={labelledBy} className={display ? "display" : undefined}>{title}</Title>
           {aside}
         </div>
-        <div className="ticket-cut" aria-hidden="true" />
-        <div className="ticket-body">
+        <div className="card-body">
           {children}
-          {foot && <div className="ticket-foot" aria-hidden="true">{foot}</div>}
+          {foot && <div className="card-foot" aria-hidden="true">{foot}</div>}
         </div>
       </section>
     </div>
@@ -117,8 +118,8 @@ export function StageCover({ studio, online, message, children }: {
     <main className="shell">
       <Topbar brand={<span className="topbar-brand"><Brand app={studio ? "studio" : "live"} /></span>} />
       <div className="page page-narrow cover">
-        <TicketCard
-          tone={studio ? "pink" : "yellow"}
+        <ColorCard
+          tone={studio ? "yellow" : "pink"}
           title={studio ? "공연 스튜디오" : "다가오는 공연"}
           display
           foot={<><span>{studio ? "STAGE STUDIO" : "STAGE LIVE"}</span><span>01 / 02</span></>}
@@ -130,7 +131,7 @@ export function StageCover({ studio, online, message, children }: {
             <Mascot name={studio ? "mic" : "speaker"} sparkles={studio} />
             <Mascot name="ticket" sparkles={false} />
           </div>
-        </TicketCard>
+        </ColorCard>
         {children}
         <p className="api-status" data-online={online}>{online ? "API 연결됨" : "API 연결 확인 필요"}</p>
       </div>

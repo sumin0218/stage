@@ -1,6 +1,6 @@
 "use client";
 
-import { TicketCard, type Tone } from "@stage/ui";
+import { ColorCard, type Tone } from "@stage/ui";
 import Link from "next/link";
 import { useActionState } from "react";
 import type { FormState } from "../../lib/messages";
@@ -12,11 +12,11 @@ const empty: FormState = {};
 const stepList: { label: string; tone: Tone }[] = [
   { label: "이메일 인증", tone: "red" },
   { label: "인증 코드", tone: "green" },
-  { label: "이름과 비밀번호", tone: "yellow" },
+  { label: "이름과 비밀번호", tone: "purple" },
 ];
 
-// The three steps of sign-up. The current one takes the color of its card; a finished one shows a
-// check mark.
+// The three steps of sign-up as boxes on the page. The current one is filled white; a finished one
+// shows a check mark. Each step's card takes the step's tone.
 export function Steps({ current }: { current: number }) {
   return (
     <ol className="steps" aria-label="계정 만들기 단계">
@@ -24,7 +24,7 @@ export function Steps({ current }: { current: number }) {
         const number = index + 1;
         const done = number < current;
         return (
-          <li key={step.label} className={`tone-${step.tone}`} aria-current={number === current ? "step" : undefined}>
+          <li key={step.label} aria-current={number === current ? "step" : undefined}>
             <span className="step-number" aria-hidden="true">{done ? "✓" : `0${number}`}</span>
             <span className="step-label">
               <span className="sr-only">{done ? `${number}단계, 마침: ` : `${number}단계: `}</span>
@@ -41,8 +41,8 @@ export function EmailStep() {
   const [state, action, pending] = useActionState(requestCode, empty);
   return (
     <>
-      <TicketCard tone="red" title="계정 만들기" mascot="envelope">
-        <p className="form-note">동아리 운영진과 스태프를 위한 계정이에요. 관객은 계정 없이 예매할 수 있어요.</p>
+      <ColorCard tone={stepList[0].tone} title="계정 만들기" mascot="envelope">
+        <p className="form-note">동아리 구성원을 위한 계정이에요. 관객은 계정 없이 예매할 수 있어요.</p>
         <form action={action} className="stage-form">
           <Notice state={state} />
           <Field
@@ -52,7 +52,7 @@ export function EmailStep() {
           />
           <Submit pending={pending} idle="인증 코드 받기" busy="보내는 중" />
         </form>
-      </TicketCard>
+      </ColorCard>
       <p className="form-links">이미 계정이 있나요? <Link href="/login">로그인</Link></p>
     </>
   );
@@ -61,7 +61,7 @@ export function EmailStep() {
 function OtherEmail() {
   return (
     <form action={restartSignup}>
-      <button type="submit" className="link-button">다른 이메일로 하기</button>
+      <button type="submit" className="link-button">이메일 수정</button>
     </form>
   );
 }
@@ -72,7 +72,7 @@ function Resend({ emphasized }: { emphasized?: boolean }) {
     <form action={action} className="inline-form">
       <Notice state={state} />
       <button type="submit" className={emphasized ? "button button-quiet" : "link-button"} disabled={pending}>
-        {pending ? "보내는 중" : "새 코드 받기"}
+        {pending ? "보내는 중" : "코드 다시 받기"}
       </button>
     </form>
   );
@@ -82,16 +82,16 @@ export function CodeStep({ email }: { email: string }) {
   const [state, action, pending] = useActionState(confirmCode, empty);
   return (
     <>
-      <TicketCard tone="green" title="인증 코드" mascot="letter">
+      <ColorCard tone={stepList[1].tone} title="인증 코드" mascot="letter">
         <p className="form-note">
-          <span className="email">{email}</span>(으)로 보낸 여섯 자리 코드를 10분 안에 입력하세요.
+          <span className="email">{email}</span>(으)로 보낸 인증 코드 여섯 자리를 10분 안에 입력하세요.
         </p>
         <form action={action} className="stage-form">
           <Notice state={state} />
           <CodeField label="인증 코드" name="verificationCode" error={state.fields?.verificationCode} />
           <Submit pending={pending} idle="인증 코드 확인" busy="확인하는 중" />
         </form>
-      </TicketCard>
+      </ColorCard>
       <div className="form-row">
         <Resend emphasized={state.resendHint} />
         <OtherEmail />
@@ -104,7 +104,7 @@ export function AccountStep({ email }: { email: string }) {
   const [state, action, pending] = useActionState(createAccount, empty);
   return (
     <>
-      <TicketCard tone="yellow" title="이름과 비밀번호" mascot="mic">
+      <ColorCard tone={stepList[2].tone} title="이름과 비밀번호" mascot="mic">
         <p className="form-note"><span className="email">{email}</span> 인증을 마쳤어요.</p>
         <form action={action} className="stage-form">
           <Notice state={state} />
@@ -122,7 +122,7 @@ export function AccountStep({ email }: { email: string }) {
           />
           <Submit pending={pending} idle="계정 만들기" busy="만드는 중" />
         </form>
-      </TicketCard>
+      </ColorCard>
       <div className="form-row">
         {state.resendHint && <Resend emphasized />}
         <OtherEmail />

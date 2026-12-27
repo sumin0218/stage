@@ -1,4 +1,4 @@
-import { TicketCard } from "@stage/ui";
+import { ColorCard } from "@stage/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { callApi, type Club } from "../../../../../lib/api";
@@ -37,12 +37,12 @@ export default async function NewShowPage({ params }: { params: Promise<{ clubId
   return (
     <Shell actions={<LogoutButton />} width="form">
       <Crumbs items={[{ href: "/", label: "스튜디오 홈" }, { href: clubPath, label: club.data.name }]} />
-      <TicketCard tone="yellow" title="공연 만들기" mascot="mic">
+      <ColorCard tone="yellow" title="공연 만들기" mascot="mic">
         <p className="form-note">
           {club.data.name}의 공연을 작성 중 상태로 만들어요. 만든 계정이 이 공연의 대표 운영진이 돼요.
         </p>
         <ShowCreateForm clubId={club.data.clubId} />
-      </TicketCard>
+      </ColorCard>
       <p className="form-links"><Link href={clubPath}>동아리로 돌아가기</Link></p>
     </Shell>
   );

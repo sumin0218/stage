@@ -37,7 +37,7 @@ function Dashboard({ me }: { me: Me }) {
     <Shell actions={<LogoutButton />}>
       <div className="page-head">
         <h1>공연 스튜디오</h1>
-        <p className="lead">{me.account.name}님, 반가워요.</p>
+        <p className="lead">{me.account.name}님, 반가워요!</p>
         <p className="lead-sub email">{me.account.email}</p>
       </div>
 

@@ -42,13 +42,14 @@ function Eyes({ x1, x2, y, look = 2 }: { x1: number; x2: number; y: number; look
   );
 }
 
-function Mic({ sparkles }: DrawingProps) {
+// light draws the arms white, for when the arms stand out over the dark page.
+function Mic({ sparkles, light }: DrawingProps) {
   return (
     <svg viewBox="0 0 200 190">
       {sparkles && <Sparkles points={[[30, 70, 11], [172, 40, 9]]} />}
       <ellipse cx="100" cy="182" rx="56" ry="7" fill={ink} />
       <Legs left={88} right={112} top={152} bottom={172} />
-      <path d="M84 114 Q62 118 52 100 M116 114 Q140 108 146 88" stroke={ink} strokeWidth="5" fill="none" strokeLinecap="round" />
+      <path d="M84 114 Q62 118 52 100 M116 114 Q140 108 146 88" stroke={light ? "#fff" : ink} strokeWidth="5" fill="none" strokeLinecap="round" />
       <circle cx="51" cy="98" r="7" fill="#fff" stroke={ink} strokeWidth="3" />
       <circle cx="147" cy="86" r="7" fill="#fff" stroke={ink} strokeWidth="3" />
       <rect x="82" y="94" width="36" height="62" rx="12" fill="#FF7062" stroke={ink} strokeWidth="4" />
