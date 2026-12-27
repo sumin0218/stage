@@ -26,10 +26,12 @@
 | --- | --- | --- | --- | --- |
 | 계정과 권한 | `accounts` | 계정 | `Account` | `id` |
 | 계정과 권한 | `account_sessions` | 세션 | `AccountSession` | `id` |
+| 계정과 권한 | `stage_admins` | STAGE 관리자 | `StageAdmin` | `account_id` |
 | 계정과 권한 | `club_members` | 구성원 | `ClubMember` | `club_id`, `account_id` |
 | 계정과 권한 | `club_join_links` | 가입 링크 | `ClubJoinLink` | `id` |
 | 계정과 권한 | `show_participants` | 공연 참여자 | `ShowParticipant` | `show_id`, `account_id`, `role` |
 | 계정과 권한 | `email_verifications` | 이메일 인증 | `EmailVerification` | `id` |
+| 동아리 | `club_applications` | 동아리 등록 신청 | `ClubApplication` | `id` |
 | 동아리 | `clubs` | 동아리 | `Club` | `id` |
 | 동아리 | `artists` | 아티스트 | `Artist` | `id` |
 | 공연 | `shows` | 공연 | `Show` | `id` |
@@ -57,6 +59,10 @@
 ~~~mermaid
 erDiagram
   accounts ||--o{ account_sessions : "로그인"
+  accounts ||--o| stage_admins : "STAGE 관리자"
+  accounts ||--o{ club_applications : "신청한다"
+  accounts ||--o{ club_applications : "결정한다"
+  club_applications |o--o| clubs : "승인으로 만든 동아리"
   accounts ||--o{ club_members : "속한다"
   clubs ||--o{ club_members : "구성원"
   clubs ||--o{ club_join_links : "가입 링크"
@@ -69,8 +75,34 @@ erDiagram
   accounts {
     uuid id PK
     text email UK "소문자"
-    text name
+    text name "본명"
+    text display_name "표시 이름"
+    text photo_key "S3 객체 키"
+    text bio "한 줄 소개"
+    text instagram_handle "인스타그램 아이디"
     text password_hash "argon2id"
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  stage_admins {
+    uuid account_id PK, FK
+    timestamptz granted_at
+  }
+  club_applications {
+    uuid id PK
+    uuid account_id FK "신청자"
+    text slug "주소 이름"
+    text name
+    text description
+    text school_name
+    text school_email "소문자, .ac.kr"
+    text official_link "공식 SNS 링크"
+    text note "신청 메모"
+    club_application_status status
+    text reject_reason
+    uuid decided_by_account_id FK "결정한 STAGE 관리자"
+    timestamptz decided_at
+    uuid club_id FK, UK "승인으로 만든 동아리"
     timestamptz created_at
   }
   account_sessions {
@@ -142,7 +174,13 @@ erDiagram
 | 테이블 | 제약조건 | 규칙 |
 | --- | --- | --- |
 | `accounts` | UNIQUE(`email`), CHECK(`email = lower(email)`) | R1 |
+| `accounts` | CHECK(본명 1–50자), CHECK(표시 이름 1–30자), CHECK(한 줄 소개 150자 이하), CHECK(인스타그램 아이디 형식) | — |
 | `account_sessions` | UNIQUE(`token_hash`), CHECK(`expires_at > created_at`) | — |
+| `stage_admins` | 기본 키(`account_id`) | — |
+| `club_applications` | 부분 UNIQUE(`account_id`) WHERE `status = 'PENDING'` | R42 |
+| `club_applications` | 부분 UNIQUE(`slug`) WHERE `status = 'PENDING'`, CHECK(주소 이름 형식) | R43 |
+| `club_applications` | CHECK(상태와 결정 열), CHECK(반려이면 이유가 있다), UNIQUE(`club_id`) | R44 |
+| `club_applications` | CHECK(`school_email = lower(school_email)`), CHECK(`school_email LIKE '%_@%_.ac.kr'`), CHECK(`official_link LIKE 'https://%'`) | — |
 | `email_verifications` | CHECK(`attempt_count >= 0`), CHECK(`email = lower(email)`) | R5 |
 | `clubs` | UNIQUE(`slug`), CHECK(주소 이름 형식) | R6 |
 | `club_members` | 기본 키(`club_id`, `account_id`). `show_participants`와 `artists`의 외래 키가 가리킨다 | R4, R41 |
@@ -154,7 +192,7 @@ erDiagram
 | `artists` | 외래 키 (`club_id`, `account_id`) → `club_members` ON DELETE SET NULL (`account_id`), UNIQUE(`club_id`, `account_id`) | R41 |
 
 - 주소 이름은 `^[a-z0-9]+(-[a-z0-9]+)*$` 형식에 60자 이하다. 소문자만 받으므로 대소문자만 다른 주소 이름이 생기지 않는다. 동아리, 아티스트, 공연이 같은 형식을 쓴다.
-- 대표와 공연 대표가 한 명 이상인지는 제약조건으로 나타낼 수 없다. 동아리 만들기와 공연 만들기가 대표 행과 공연 대표 행을 함께 넣고, 넘기기와 바꾸기가 한 트랜잭션에서 행을 옮긴다. 한 명을 넘지 않는 것은 부분 UNIQUE가 막는다(R2, R3). 둘 다 [정합성 점검 쿼리](#정합성-점검-쿼리)로 본다.
+- 대표와 공연 대표가 한 명 이상인지는 제약조건으로 나타낼 수 없다. 신청 승인과 공연 만들기가 대표 행과 공연 대표 행을 함께 넣고, 넘기기와 바꾸기가 한 트랜잭션에서 행을 옮긴다. 한 명을 넘지 않는 것은 부분 UNIQUE가 막는다(R2, R3). 둘 다 [정합성 점검 쿼리](#정합성-점검-쿼리)로 본다.
 - 공연 참여자 한 행은 역할 하나다. 한 계정이 한 공연에서 스태프와 아티스트를 함께 맡으면 행이 둘이다(UC-05, D10).
 - `show_participants.club_id`는 공연을 연 동아리다. (`show_id`, `club_id`) 외래 키가 이 값을 공연과 맞추고, (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받는다. 공연 역할을 남긴 채 방출하면 이 외래 키가 막는다(R4).
 - `artists.account_id`는 그 프로필에 연결한 부원의 계정이다. 외부 게스트의 프로필은 비워 둔다. (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받고, 방출로 구성원 행이 지워지면 `account_id`만 비운다. UNIQUE(`club_id`, `account_id`)는 비운 값끼리 겹쳐도 통과하므로 연결한 계정만 한 프로필에 묶는다(R41).
@@ -163,7 +201,14 @@ erDiagram
 - 로그인은 이메일과 비밀번호로 한다. 비밀번호는 argon2id 해시만 저장한다. 공연 당일 메일이 늦어도 스태프가 로그인할 수 있어야 하기 때문이다. 로그인 상태는 해시만 저장하는 세션 토큰으로 유지한다([API 설계](api.md#운영진-로그인)).
 - 세션 한 행은 로그인 한 번이다. 세션 토큰의 SHA-256만 저장하므로 테이블이 새어도 토큰을 쓸 수 없다. 세션은 `last_used_at`에서 7일 뒤와 `expires_at`(로그인한 뒤 30일) 가운데 이른 때 끝난다. `last_used_at`은 한 시간에 한 번까지만 고친다. 로그아웃하면 그 행을 지우고, 같은 계정이 다시 로그인하면 끝난 세션을 지운다.
 - 계정은 이메일 인증에 성공한 뒤 만든다(UC-01). 그래서 계정에는 인증 여부를 나타내는 열이 없다.
-- 인덱스: `account_sessions(account_id)`, `club_members(account_id)`, `show_participants(account_id)`, `show_participants(club_id, account_id)`, `email_verifications(email)`. `artists(club_id, account_id)`는 UNIQUE가 인덱스를 만든다.
+- `accounts.name`은 본명이다. 표시 이름, 사진, 한 줄 소개, 인스타그램 아이디는 비워 둘 수 있고 계정 주인만 고친다(UC-31). 앞뒤 공백은 저장하기 전에 지운다. 인스타그램 아이디는 `@` 없이 소문자로 저장하고 `^[a-z0-9._]{1,30}$` 형식이다.
+- STAGE 관리자는 `stage_admins`에 행이 있는 계정이다. 서버에서 실행하는 명령(`admin:grant`, `admin:revoke`)이 행을 넣고 지운다. API에는 이 테이블을 바꾸는 경로가 없다(D14).
+- 동아리 등록 신청의 상태와 결정 열은 CHECK로 맞춘다. `PENDING`이면 `decided_by_account_id`, `decided_at`, `club_id`, `reject_reason`이 모두 비어 있다. `APPROVED`이면 `decided_by_account_id`, `decided_at`, `club_id`가 있고 `reject_reason`이 없다. `REJECTED`이면 `decided_by_account_id`, `decided_at`, `reject_reason`이 있고 `club_id`가 없다(R44).
+- 결정은 신청 행을 `FOR NO KEY UPDATE`로 잠근 뒤 `status = 'PENDING'`인지 보고, 조건부 UPDATE(`WHERE id = $1 AND status = 'PENDING'`)로 적는다. 승인은 같은 트랜잭션에서 `clubs`와 대표 `club_members` 행을 먼저 넣은 뒤 신청 행에 `club_id`를 적는다. 외래 키가 바로 검사되기 때문이다.
+- 신청은 행을 넣은 뒤 같은 `slug`의 `clubs` 행이 있는지 읽는다. 넣을 때 부분 UNIQUE 검사가 진행 중인 승인을 기다리므로, 그 뒤의 읽기는 승인으로 생긴 동아리를 본다(R43). 대기 중이 아닌 신청끼리는 주소 이름이 겹쳐도 된다. 반려된 신청의 주소 이름으로 다시 신청할 수 있기 때문이다.
+- 이미 있는 동아리에는 신청 행이 없다. 이 동아리들은 승인된 것으로 본다(D13).
+- 학교 메일은 신청을 넣을 때 목적 `SCHOOL`의 인증 토큰으로 확인한 주소다. 학교 메일과 신청 메모는 신청자 본인과 STAGE 관리자에게만 보인다.
+- 인덱스: `club_applications(status, created_at)`, `club_applications(account_id)`, `account_sessions(account_id)`, `club_members(account_id)`, `show_participants(account_id)`, `show_participants(club_id, account_id)`, `email_verifications(email)`. `artists(club_id, account_id)`는 UNIQUE가 인덱스를 만든다.
 
 ## 공연과 실시간 진행
 
@@ -482,8 +527,9 @@ erDiagram
 
 | `kind` | `payload` | 기록하는 곳 |
 | --- | --- | --- |
-| `EMAIL_VERIFICATION` | `to`, `verificationCode`, `purpose`(`ACCOUNT`, `ATTENDEE`), `expiresAt` | `auth`의 인증 코드 보내기(UC-01, UC-24–UC-26) |
+| `EMAIL_VERIFICATION` | `to`, `verificationCode`, `purpose`(`ACCOUNT`, `SCHOOL`, `ATTENDEE`), `expiresAt` | `auth`의 인증 코드 보내기(UC-01, UC-24–UC-26, UC-30) |
 | `TICKET_ISSUED` | #40에서 정한다 | 예매·티켓의 발급(UC-24, UC-25) |
+| `CLUB_APPLICATION_DECIDED` | `to`(신청자의 계정 이메일), `clubName`, `status`(`APPROVED`, `REJECTED`), `rejectReason`(반려일 때) | `club`의 신청 결정(UC-30) |
 
 - 인덱스: `check_ins(show_id, gate_id)`, `manual_entries(show_id)`, `outbox_events(next_attempt_at) WHERE status = 'PENDING'`, `visit_referrals(show_id, artist_id)`.
 
@@ -493,7 +539,8 @@ erDiagram
 | --- | --- | --- |
 | `club_role` | `PRESIDENT`, `OFFICER`, `MEMBER` | `club_members.role` |
 | `show_role` | `LEAD`, `STAFF`, `ARTIST` | `show_participants.role` |
-| `verification_purpose` | `ACCOUNT`, `ATTENDEE` | `email_verifications.purpose` |
+| `verification_purpose` | `ACCOUNT`, `SCHOOL`, `ATTENDEE` | `email_verifications.purpose` |
+| `club_application_status` | `PENDING`, `APPROVED`, `REJECTED` | `club_applications.status` |
 | `show_status` | `DRAFT`, `PUBLISHED`, `ENDED` | `shows.status` |
 | `ticketing_mode` | `FREE_GENERAL_ADMISSION`, `NONE` | `shows.ticketing_mode` |
 | `show_theme` | `UNDERGROUND` | `shows.theme` |
@@ -504,7 +551,7 @@ erDiagram
 | `invite_link_status` | `ACTIVE`, `USED`, `REVOKED` | `invite_links.status` |
 | `check_in_method` | `QR`, `WALK_IN`, `MANUAL` | `check_ins.method` |
 | `manual_entry_result` | `CHECKED_IN`, `ALREADY_CHECKED_IN`, `CANCELED` | `manual_entries.result` |
-| `outbox_event_kind` | `TICKET_ISSUED`, `EMAIL_VERIFICATION` | `outbox_events.kind` |
+| `outbox_event_kind` | `TICKET_ISSUED`, `EMAIL_VERIFICATION`, `CLUB_APPLICATION_DECIDED` | `outbox_events.kind` |
 | `outbox_status` | `PENDING`, `SENT`, `FAILED` | `outbox_events.status` |
 
 값을 더할 때는 `ALTER TYPE ... ADD VALUE` 마이그레이션을 쓴다. 값을 빼거나 바꿀 때는 새 타입을 만들고 열의 값을 옮긴 뒤 이전 타입을 지운다. `club_role`, `show_role`, `live_log_kind`는 권한 모델을 다시 정하면서 이렇게 바꾼다([ADR 0007](../adr/0007-club-roles.md)).
@@ -535,6 +582,9 @@ erDiagram
 | R37 | 이메일, IP, 기기 식별자, 티켓, 시각 열이 없다 | `booking_referrals`, `visit_referrals` |
 | R40 | 부분 UNIQUE(`club_id`) WHERE `disabled_at IS NULL` | `club_join_links` |
 | R41 | 외래 키 (`club_id`, `account_id`) → `club_members` ON DELETE SET NULL (`account_id`), UNIQUE(`club_id`, `account_id`) | `artists` |
+| R42 | 부분 UNIQUE(`account_id`) WHERE `status = 'PENDING'` | `club_applications` |
+| R43 | 부분 UNIQUE(`slug`) WHERE `status = 'PENDING'`, UNIQUE(`slug`) | `club_applications`, `clubs` |
+| R44 | CHECK(상태와 결정 열), UNIQUE(`club_id`) | `club_applications` |
 
 조건부 UPDATE, 행 잠금, 버전 비교로 지키는 규칙은 아래 열과 행을 쓴다.
 
@@ -546,17 +596,21 @@ erDiagram
 | 조건부 UPDATE | `invite_links`의 `status`, `expires_at` | R27 |
 | 조건부 UPDATE | `tickets.status`. 검표와 대조는 `show_id`도 조건에 넣는다 | R29, R33, R34 |
 | 조건부 UPDATE | `outbox_events.status` | R36 |
+| 조건부 UPDATE | `club_applications.status` | R44 |
 | 버전 비교 | `cue_sheets.version` | R14 |
 | DB 시각 비교 | `inventories.booking_opens_at` | R26 |
 | advisory lock | 동아리마다 하나인 구성원 변경 잠금. 역할과 구성원을 바꾸는 요청이 역할을 읽기 전에 얻는다 | R2–R4, R38–R40 |
 | 행 잠금 | 아티스트에 연결할 `club_members` 행(`FOR KEY SHARE`) | R41 |
+| 행 잠금 | 결정할 `club_applications` 행 | R44 |
 | 행 잠금 | `cue_sheets` 행 | R12, R13, R15, R16, R20, R21 |
 | 행 잠금 | `inventories` 행 | R22 |
 | 행 잠금 | 초대 유형의 `ticket_allocations` 행 | R23, R24 |
 | 같은 트랜잭션 | `segments`와 `live_logs` | R19 |
 | 같은 트랜잭션 | `tickets`와 `ticket_allocations.valid_count` | R25 |
 | 같은 트랜잭션 | `tickets.status`와 `check_ins` | R32 |
-| 같은 트랜잭션 | 티켓이나 이메일 인증과 `outbox_events` | R35 |
+| 같은 트랜잭션 | 티켓, 이메일 인증, 신청 결정과 `outbox_events` | R35 |
+| 같은 트랜잭션 | 신청 승인과 `clubs`, 대표 `club_members` | R2, R44 |
+| 서비스 코드 | 계정에 연결한 `artists` 행을 고치는 요청의 계정과 `artists.account_id` | R45 |
 
 이 문서에서 더한 제약조건도 있다. 코드가 틀려도 상태와 값이 어긋나지 않게 한다.
 
@@ -569,6 +623,8 @@ erDiagram
 | 같은 공연을 맞추는 복합 외래 키 | 다른 동아리의 구성원에게 준 공연 역할, 다른 공연의 티켓이나 입구로 쓴 입장 기록, 다른 공연이나 유형의 초대 링크로 발급한 티켓 |
 | 이메일 소문자 CHECK | 대소문자만 바꿔 R1, R28을 비켜 가는 일 |
 | `outbox_events`의 상태 CHECK | 처리를 마친 뒤에도 남은 메일 내용 |
+| `club_applications`의 상태·결정 CHECK | 결정한 사람이 없는 승인과 반려, 이유 없는 반려, 동아리 없는 승인 |
+| 학교 메일 CHECK | `.ac.kr`로 끝나지 않거나 대문자가 섞인 학교 메일 |
 
 ## 잠금과 외래 키
 
@@ -588,16 +644,18 @@ erDiagram
 
 | 테이블 | 열 | 누구의 정보 | 다루는 방법 |
 | --- | --- | --- | --- |
-| `accounts` | `email`, `name`, `password_hash` | 대표, 임원진, 부원 | 운영 API에만 쓴다. 비밀번호는 해시만 저장한다 |
+| `accounts` | `email`, `name`, `display_name`, `photo_key`, `bio`, `instagram_handle`, `password_hash` | 대표, 임원진, 부원, STAGE 관리자 | 운영 API에만 쓴다. 계정 프로필은 같은 동아리 구성원에게만 보이고 관객 API에 넣지 않는다. 비밀번호는 해시만 저장한다 |
+| `club_applications` | `school_email`, `note`, `account_id` | 신청자 | 신청자 본인의 운영 API와 관리자 API에만 쓴다. 동아리 응답과 관객 API에 넣지 않는다 |
 | `account_sessions` | `token_hash` | 대표, 임원진, 부원 | 세션 토큰은 해시만 저장한다. 끝난 세션은 다음 로그인 때 지운다 |
-| `email_verifications` | `email` | 계정을 만드는 사람, 관객 | 응답에 넣지 않는다. 인증 비밀값은 해시만 저장한다 |
+| `email_verifications` | `email` | 계정을 만드는 사람, 동아리 등록 신청자, 관객 | 응답에 넣지 않는다. 인증 비밀값은 해시만 저장한다 |
 | `tickets` | `verified_email` | 관객 | 관객 API와 QR에 넣지 않는다. 운영 API에서는 그 동아리 임원진의 예매 명단에만 나온다 |
-| `outbox_events` | `payload` | 관객, 계정을 만드는 사람 | 알림 작업자만 읽고, 처리를 마치면 비운다 |
+| `outbox_events` | `payload` | 관객, 계정을 만드는 사람, 동아리 등록 신청자 | 알림 작업자만 읽고, 처리를 마치면 비운다 |
 | `artists` | `name`, `photo_key`, `bio`, `account_id` | 출연자 | 사진과 소개는 공개 동의가 있을 때만 관객 API에 넣는다. 연결한 계정은 운영 API에만 쓴다 |
 
 - 관객의 이름, 전화번호, IP, 기기 식별자는 어느 테이블에도 저장하지 않는다. 관객은 인증 이메일로만 구분한다.
 - 진행 이력, 입장 기록, 수동 입장, 초대 링크, 가입 링크의 계정 열은 누가 기록했는지 남긴다. 운영 API에서만 쓴다.
 - 관객 정보를 지우는 일정은 [기획서 14장](../planning/README.md#남은-질문)의 남은 질문이다. 정하면 `tickets.verified_email`, `email_verifications`, 처리하지 못한 `outbox_events`, 요청 키를 정리하는 방법을 이 문서에 더한다. 인증 이메일을 비우면 `tickets`의 유형별 CHECK도 함께 고친다.
+- 결정이 난 신청의 학교 메일과 신청 메모를 언제 지울지도 같은 일정과 함께 정한다. 지우면 `club_applications`의 학교 메일 CHECK를 함께 고친다.
 
 ### 공연 복제
 
@@ -720,6 +778,9 @@ R11의 쿼리는 순번이 겹치지 않고 1 이상이라는 제약조건 위�
 | 진행 이력을 DB에서도 막을지([다시 볼 것](../domain/aggregates.md#다시-볼-것)) | 막는다. 수정·삭제·TRUNCATE를 거부하는 트리거를 둔다 | 지금은 API와 마이그레이션이 DB 계정 하나를 쓴다. 트리거는 계정 구성과 관계없이 동작하고 DB 테스트로 확인할 수 있다. 배포 단계에서 계정을 나누면 권한 회수도 더한다 |
 | 운영 전용 정보의 필드 이름([용어 사전](../domain/glossary.md#공연과-큐시트)) | `micCount`, `soundFileName`, `lightingRequest`, `changeoverNote`, `staffNote`, `rehearsalPosition`, `performerReady` | 무대 행의 열로 둔다. 관객 API는 셋리스트 열만 고른다 |
 | 로그인 방식 | 이메일과 비밀번호. 비밀번호는 argon2id 해시로 저장한다 | 공연 당일 메일이 늦어도 스태프가 로그인한다. 이메일 인증은 계정을 만들 때 한 번 한다 |
+| STAGE 관리자를 나타내는 방법 | `stage_admins` 테이블. 계정 열이나 동아리 역할에 넣지 않는다 | 동아리 역할과 섞이지 않는다. 계정을 고치는 경로가 관리자 여부를 바꿀 일이 없다 |
+| 동아리 등록 신청과 동아리를 한 테이블에 둘지 | 나눈다. 신청 행은 결정 뒤에도 남고, 승인된 신청은 만든 동아리를 가리킨다 | 동아리 테이블에 대기와 반려 상태가 섞이면 모든 동아리 조회가 상태를 걸러야 한다. 학교 메일과 반려 기록이 동아리 응답에 섞이지 않는다 |
+| 계정 프로필을 따로 둘지 | `accounts`의 열로 둔다 | 계정마다 하나이고 계정과 함께 읽는다. 아티스트 프로필과 달리 동아리에 속하지 않는다 |
 
 ## 다시 볼 것
 
