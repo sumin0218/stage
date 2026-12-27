@@ -9,12 +9,16 @@ import {
 // (UC-01), comes back and joins as a member. A newer link turns the old one off, and a link turned off
 // lets no one in. Needs a migrated database, the built API and Mailpit (docs/operations/README.md, e2e).
 
-const linkShape = new RegExp(`^${studio.replace(/\./g, "\\.")}/join/[A-Za-z0-9_-]{43}$`);
+const linkPath = /^\/join\/[A-Za-z0-9_-]{43}$/;
 
+// The studio's own address, then /join/ and the 43-character token.
 async function newLinkAddress(page: Page) {
   const field = page.getByLabel("새 가입 링크 주소");
-  await expect(field).toHaveValue(linkShape);
-  return field.inputValue();
+  await expect(field).toHaveValue(/\/join\/[A-Za-z0-9_-]{43}$/);
+  const address = new URL(await field.inputValue());
+  expect(address.origin).toBe(studio);
+  expect(address.pathname).toMatch(linkPath);
+  return address.href;
 }
 
 test("UC-29: join a club through a link after making an account, and a link turned off lets no one in", async ({ page, browser, context }) => {
