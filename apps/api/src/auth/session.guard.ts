@@ -7,8 +7,8 @@ import { SessionService } from './session.service.js';
 
 const bearer = /^Bearer[ \t]+(\S+)[ \t]*$/i;
 
-// Every /studio route needs a session token unless it is marked @AllowAnonymous()
-// (docs/architecture/api.md, 운영 API). Registered for the whole app as APP_GUARD by AuthModule,
+// Every /studio and /admin route needs a session token unless it is marked @AllowAnonymous()
+// (docs/architecture/api.md, 인증과 권한). The admin routes then check the STAGE admin role themselves. Registered for the whole app as APP_GUARD by AuthModule,
 // so a new studio route cannot be left open by forgetting to add a guard.
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -20,7 +20,7 @@ export class SessionGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (context.getType() !== 'http') return true;
     const request = context.switchToHttp().getRequest<FastifyRequest>();
-    if (!isStudioRoute(request.routeOptions?.url)) return true;
+    if (!needsSession(request.routeOptions?.url)) return true;
     const anonymous = this.reflector.getAllAndOverride<boolean | undefined>(ALLOW_ANONYMOUS, [
       context.getHandler(),
       context.getClass(),
@@ -35,6 +35,9 @@ export class SessionGuard implements CanActivate {
   }
 }
 
-export function isStudioRoute(url: string | undefined): boolean {
-  return url === '/studio' || (url?.startsWith('/studio/') ?? false);
+const sessionPrefixes = ['/studio', '/admin'];
+
+export function needsSession(url: string | undefined): boolean {
+  if (url === undefined) return false;
+  return sessionPrefixes.some((prefix) => url === prefix || url.startsWith(`${prefix}/`));
 }

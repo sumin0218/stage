@@ -11,6 +11,7 @@ import { MembershipRepository } from './membership.repository.js';
 import { SessionGuard } from './session.guard.js';
 import { SessionRepository } from './session.repository.js';
 import { SessionService } from './session.service.js';
+import { StageAdminRepository } from './stage-admin.repository.js';
 import { AuthStudioController } from './studio.controller.js';
 import { VerificationRepository } from './verification.repository.js';
 
@@ -22,6 +23,7 @@ import { VerificationRepository } from './verification.repository.js';
     SessionRepository,
     VerificationRepository,
     MembershipRepository,
+    StageAdminRepository,
     EmailVerificationService,
     AccountService,
     SessionService,

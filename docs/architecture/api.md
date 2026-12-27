@@ -1,10 +1,10 @@
 # API 설계
 
-[OpenAPI 명세](openapi.yaml)의 모든 경로에 함께 적용하는 규칙이다. 경로마다의 요청과 응답은 명세에 있다. 용어는 [도메인 용어 사전](../domain/glossary.md)을, 규칙 번호(R1–R37)는 [Aggregate와 비즈니스 규칙](../domain/aggregates.md)을, 유스케이스 번호는 [요구사항과 유스케이스](../domain/use-cases.md)를 따른다. 결정 이유와 검토한 대안은 [ADR 0006](../adr/0006-api-contract.md)에 있다.
+[OpenAPI 명세](openapi.yaml)의 모든 경로에 함께 적용하는 규칙이다. 경로마다의 요청과 응답은 명세에 있다. 용어는 [도메인 용어 사전](../domain/glossary.md)을, 규칙 번호(R1–R45)는 [Aggregate와 비즈니스 규칙](../domain/aggregates.md)을, 유스케이스 번호는 [요구사항과 유스케이스](../domain/use-cases.md)를 따른다. 결정 이유와 검토한 대안은 [ADR 0006](../adr/0006-api-contract.md)에 있다.
 
 ## 경로 규칙
 
-- 관객 API는 `/public`, 운영 API는 `/studio`로 시작한다([관객 API와 운영 API](contexts.md#관객-api와-운영-api)). 상태 확인 경로 `/actuator/health`, `/readyz`는 그대로 둔다.
+- 관객 API는 `/public`, 운영 API는 `/studio`, 관리자 API는 `/admin`으로 시작한다([관객 API와 운영 API](contexts.md#관객-api와-운영-api)). 상태 확인 경로 `/actuator/health`, `/readyz`는 그대로 둔다.
 - 경로에 버전을 넣지 않는다. 세 앱이 한 저장소에서 같은 명세로 만든 타입을 쓰고 함께 배포된다.
 - 경로의 리소스 이름은 kebab-case 복수형이다(`/invite-links`, `/check-ins`). 경로 변수와 JSON 필드는 용어 사전의 코드 이름을 camelCase로 쓴다(`{showId}`, `cueSheetVersion`).
 - 공연 페이지와 출연자 페이지만 주소 이름으로 찾는다(`/public/clubs/{clubSlug}/shows/{showSlug}`). 나머지 경로는 응답에 담긴 `showId` 같은 식별자로 부른다.
@@ -22,7 +22,9 @@
 | --- | --- | --- | --- |
 | 관객 | 이메일 인증으로 받은 인증 토큰 | 예매, 초대 링크 사용, 다시 열기, 취소 | 인증 코드를 확인한 뒤 30분 |
 | 운영진과 스태프 | 로그인으로 받은 세션 토큰 | `/studio`의 나머지 경로 | 마지막으로 쓴 뒤 7일, 로그인한 뒤 30일 가운데 이른 때 |
+| STAGE 관리자 | 운영진과 같은 세션 토큰 | `/admin` 경로 | 운영진과 같다 |
 | 계정을 만드는 사람 | 이메일 인증으로 받은 인증 토큰 | 계정 만들기 요청의 본문 | 인증 코드를 확인한 뒤 30분 |
+| 동아리 등록 신청자 | 학교 메일 인증으로 받은 인증 토큰 | 동아리 등록 신청 요청의 본문. 세션 토큰도 함께 담는다 | 인증 코드를 확인한 뒤 30분. 신청을 넣으면 끝난다 |
 
 ### 이메일 인증
 
@@ -44,12 +46,13 @@ sequenceDiagram
 
 - 인증 코드는 10분 동안 다섯 번까지 입력할 수 있다(R5). 틀리면 남은 횟수를 알린다.
 - 같은 이메일의 인증 요청은 60초에 한 번, 24시간에 열 번까지 받는다. 넘으면 `RATE_LIMITED`와 `Retry-After`로 답한다. 새 코드를 보내면 그 이메일의 확인 전 코드는 모두 만료된다. 이메일 하나를 노려 코드를 맞히는 시도를 하루 50번 안으로 묶는다.
-- 요청 수는 용도(`ACCOUNT`, `ATTENDEE`)와 이메일마다 센다. 같은 용도와 이메일의 요청은 트랜잭션 단위 advisory lock으로 하나씩 처리하므로, 동시에 보낸 요청이 함께 한도를 지나가지 못한다.
+- 요청 수는 용도(`ACCOUNT`, `SCHOOL`, `ATTENDEE`)와 이메일마다 센다. 같은 용도와 이메일의 요청은 트랜잭션 단위 advisory lock으로 하나씩 처리하므로, 동시에 보낸 요청이 함께 한도를 지나가지 못한다.
 - 확인 요청은 시도 횟수를 먼저 하나 올린 뒤 코드를 비교한다. 동시에 보낸 확인 요청도 한 번씩 세므로 다섯 번을 넘지 않는다.
 - 인증 코드는 비밀번호처럼 argon2id 해시로 저장한다. 경우의 수가 10⁶뿐이라 빠른 해시는 새어 나간 표에서 바로 되돌릴 수 있지만, argon2id로는 코드가 살아 있는 10분 안에 되돌리기 어렵다. 인증 토큰은 32바이트 난수를 담아 SHA-256으로 충분하다.
 - 확인에 성공하면 인증 행의 코드 해시를 인증 토큰의 해시로 바꾸고 만료 시각을 30분 뒤로 옮긴다([ERD](erd.md#계정과-권한-동아리)). 인증 토큰은 인증 ID를 담고 있어 서버가 기본 키로 행을 찾는다.
 - 인증 토큰은 만료 전까지 여러 번 쓴다. 예매한 뒤 바로 다시 열거나 취소할 수 있다.
-- 관객 인증(`ATTENDEE`)의 토큰은 관객 API에서만, 계정 인증(`ACCOUNT`)의 토큰은 계정 만들기에서만 쓴다.
+- 관객 인증(`ATTENDEE`)의 토큰은 관객 API에서만, 계정 인증(`ACCOUNT`)의 토큰은 계정 만들기에서만, 학교 메일 인증(`SCHOOL`)의 토큰은 동아리 등록 신청에서만 쓴다.
+- 학교 메일 인증은 로그인한 계정만 요청하고, `.ac.kr`로 끝나는 주소가 아니면 `NOT_SCHOOL_EMAIL`로 답한다. 인증 토큰은 신청을 넣는 트랜잭션에서 만료시켜 한 번만 쓴다(R5). 만료됐거나 이미 쓴 토큰은 `VERIFICATION_EXPIRED`다. 세션은 살아 있으므로 `UNAUTHENTICATED`로 답하지 않는다.
 - 관객 인증 요청은 그 이메일에 티켓이 있는지와 관계없이 202로 답한다. 계정 인증 요청은 계정이 있는 이메일이면 `EMAIL_ALREADY_REGISTERED`로 답해 로그인으로 안내한다(UC-01).
 
 ### 운영진 로그인
@@ -76,10 +79,12 @@ sequenceDiagram
 | `OFFICER` | 그 동아리의 임원진. 대표를 포함한다. 공연 경로에서는 그 공연을 연 동아리의 임원진이다 |
 | `SHOW_STAFF` | 그 공연에서 공연 역할이 하나라도 있는 계정 |
 | `LEAD`, `STAGE_MANAGER`, `DOOR_STAFF` | 그 공연에서 그 공연 역할을 받은 계정 |
+| `STAGE_ADMIN` | STAGE 관리자. 관리자 API에만 쓴다 |
 
 - 서버는 요청마다 DB에서 그 동아리와 공연의 역할을 확인한다. 세션에는 역할을 담지 않는다. 그래서 역할을 회수하거나 구성원을 제외하면 다음 요청부터 막힌다.
 - 임원진의 권한은 그 동아리의 모든 공연에 미치고, 공연 역할의 권한은 그 공연에만 미친다. 다른 동아리의 임원진은 이 공연의 임원진이 아니다.
 - 임원진도 진행 명령과 검표를 하려면 무대 담당이나 입장 담당 역할을 함께 받는다([역할별 운영 API](contexts.md#역할별-운영-api)).
+- 관리자 API는 요청마다 `stage_admins`에 그 계정이 있는지 확인한다. STAGE 관리자는 동아리 역할이나 공연 역할을 갖지 않으므로 그 동아리의 운영 API는 쓰지 못하고, 동아리 역할로는 관리자 API가 열리지 않는다(D14). STAGE 관리자가 아니면 대상이 있는지 보기 전에 403이다.
 - 세션 토큰이 없거나 만료되면 401 `UNAUTHENTICATED`, 역할이 없으면 403 `FORBIDDEN`, 공연이 없으면 404 `NOT_FOUND`다. 관객 API는 작성 중인 공연도 404로 답해 있는지조차 알리지 않는다.
 
 ## 오류 응답
@@ -111,7 +116,7 @@ sequenceDiagram
 | `FORBIDDEN` | 403 | 그 동아리나 공연에서 필요한 역할이 없다 | — |
 | `NOT_FOUND` | 404 | 경로의 대상이 없거나 관객에게 보이지 않는다 | — |
 | `REFERENCE_NOT_FOUND` | 422 | 본문이 가리키는 대상이 없다. 동아리에 없는 아티스트, 공연에 없는 무대나 입구, 출연자가 아닌 아티스트 | `field` |
-| `ALREADY_EXISTS` | 409 | 주소 이름(R6, R8), 입구 이름, 구성원이 이미 있다 | `field` |
+| `ALREADY_EXISTS` | 409 | 주소 이름(R6, R8, R43), 입구 이름, 구성원이 이미 있다 | `field` |
 | `RATE_LIMITED` | 429 | 요청이 너무 잦다 | `Retry-After` 헤더 |
 | `INTERNAL_ERROR` | 500 | 서버 오류 | — |
 | `SERVICE_UNAVAILABLE` | 503 | DB에 연결할 수 없다 | — |
@@ -130,6 +135,9 @@ sequenceDiagram
 | `TARGET_NOT_OFFICER` | 409 | 임원진이 아닌 구성원에게 대표를 넘기려 한다(R38) | — |
 | `LAST_LEAD` | 409 | 마지막 공연 대표의 역할을 회수하거나 그 계정을 방출하려 한다(R3) | `showIds` |
 | `ARTIST_IN_USE` | 409 | 출연, 초대 한도, 초대 링크, 유입이 남은 아티스트를 지우려 한다(R7) | — |
+| `NOT_SCHOOL_EMAIL` | 422 | `.ac.kr`로 끝나지 않는 주소로 학교 메일 인증을 요청한다(UC-30) | — |
+| `APPLICATION_PENDING` | 409 | 대기 중인 동아리 등록 신청이 있는 계정이 또 신청한다(R42) | — |
+| `APPLICATION_DECIDED` | 409 | 이미 승인했거나 반려한 신청을 결정하려 한다(R44) | — |
 
 공연과 큐시트
 
@@ -261,7 +269,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 
 ## 경로 목록
 
-모든 운영 경로는 세션 토큰이 필요하다. 계정 만들기와 로그인, 계정 인증만 예외다.
+모든 운영 경로와 관리자 경로는 세션 토큰이 필요하다. 계정 만들기와 로그인, 계정 인증만 예외다.
 
 ### 계정과 권한 `auth`
 
@@ -274,7 +282,9 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `POST /studio/accounts` | 계정 만들기 | — | UC-01 |
 | `POST /studio/sessions` | 로그인 | — | UC-01 |
 | `DELETE /studio/sessions/current` | 로그아웃 | `ACCOUNT` | UC-01 |
-| `GET /studio/me` | 내 계정, 동아리, 역할이 있는 공연과 임원진인 동아리의 공연. `show` 모듈이 받는다([유스케이스 배정](contexts.md#유스케이스-배정)) | `ACCOUNT` | UC-01 |
+| `GET /studio/me` | 내 계정, STAGE 관리자 여부, 동아리, 역할이 있는 공연과 임원진인 동아리의 공연. `show` 모듈이 받는다([유스케이스 배정](contexts.md#유스케이스-배정)) | `ACCOUNT` | UC-01 |
+| `POST /studio/school-verifications` | 학교 메일 인증 코드 보내기 | `ACCOUNT` | UC-30 |
+| `POST /studio/school-verifications/{verificationId}/confirm` | 학교 메일 인증 코드 확인 | `ACCOUNT` | UC-30 |
 | `GET /studio/shows/{showId}/staff` | 공연 스태프 목록 | `OFFICER` | UC-05 |
 | `PUT /studio/shows/{showId}/staff/{accountId}/roles/{role}` | 공연 역할 주기 | `OFFICER` | UC-05 |
 | `DELETE /studio/shows/{showId}/staff/{accountId}/roles/{role}` | 공연 역할 회수 | `OFFICER` | UC-05 |
@@ -285,7 +295,8 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 
 | 메서드와 경로 | 하는 일 | 역할 | UC |
 | --- | --- | --- | --- |
-| `POST /studio/clubs` | 동아리 만들기 | `ACCOUNT` | UC-02 |
+| `POST /studio/club-applications` | 동아리 등록 신청 | `ACCOUNT` | UC-30 |
+| `GET /studio/club-applications` | 내 동아리 등록 신청 | `ACCOUNT` | UC-30 |
 | `GET /studio/clubs/{clubId}` | 동아리 정보 | `CLUB_MEMBER` | UC-02 |
 | `GET /studio/clubs/{clubId}/members` | 구성원 목록 | `CLUB_MEMBER` | UC-02 |
 | `POST /studio/clubs/{clubId}/members` | 구성원 추가(부원으로) | `OFFICER` | UC-02 |
@@ -296,6 +307,23 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `POST /studio/clubs/{clubId}/artists` | 아티스트 등록 | `OFFICER` | UC-03 |
 | `PATCH /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 수정 | `OFFICER` | UC-03 |
 | `DELETE /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 삭제 | `OFFICER` | UC-03 |
+
+- 동아리는 등록 신청이 승인될 때 만들어진다. 동아리를 바로 만드는 경로는 없다(D13).
+- 내 신청은 최근 순이다. 학교 메일과 신청 메모는 신청자 본인의 응답과 관리자 API에만 담고 동아리 응답에는 넣지 않는다([ADR 0008](../adr/0008-club-registration.md)).
+
+### 관리자 `club`
+
+| 메서드와 경로 | 하는 일 | 역할 | UC |
+| --- | --- | --- | --- |
+| `GET /admin/club-applications` | 동아리 등록 신청 목록. `status`를 빼면 대기 중인 신청 | `STAGE_ADMIN` | UC-30 |
+| `GET /admin/club-applications/{applicationId}` | 동아리 등록 신청 상세 | `STAGE_ADMIN` | UC-30 |
+| `POST /admin/club-applications/{applicationId}/approve` | 동아리 등록 승인 | `STAGE_ADMIN` | UC-30 |
+| `POST /admin/club-applications/{applicationId}/reject` | 동아리 등록 반려 | `STAGE_ADMIN` | UC-30 |
+| `GET /admin/clubs` | 동아리 목록 | `STAGE_ADMIN` | UC-30 |
+
+- 신청 목록은 오래된 순이다. 먼저 낸 신청부터 확인한다.
+- 승인과 반려는 신청 행을 잠근 뒤 대기 상태일 때만 적는다. 늦게 온 결정은 `APPLICATION_DECIDED`다(R44). 승인하려는 주소 이름을 그 사이 다른 동아리가 쓰면 `ALREADY_EXISTS`이고 신청은 대기로 남는다. 관리자가 이유를 적어 반려한다.
+- STAGE 관리자 지정과 해제는 API가 아니라 서버 명령(`admin:grant`, `admin:revoke`)으로 한다([로컬 실행과 점검](../operations/README.md)).
 
 ### 공연 `show`
 

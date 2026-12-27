@@ -17,7 +17,7 @@ const accountCreateRequest = z.object({
 });
 const loginRequest = z.object({ email, password: z.string().max(128) });
 
-// Account verification, sign-up, login and logout (UC-01). GET /studio/me is in show, which can
+// Account verification, sign-up, login and logout (UC-01), and the school email check (UC-30). GET /studio/me is in show, which can
 // name the clubs and shows (docs/architecture/contexts.md, 유스케이스 배정).
 @Controller('studio')
 export class AuthStudioController {
@@ -49,6 +49,30 @@ export class AuthStudioController {
     @Body(new ZodPipe(emailVerificationConfirmRequest)) body: z.output<typeof emailVerificationConfirmRequest>,
   ) {
     const confirmed = await this.verifications.confirm('ACCOUNT', verificationId, body.verificationCode);
+    return { verificationToken: confirmed.verificationToken, expiresAt: confirmed.expiresAt.toISOString() };
+  }
+
+  // UC-30 step 2. Needs a session: the school email is proved for an application the account files.
+  @Post('school-verifications')
+  @HttpCode(202)
+  async requestSchoolVerification(
+    @Body(new ZodPipe(emailVerificationRequest)) body: z.output<typeof emailVerificationRequest>,
+  ) {
+    const started = await this.verifications.requestForSchool(body.email);
+    return {
+      verificationId: started.verificationId,
+      expiresAt: started.expiresAt.toISOString(),
+      resendAvailableAt: started.resendAvailableAt.toISOString(),
+    };
+  }
+
+  @Post('school-verifications/:verificationId/confirm')
+  @HttpCode(200)
+  async confirmSchoolVerification(
+    @Param('verificationId', new ZodPipe(z.uuid())) verificationId: string,
+    @Body(new ZodPipe(emailVerificationConfirmRequest)) body: z.output<typeof emailVerificationConfirmRequest>,
+  ) {
+    const confirmed = await this.verifications.confirm('SCHOOL', verificationId, body.verificationCode);
     return { verificationToken: confirmed.verificationToken, expiresAt: confirmed.expiresAt.toISOString() };
   }
 

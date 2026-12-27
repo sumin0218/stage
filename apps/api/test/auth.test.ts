@@ -178,10 +178,11 @@ const spec = parse(readFileSync(new URL('../../../docs/architecture/openapi.yaml
   paths: Record<string, Record<string, { security?: unknown[] }>>;
 };
 
-test('every studio route is in openapi.yaml and needs a session unless the spec says security: []', async (t) => {
+test('every studio and admin route is in openapi.yaml and needs a session unless the spec says security: []', async (t) => {
   const { app, routes } = await appWithoutDatabase(t);
-  const studio = routes.filter((route) => route.url.startsWith('/studio/') && route.method !== 'HEAD');
+  const studio = routes.filter((route) => /^\/(studio|admin)\//.test(route.url) && route.method !== 'HEAD');
   assert.ok(studio.length >= 6);
+  assert.ok(studio.some((route) => route.url.startsWith('/admin/')));
   for (const { method, url } of studio) {
     const path = url.replaceAll(/:(\w+)/g, '{$1}');
     const operation = spec.paths[path]?.[method.toLowerCase()];

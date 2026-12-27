@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { check, index, integer, jsonb, pgEnum, pgTable, text } from 'drizzle-orm/pg-core';
 import { createdAt, id, timestamptz } from '../database/columns.js';
 
-export const outboxEventKind = pgEnum('outbox_event_kind', ['TICKET_ISSUED', 'EMAIL_VERIFICATION']);
+export const outboxEventKind = pgEnum('outbox_event_kind', ['TICKET_ISSUED', 'EMAIL_VERIFICATION', 'CLUB_APPLICATION_DECIDED']);
 export const outboxStatus = pgEnum('outbox_status', ['PENDING', 'SENT', 'FAILED']);
 
 // References no other table: the payload carries everything the mail needs and is cleared

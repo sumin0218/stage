@@ -14,7 +14,9 @@
     "lint": "eslint src test eslint drizzle.config.ts eslint.config.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:check": "tsx scripts/check-db.ts"
+    "db:check": "tsx scripts/check-db.ts",
+    "admin:grant": "node dist/cli/stage-admin.js grant",
+    "admin:revoke": "node dist/cli/stage-admin.js revoke"
   },
   "dependencies": {
     "@nestjs/common": "12.7.6",

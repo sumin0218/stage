@@ -7,7 +7,9 @@ import { shows } from '../show/show.schema.js';
 // PRESIDENT 대표, OFFICER 임원진, MEMBER 부원 (D8, ADR 0007).
 export const clubRole = pgEnum('club_role', ['PRESIDENT', 'OFFICER', 'MEMBER']);
 export const showRole = pgEnum('show_role', ['LEAD', 'STAGE_MANAGER', 'DOOR_STAFF']);
-export const verificationPurpose = pgEnum('verification_purpose', ['ACCOUNT', 'ATTENDEE']);
+// ACCOUNT makes an account (UC-01), SCHOOL proves a school email for a club application (UC-30),
+// ATTENDEE books and opens tickets (UC-24–UC-26).
+export const verificationPurpose = pgEnum('verification_purpose', ['ACCOUNT', 'SCHOOL', 'ATTENDEE']);
 
 export const accounts = pgTable(
   'accounts',
@@ -19,6 +21,17 @@ export const accounts = pgTable(
     createdAt: createdAt(),
   },
   (t) => [unique('accounts_email_key').on(t.email), lowercaseCheck('accounts_email_check', t.email)],
+);
+
+// A STAGE admin is an account with a row here. Only the admin:grant and admin:revoke commands change
+// it; no API route does (D14). It gives no right inside a club.
+export const stageAdmins = pgTable(
+  'stage_admins',
+  {
+    accountId: uuid().primaryKey(),
+    grantedAt: createdAt(),
+  },
+  (t) => [foreignKey({ name: 'stage_admins_account_id_fkey', columns: [t.accountId], foreignColumns: [accounts.id] })],
 );
 
 export const emailVerifications = pgTable(

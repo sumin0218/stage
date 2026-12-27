@@ -1,29 +1,25 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { alertWith, logIn, noSideScroll, signUp, studio } from "./helpers";
+import { alertWith, logIn, noSideScroll, registerClub, signUp, stageAdmin, studio } from "./helpers";
 
-// UC-02 end to end: make a club, add a member, name it an officer, hand the president over, and the
-// new president takes the former one back and expels it. Needs a migrated database and Mailpit
-// (docs/operations/README.md, e2e).
+// UC-02 end to end: a STAGE admin registers the club (UC-30), the president adds a member, names it an
+// officer and hands the president over, and the new president takes the former one back and expels
+// it. Needs a migrated database, the built API and Mailpit (docs/operations/README.md, e2e).
 
-test("UC-02: make a club, add a member, hand over the president and expel the former president", async ({ page, browser }) => {
+test("UC-02: add a member, hand over the president and expel the former president", async ({ page, browser }) => {
+  const admin = await stageAdmin();
   const owner = await signUp("동아리 대표", "owner");
   const next = await signUp("다음 대표", "next");
   const slug = `e2e-${randomBytes(4).toString("hex")}`;
+  const clubUrl = `${studio}/clubs/${await registerClub(owner, admin.token, { name: "E2E 동아리", slug })}`;
 
   await logIn(page, owner);
-  await page.getByRole("link", { name: "동아리 만들기" }).click();
-  await expect(page.getByRole("heading", { name: "동아리 만들기" })).toBeVisible();
-  await page.getByLabel("동아리 이름").fill("E2E 동아리");
-  // Capitals are taken as the same lowercase slug.
-  await page.getByLabel("주소 이름").fill(slug.toUpperCase());
-  await page.getByLabel("소개 (선택)").fill("e2e로 만든 동아리");
-  await page.getByRole("button", { name: "동아리 만들기" }).click();
-
-  await expect(page.getByRole("heading", { name: "E2E 동아리" })).toBeVisible();
+  await page.getByRole("link", { name: "E2E 동아리" }).click();
+  // The home card has the same heading, so wait for the club page itself.
+  await expect(page).toHaveURL(clubUrl);
+  await expect(page.getByRole("heading", { name: "E2E 동아리", level: 1 })).toBeVisible();
   await expect(page.getByText(`/${slug}`)).toBeVisible();
   await expect(page.getByRole("heading", { name: "구성원 1명" })).toBeVisible();
-  const clubUrl = page.url();
   const ownerRow = page.getByRole("listitem").filter({ hasText: owner.email });
   await expect(ownerRow.getByText("대표", { exact: true })).toBeVisible();
   // R2: the president's own row has no role buttons; the president changes only by a hand-over.
@@ -62,20 +58,12 @@ test("UC-02: make a club, add a member, hand over the president and expel the fo
   await expect(add).toBeVisible();
   await expect(page.getByRole("button", { name: /임원진 해제|임원진으로 지정|대표 넘기기/ })).toHaveCount(0);
 
-  // The new president, on another device, cannot take a slug in use, takes the former president
-  // back to member and expels it.
+  // The new president, on another device, takes the former president back to member and expels it.
   const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const nextPage = await other.newPage();
   await logIn(nextPage, next);
-  await nextPage.getByRole("link", { name: "동아리 만들기" }).click();
-  await nextPage.getByLabel("동아리 이름").fill("겹치는 동아리");
-  await nextPage.getByLabel("주소 이름").fill(slug);
-  await nextPage.getByRole("button", { name: "동아리 만들기" }).click();
-  await expect(alertWith(nextPage, "이미 쓰이고 있는 주소 이름이에요.")).toBeVisible();
-  await expect(nextPage.getByLabel("동아리 이름")).toHaveValue("겹치는 동아리");
-
-  await nextPage.goto(studio);
   await nextPage.getByRole("link", { name: "E2E 동아리" }).click();
+  await expect(nextPage).toHaveURL(clubUrl);
   const formerRow = nextPage.getByRole("listitem").filter({ hasText: owner.email });
   await formerRow.getByRole("button", { name: "임원진 해제" }).click();
   await expect(formerRow.getByText("부원", { exact: true })).toBeVisible();

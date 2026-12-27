@@ -398,6 +398,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/studio/school-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 학교 메일 인증 코드 보내기
+         * @description 동아리 등록 신청에 쓸 학교 메일로 인증 코드를 보낸다. `.ac.kr`로 끝나는 주소만 받는다(UC-30).
+         */
+        post: operations["requestSchoolVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/school-verifications/{verificationId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 학교 메일 인증 코드 확인
+         * @description 동아리 등록 신청에 한 번 쓰는 인증 토큰을 받는다(UC-30, R5).
+         */
+        post: operations["confirmSchoolVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/studio/shows/{showId}/staff": {
         parameters: {
             query?: never;
@@ -436,20 +476,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/studio/clubs": {
+    "/studio/club-applications": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * 내 동아리 등록 신청
+         * @description 내가 낸 신청을 최근 순으로 준다. 반려된 신청은 이유와 함께 남는다(UC-30).
+         */
+        get: operations["listMyClubApplications"];
         put?: never;
         /**
-         * 동아리 만들기
-         * @description 만든 계정이 첫 구성원이자 대표가 된다(D8). 동아리 등록 신청과 승인(UC-30, D13)으로 바뀐다.
+         * 동아리 등록 신청
+         * @description 학교 메일 인증 토큰과 함께 신청을 대기 상태로 넣는다. 인증 토큰은 한 번만 쓴다(R5).
+         *     대기 중인 신청이 있는 계정(R42)과, 동아리나 다른 대기 중 신청이 쓰는 주소 이름(R43)은 받지 않는다(UC-30).
          */
-        post: operations["createClub"];
+        post: operations["createClubApplication"];
         delete?: never;
         options?: never;
         head?: never;
@@ -575,6 +620,104 @@ export interface paths {
         head?: never;
         /** 아티스트 수정 */
         patch: operations["updateArtist"];
+        trace?: never;
+    };
+    "/admin/club-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 동아리 등록 신청 목록
+         * @description 정한 상태의 신청을 오래된 순으로 준다. 상태를 빼면 대기 중인 신청이다(UC-30).
+         */
+        get: operations["listClubApplications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/club-applications/{applicationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 동아리 등록 신청 상세 */
+        get: operations["getClubApplication"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/club-applications/{applicationId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 동아리 등록 승인
+         * @description 한 트랜잭션에서 동아리를 만들고 신청자를 대표로 넣고 결정을 적고 결과 메일을 남긴다(D13, R44).
+         *     그 사이 같은 주소 이름의 동아리가 생겼으면 ALREADY_EXISTS다. 이유를 적어 반려한다.
+         */
+        post: operations["approveClubApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/club-applications/{applicationId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 동아리 등록 반려
+         * @description 반려 이유를 적고 결과 메일을 남긴다(R44). 신청자는 고쳐서 새로 신청한다.
+         */
+        post: operations["rejectClubApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/clubs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 동아리 목록
+         * @description STAGE에 등록된 모든 동아리를 이름 순으로 준다. 구성원과 공연 내용은 담지 않는다(D14).
+         */
+        get: operations["listAdminClubs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/studio/clubs/{clubId}/shows": {
@@ -1109,7 +1252,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "LAST_LEAD" | "ARTIST_IN_USE" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "LIVE_REORDER_REQUIRED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "LAST_LEAD" | "ARTIST_IN_USE" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "LIVE_REORDER_REQUIRED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1201,6 +1344,11 @@ export interface components {
         ClubRole: "PRESIDENT" | "OFFICER" | "MEMBER";
         /** @enum {string} */
         ShowRole: "LEAD" | "STAGE_MANAGER" | "DOOR_STAFF";
+        /**
+         * @description PENDING 대기, APPROVED 승인, REJECTED 반려. 대기에서 한 번만 바뀐다(R44)
+         * @enum {string}
+         */
+        ClubApplicationStatus: "PENDING" | "APPROVED" | "REJECTED";
         /**
          * @description NOT_OPEN 오픈 전, OPEN 예매 중, SOLD_OUT 매진, CLOSED 마감(종료된 공연)
          * @enum {string}
@@ -1484,6 +1632,8 @@ export interface components {
         };
         Me: {
             account: components["schemas"]["Account"];
+            /** @description STAGE 관리자이면 true. 스튜디오가 관리자 메뉴를 보일지 정한다. 권한은 관리자 API가 요청마다 확인한다 */
+            isStageAdmin: boolean;
             clubs: components["schemas"]["MyClub"][];
             /** @description 공연 역할이 있는 공연과 임원진인 동아리의 공연 */
             shows: components["schemas"]["MyShow"][];
@@ -1501,10 +1651,69 @@ export interface components {
             name: string;
             roles: components["schemas"]["ShowRole"][];
         };
-        ClubCreateRequest: {
+        ClubApplicationCreateRequest: {
             slug: components["schemas"]["Slug"];
             name: string;
             description?: string;
+            schoolName: string;
+            /** @description 동아리 공식 인스타그램이나 홈페이지 주소. https로 시작한다 */
+            officialLink: string;
+            /** @description 신청 메모. 신청자의 직책과 임기 */
+            note: string;
+            /** @description 학교 메일 인증으로 받은 인증 토큰. 신청을 넣으면 쓸 수 없다 */
+            schoolVerificationToken: string;
+        };
+        /** @description 신청자 본인이 보는 신청. 학교 메일과 신청 메모는 신청자와 STAGE 관리자만 본다(ADR 0008) */
+        MyClubApplication: {
+            /** Format: uuid */
+            applicationId: string;
+            slug: components["schemas"]["Slug"];
+            name: string;
+            description: string | null;
+            schoolName: string;
+            schoolEmail: components["schemas"]["Email"];
+            officialLink: string;
+            note: string;
+            status: components["schemas"]["ClubApplicationStatus"];
+            /** @description 반려 이유. 반려한 신청에만 있다 */
+            rejectReason: string | null;
+            /**
+             * Format: uuid
+             * @description 승인으로 만든 동아리
+             */
+            clubId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            decidedAt: string | null;
+        };
+        /** @description 신청한 계정. 결과 메일은 이 이메일로 간다 */
+        ClubApplicant: {
+            /** Format: uuid */
+            accountId: string;
+            email: components["schemas"]["Email"];
+            name: string;
+        };
+        /** @description STAGE 관리자가 보는 신청 */
+        AdminClubApplication: components["schemas"]["MyClubApplication"] & {
+            applicant: components["schemas"]["ClubApplicant"];
+            /** @description 결정한 STAGE 관리자. 대기 중이면 비어 있다 */
+            decidedBy: components["schemas"]["StaffRef"] | null;
+        };
+        ClubApplicationRejectRequest: {
+            /** @description 반려 이유. 결과 메일과 신청자의 스튜디오에 그대로 보인다 */
+            reason: string;
+        };
+        AdminClub: {
+            /** Format: uuid */
+            clubId: string;
+            slug: components["schemas"]["Slug"];
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            memberCount: number;
+            /** @description 대표. 구성원이 없는 동아리면 비어 있다 */
+            president: components["schemas"]["StaffRef"] | null;
         };
         Club: {
             /** Format: uuid */
@@ -2063,6 +2272,7 @@ export interface components {
         LogId: string;
         InviteLinkId: string;
         TicketId: string;
+        ApplicationId: string;
         VerificationId: string;
         ClubSlug: components["schemas"]["Slug"];
         ShowSlug: components["schemas"]["Slug"];
@@ -2749,6 +2959,89 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    requestSchoolVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description 인증 메일을 보낼 발송 대기 이벤트를 기록했다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailVerificationStarted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description NOT_SCHOOL_EMAIL */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    confirmSchoolVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                verificationId: components["parameters"]["VerificationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description 동아리 등록 신청에 쓰는 인증 토큰 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationToken"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description VERIFICATION_EXPIRED */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description VERIFICATION_CODE_MISMATCH */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
     listShowStaff: {
         parameters: {
             query?: never;
@@ -2842,7 +3135,28 @@ export interface operations {
             };
         };
     };
-    createClub: {
+    listMyClubApplications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 내 신청 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyClubApplication"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createClubApplication: {
         parameters: {
             query?: never;
             header?: never;
@@ -2851,23 +3165,32 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ClubCreateRequest"];
+                "application/json": components["schemas"]["ClubApplicationCreateRequest"];
             };
         };
         responses: {
-            /** @description 만든 동아리 */
+            /** @description 넣은 신청 */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Club"];
+                    "application/json": components["schemas"]["MyClubApplication"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description ALREADY_EXISTS(slug) */
+            /** @description APPLICATION_PENDING, ALREADY_EXISTS(slug) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description VERIFICATION_EXPIRED. 학교 메일 인증 토큰이 만료됐거나 이미 썼다 */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3218,6 +3541,151 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
+        };
+    };
+    listClubApplications: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ClubApplicationStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 신청 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminClubApplication"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getClubApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 신청 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminClubApplication"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    approveClubApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 승인한 신청. `clubId`가 만든 동아리다 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminClubApplication"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description APPLICATION_DECIDED, ALREADY_EXISTS(slug) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    rejectClubApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClubApplicationRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description 반려한 신청 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminClubApplication"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description APPLICATION_DECIDED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    listAdminClubs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 동아리 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminClub"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createShow: {

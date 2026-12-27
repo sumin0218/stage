@@ -1,4 +1,5 @@
-// UC-02 against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db).
+// UC-02 against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db). Clubs are made
+// by approving an application (UC-30, club-application.test.ts); here they are inserted directly.
 // Most tests run inside one run() that ends by throwing, so nothing is left behind. Races need
 // committed rows and separate transactions: those tests delete what they made.
 import assert from 'node:assert/strict';
@@ -72,10 +73,11 @@ const membersUrl = (clubId: string) => `/studio/clubs/${clubId}/members`;
 const memberUrl = (clubId: string, accountId: string) => `/studio/clubs/${clubId}/members/${accountId}`;
 const handOverUrl = (clubId: string, accountId: string) => `${memberUrl(clubId, accountId)}/hand-over`;
 
+// A club with owner as its president, as an approved application leaves it (D13).
 async function createClub(owner: Staff, name = '랩인', slug = `rap-in-${hex()}`) {
-  const response = await call('POST', '/studio/clubs', owner, { slug, name });
-  assert.equal(response.statusCode, 201, response.body);
-  return response.json() as { clubId: string; slug: string; name: string; description: string | null; createdAt: string };
+  const [row] = await db().insert(clubs).values({ slug, name }).returning({ clubId: clubs.id, slug: clubs.slug, name: clubs.name });
+  await db().insert(clubMembers).values({ clubId: row.clubId, accountId: owner.accountId, role: 'PRESIDENT' });
+  return row;
 }
 
 async function addMember(clubId: string, officer: Staff, member: Staff) {
@@ -129,22 +131,16 @@ function expectProblem(response: { statusCode: number; json: () => unknown; body
   return response.json() as Record<string, unknown>;
 }
 
-test('UC-02 step 1: the account that makes a club is its first member and president', async () => {
+test('UC-02: the president reads the club and its members; no route makes a club any more (D13)', async () => {
   await rolledBack(async () => {
     const owner = await staff('손수민');
     const slug = `rap-in-${hex()}`;
-    const created = await call('POST', '/studio/clubs', owner, { slug, name: '  랩인  ', description: '' });
-    assert.equal(created.statusCode, 201, created.body);
-    const club = created.json();
-    assert.deepEqual(Object.keys(club).sort(), ['clubId', 'createdAt', 'description', 'name', 'slug']);
-    assert.equal(club.slug, slug);
-    assert.equal(club.name, '랩인');
-    assert.equal(club.description, null);
-
-    assert.deepEqual(await presidents(club.clubId), [owner.accountId]);
-    const read = await call('GET', clubUrl(club.clubId), owner);
+    const made = await createClub(owner, '랩인', slug);
+    const read = await call('GET', clubUrl(made.clubId), owner);
     assert.equal(read.statusCode, 200, read.body);
-    assert.deepEqual(read.json(), club);
+    const club = read.json();
+    assert.deepEqual(Object.keys(club).sort(), ['clubId', 'createdAt', 'description', 'name', 'slug']);
+    assert.deepEqual({ ...club, createdAt: undefined }, { clubId: made.clubId, slug, name: '랩인', description: null, createdAt: undefined });
 
     const members = await call('GET', membersUrl(club.clubId), owner);
     assert.equal(members.statusCode, 200, members.body);
@@ -156,32 +152,9 @@ test('UC-02 step 1: the account that makes a club is its first member and presid
 
     const home = await call('GET', '/studio/me', owner);
     assert.deepEqual(home.json().clubs, [{ clubId: club.clubId, slug, name: '랩인', role: 'PRESIDENT' }]);
+    assert.equal(home.json().isStageAdmin, false);
 
-    const described = await call('POST', '/studio/clubs', owner, { slug: `${slug}-2`, name: '랩인 2', description: ' 힙합 동아리 ' });
-    assert.equal(described.json().description, '힙합 동아리');
-  });
-});
-
-test('R6: a slug in use is 409 ALREADY_EXISTS on slug; a malformed request is 400', async () => {
-  await rolledBack(async () => {
-    const owner = await staff('손수민');
-    const club = await createClub(owner);
-    const taken = await call('POST', '/studio/clubs', owner, { slug: club.slug, name: '다른 동아리' });
-    assert.equal(expectProblem(taken, 409, 'ALREADY_EXISTS').field, 'slug');
-
-    const cases: [object, string][] = [
-      [{ slug: 'Rap-In', name: '랩인' }, 'slug'],
-      [{ slug: 'rap--in', name: '랩인' }, 'slug'],
-      [{ slug: 'a'.repeat(61), name: '랩인' }, 'slug'],
-      [{ slug: 'rap-in', name: '   ' }, 'name'],
-      [{ slug: 'rap-in', name: '가'.repeat(51) }, 'name'],
-      [{ slug: 'rap-in', name: '랩인', description: 'a'.repeat(1001) }, 'description'],
-    ];
-    for (const [payload, field] of cases) {
-      const response = await call('POST', '/studio/clubs', owner, payload);
-      const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
-      assert.ok((problem.errors as { field: string }[]).some((error) => error.field === field), JSON.stringify(payload));
-    }
+    expectProblem(await call('POST', '/studio/clubs', owner, { slug: `${slug}-2`, name: '랩인 2' }), 404, 'NOT_FOUND');
   });
 });
 
@@ -664,15 +637,4 @@ test('mixed member changes at once never deadlock and leave one president', asyn
   assert.deepEqual(await clubsWithoutOnePresident(made.clubs), []);
 });
 
-test('R6: two clubs asking for one slug at once make one club', async (t) => {
-  t.after(removeCommitted);
-  const a = await committedStaff('가람');
-  const b = await committedStaff('나래');
-  const slug = `uc02-race-${hex()}`;
-  const responses = await Promise.all([
-    call('POST', '/studio/clubs', a, { slug, name: '랩인' }),
-    call('POST', '/studio/clubs', b, { slug, name: '랩인' }),
-  ]);
-  assert.deepEqual(statuses(responses), [201, 409]);
-  assert.equal((await db().select().from(clubs).where(eq(clubs.slug, slug))).length, 1);
-});
+

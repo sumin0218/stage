@@ -6,7 +6,12 @@ import { describe, test } from 'node:test';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { describeError } from '../src/common/describe-error.js';
 import { readConfig } from '../src/config.js';
-import { composeEmailVerification, emailVerificationMail } from '../src/notification/domain/mails.js';
+import {
+  clubApplicationDecidedMail,
+  composeClubApplicationDecided,
+  composeEmailVerification,
+  emailVerificationMail,
+} from '../src/notification/domain/mails.js';
 import type { EmailVerificationPayload } from '../src/notification/domain/payloads.js';
 import { afterFailure, MAX_ATTEMPTS } from '../src/notification/domain/retry.js';
 import { MailSendError } from '../src/notification/mail-sender.js';
@@ -46,8 +51,10 @@ describe('verification mail', () => {
   test('says what the code is for', () => {
     const account = emailVerificationMail(payload).text;
     const attendee = emailVerificationMail({ ...payload, purpose: 'ATTENDEE' }).text;
+    const school = emailVerificationMail({ ...payload, purpose: 'SCHOOL' }).text;
     assert.match(account, /운영 계정/);
     assert.match(attendee, /티켓/);
+    assert.match(school, /동아리 등록 신청에 학교 메일/);
   });
 
   test('an expired code or a payload that does not parse is not sent', () => {
@@ -62,6 +69,41 @@ describe('verification mail', () => {
       { ...payload, extra: true },
     ]) {
       assert.deepEqual(composeEmailVerification(broken, before), { skip: 'INVALID_PAYLOAD' });
+    }
+  });
+});
+
+describe('club application decision mail', () => {
+  const approved = { to: 'applicant@example.com', clubName: '랩인', status: 'APPROVED' } as const;
+  const rejected = { ...approved, status: 'REJECTED', rejectReason: '공식 계정에서 직책을 확인할 수 없습니다.' } as const;
+
+  test('an approval names the club and says the applicant is its president', () => {
+    const mail = clubApplicationDecidedMail(approved);
+    assert.equal(mail.to, 'applicant@example.com');
+    assert.equal(mail.subject, '[STAGE] 동아리 등록 신청이 승인되었습니다');
+    assert.match(mail.text, /랩인 동아리 등록 신청이 승인되었습니다/);
+    assert.match(mail.text, /대표/);
+  });
+
+  test('a rejection carries its reason and says how to apply again', () => {
+    const mail = clubApplicationDecidedMail(rejected);
+    assert.equal(mail.subject, '[STAGE] 동아리 등록 신청이 반려되었습니다');
+    assert.match(mail.text, /반려 이유: 공식 계정에서 직책을 확인할 수 없습니다\./);
+    assert.match(mail.text, /다시 신청/);
+  });
+
+  test('a payload that does not parse is not sent', () => {
+    assert.ok('mail' in composeClubApplicationDecided(approved));
+    assert.ok('mail' in composeClubApplicationDecided(rejected));
+    for (const broken of [
+      null,
+      { ...approved, to: 'not-an-email' },
+      { ...approved, clubName: '' },
+      { ...approved, rejectReason: '이유' },
+      { ...rejected, rejectReason: undefined },
+      { ...approved, status: 'PENDING' },
+    ]) {
+      assert.deepEqual(composeClubApplicationDecided(broken), { skip: 'INVALID_PAYLOAD' });
     }
   });
 });

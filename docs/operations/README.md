@@ -25,9 +25,24 @@ Node.js 22.14 이상과 pnpm 10.32.1을 준비한다. 루트에서 `pnpm install
 3. API에서 /actuator/health는 200이고 /readyz는 503이면 DB 주소, 사용자, 포트와 접근 권한부터 확인한다. 환경값을 변경했다면 API를 재시작한다.
 4. `pnpm infra:down`은 로컬 PostgreSQL 볼륨을 유지한다.
 
+## STAGE 관리자 지정
+
+STAGE 관리자는 화면이나 API가 아니라 서버에서 실행하는 명령으로만 지정하고 해제한다(D14, [ADR 0008](../adr/0008-club-registration.md)). 관리자가 된 계정은 스튜디오의 관리자 화면(`/admin`)에서 동아리 등록 신청을 승인하거나 반려한다.
+
+1. 지정할 사람이 스튜디오에서 계정을 먼저 만든다.
+2. `pnpm build`로 API를 빌드하고, 대상 DB의 DATABASE_URL을 설정한 셸에서 아래 명령을 실행한다.
+3. 명령은 계정 ID만 출력한다. 이메일은 출력과 로그에 남기지 않는다. 계정이 없는 이메일이면 종료 코드 1로 끝난다.
+
+~~~sh
+pnpm --filter @stage/api admin:grant <계정 이메일>
+pnpm --filter @stage/api admin:revoke <계정 이메일>
+~~~
+
+컨테이너에서는 API 이미지에서 `node dist/cli/stage-admin.js grant <계정 이메일>`을 한 번 실행한다. 관리자 여부는 요청마다 DB에서 확인하므로, 해제하면 다음 요청부터 관리자 API가 403이다.
+
 ## 메일과 알림 작업자
 
-인증 메일과 티켓 안내 메일은 API가 보내지 않는다. API는 발송 대기 이벤트를 기록하고, 따로 실행하는 알림 작업자가 메일을 보낸다([ERD](../architecture/erd.md#검표-알림-통계)). 로컬에서는 Compose의 Mailpit이 모든 메일을 받아 두므로 실제 주소로 메일이 나가지 않는다.
+인증 메일과 티켓 안내 메일은 API가 보내지 않는다. API는 발송 대기 이벤트를 기록하고, 따로 실행하는 알림 작업자가 메일을 보낸다([ERD](../architecture/erd.md#검표-알림-통계)). 로컬에서는 Compose의 Mailpit이 모든 메일을 받아 두므로 실제 주소로 메일이 나가지 않는다. 작업자가 보내는 메일은 인증 메일(계정, 학교 메일, 관객)과 동아리 등록 신청의 결과 메일이다.
 
 1. `pnpm infra:up`으로 Mailpit을 함께 띄운다. 받은 메일은 http://127.0.0.1:8025 에서 본다.
 2. 루트 .env에 `SMTP_URL`을 넣고 API와 다른 터미널에서 `pnpm dev:worker`를 실행한다. 빌드한 작업자는 `pnpm --filter @stage/api start:worker`로 실행한다.
@@ -57,7 +72,7 @@ CI는 PostgreSQL과 Mailpit 서비스 컨테이너를 띄워 같은 순서로 �
 
 ## 마이그레이션과 컨테이너
 
-테이블은 컨텍스트 폴더의 `{컨텍스트}.schema.ts`에 있고 apps/api/src/database/schema.ts가 모아 내보낸다. 마이그레이션은 apps/api/drizzle에 있다. 0000은 Drizzle이 생성한 테이블이고, 0001은 Drizzle이 표현하지 못하는 순번의 DEFERRABLE UNIQUE와 진행 이력 트리거를 직접 쓴 것이다. 0002는 Drizzle이 생성한 세션 테이블이다. 0003은 동아리 역할을 대표·임원진·부원으로 바꾸고, 동아리마다 가장 먼저 관리자가 된 한 명을 대표로, 나머지 관리자를 임원진으로 옮긴다([ERD](../architecture/erd.md#drizzle-스키마), [ADR 0007](../adr/0007-club-roles.md)).
+테이블은 컨텍스트 폴더의 `{컨텍스트}.schema.ts`에 있고 apps/api/src/database/schema.ts가 모아 내보낸다. 마이그레이션은 apps/api/drizzle에 있다. 0000은 Drizzle이 생성한 테이블이고, 0001은 Drizzle이 표현하지 못하는 순번의 DEFERRABLE UNIQUE와 진행 이력 트리거를 직접 쓴 것이다. 0002는 Drizzle이 생성한 세션 테이블이다. 0003은 동아리 역할을 대표·임원진·부원으로 바꾸고, 동아리마다 가장 먼저 관리자가 된 한 명을 대표로, 나머지 관리자를 임원진으로 옮긴다([ERD](../architecture/erd.md#drizzle-스키마), [ADR 0007](../adr/0007-club-roles.md)). 0004는 Drizzle이 생성한 동아리 등록 신청과 STAGE 관리자 테이블, 인증 용도 `SCHOOL`과 발송 대기 이벤트 `CLUB_APPLICATION_DECIDED`다. 이미 있는 동아리는 신청 행 없이 그대로 남는다([ADR 0008](../adr/0008-club-registration.md)).
 
 1. 스키마를 바꾼 뒤 `pnpm db:generate --name {변경 내용}`으로 SQL을 만들고 검토한다. 직접 써야 하는 SQL은 `pnpm db:generate --custom --name {변경 내용}`으로 빈 파일을 만들어 넣는다. 적용한 마이그레이션은 고치지 않는다.
 2. 개발 DB와 다른 Compose 프로젝트로 테스트 DB를 띄운다. 프로젝트 이름이 다르므로 볼륨도 따로 생긴다.

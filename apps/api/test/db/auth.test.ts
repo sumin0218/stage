@@ -141,7 +141,7 @@ test('UC-01: a mailed code confirms the email, makes the account and signs it in
 
     const me = await call('GET', '/studio/me', undefined, session.sessionToken);
     assert.equal(me.statusCode, 200, me.body);
-    assert.deepEqual(me.json(), { account: session.account, clubs: [], shows: [] });
+    assert.deepEqual(me.json(), { account: session.account, isStageAdmin: false, clubs: [], shows: [] });
   });
 });
 

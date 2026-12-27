@@ -1,6 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { TransactionService } from '../database/transaction.service.js';
-import { emailVerificationPayload, type VerificationPurpose } from './domain/payloads.js';
+import {
+  clubApplicationDecidedPayload,
+  emailVerificationPayload,
+  type ClubApplicationDecidedPayload,
+  type VerificationPurpose,
+} from './domain/payloads.js';
 import { OutboxRepository } from './outbox.repository.js';
 
 export interface EmailVerificationMailRequest {
@@ -27,5 +32,13 @@ export class NotificationFacade {
     }
     const payload = emailVerificationPayload.parse({ ...request, expiresAt: request.expiresAt.toISOString() });
     return this.outbox.add('EMAIL_VERIFICATION', payload);
+  }
+
+  // R35, R44: the event commits or rolls back with the decision on the club application.
+  async requestClubApplicationDecidedMail(request: ClubApplicationDecidedPayload): Promise<string> {
+    if (!this.transactions.active) {
+      throw new Error('requestClubApplicationDecidedMail() must be called inside run(), with its decision');
+    }
+    return this.outbox.add('CLUB_APPLICATION_DECIDED', clubApplicationDecidedPayload.parse(request));
   }
 }

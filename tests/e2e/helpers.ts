@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 
 // Shared by the e2e specs. They need a migrated database and Mailpit (docs/operations/README.md, e2e).
@@ -8,9 +10,17 @@ const mailpit = process.env.MAILPIT_URL ?? "http://127.0.0.1:8025";
 
 export const password = "stage-e2e-password";
 export const uniqueEmail = (label: string) => `e2e-${label}-${randomBytes(5).toString("hex")}@example.com`;
+// Mailpit takes mail for any domain, so a made-up .ac.kr address works as a school email (UC-30).
+export const uniqueSchoolEmail = (label: string) => `e2e-${label}-${randomBytes(5).toString("hex")}@stage-test.ac.kr`;
 
 interface MailpitSearch {
   messages?: { Subject: string }[];
+}
+
+async function subjectsTo(email: string): Promise<string[]> {
+  const response = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
+  const found = (await response.json()) as MailpitSearch;
+  return (found.messages ?? []).map((message) => message.Subject);
 }
 
 // The worker sends the mail after the request commits, so wait for it to arrive.
@@ -19,15 +29,20 @@ export async function mailedCode(email: string): Promise<string> {
   await expect
     .poll(
       async () => {
-        const response = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
-        const found = (await response.json()) as MailpitSearch;
-        code = /인증 코드 (\d{6})/.exec(found.messages?.[0]?.Subject ?? "")?.[1] ?? "";
+        code = /인증 코드 (\d{6})/.exec((await subjectsTo(email))[0] ?? "")?.[1] ?? "";
         return code;
       },
       { timeout: 30_000, message: `verification mail for ${email}` },
     )
     .toMatch(/^\d{6}$/);
   return code;
+}
+
+// Waits for a mail with this subject, such as the result of a club application.
+export async function expectMail(email: string, subject: string) {
+  await expect
+    .poll(async () => (await subjectsTo(email)).includes(subject), { timeout: 30_000, message: `"${subject}" to ${email}` })
+    .toBe(true);
 }
 
 export interface Account {
@@ -72,6 +87,52 @@ export function callApi(method: "GET" | "POST" | "PATCH", path: string, token: s
     headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
+}
+
+// Makes the account a STAGE admin with the server command, the only way to name one (D14). The
+// command reads DATABASE_URL from the shell or the root .env, like the API it runs beside.
+export async function stageAdmin(name = "STAGE 관리자"): Promise<{ account: Account; token: string }> {
+  const account = await signUp(name, "admin");
+  const cli = resolve(__dirname, "../../apps/api/dist/cli/stage-admin.js");
+  const output = execFileSync(process.execPath, [cli, "grant", account.email], { encoding: "utf8" });
+  expect(output).toMatch(/is now a STAGE admin/);
+  return { account, token: await apiSession(account) };
+}
+
+export interface ClubInput {
+  name: string;
+  slug: string;
+}
+
+// UC-30 steps 1–2 through the API: the school email check and the application. The UC-30 spec
+// covers the screens.
+export async function fileApplication(token: string, club: ClubInput): Promise<string> {
+  const schoolEmail = uniqueSchoolEmail("school");
+  const started = await callApi("POST", "/studio/school-verifications", token, { email: schoolEmail });
+  expect(started.status).toBe(202);
+  const { verificationId } = (await started.json()) as { verificationId: string };
+  const confirmed = await callApi("POST", `/studio/school-verifications/${verificationId}/confirm`, token, {
+    verificationCode: await mailedCode(schoolEmail),
+  });
+  expect(confirmed.status).toBe(200);
+  const { verificationToken } = (await confirmed.json()) as { verificationToken: string };
+  const filed = await callApi("POST", "/studio/club-applications", token, {
+    ...club,
+    schoolName: "스테이지대학교",
+    officialLink: "https://instagram.com/stage_e2e",
+    note: "회장, 2027년 1학기",
+    schoolVerificationToken: verificationToken,
+  });
+  expect(filed.status).toBe(201);
+  return ((await filed.json()) as { applicationId: string }).applicationId;
+}
+
+// A club whose president is the account: it applies and a STAGE admin approves (UC-30, D13).
+export async function registerClub(president: Account, adminToken: string, club: ClubInput): Promise<string> {
+  const applicationId = await fileApplication(await apiSession(president), club);
+  const approved = await callApi("POST", `/admin/club-applications/${applicationId}/approve`, adminToken);
+  expect(approved.status).toBe(200);
+  return ((await approved.json()) as { clubId: string }).clubId;
 }
 
 export async function logIn(page: Page, account: Account) {

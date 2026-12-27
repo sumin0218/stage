@@ -16,9 +16,14 @@ export function setSignedInAccount(request: object, account: SignedInAccount) {
   signedIn.set(request, account);
 }
 
+// For guards that run after the session guard, such as the STAGE admin check.
+export function signedInAccountOf(request: object): SignedInAccount | undefined {
+  return signedIn.get(request);
+}
+
 export const CurrentAccount = createParamDecorator((_data: unknown, context: ExecutionContext): SignedInAccount => {
   const account = signedIn.get(context.switchToHttp().getRequest<object>());
-  if (!account) throw new Error('@CurrentAccount() needs a /studio route that requires a session');
+  if (!account) throw new Error('@CurrentAccount() needs a /studio or /admin route that requires a session');
   return account;
 });
 

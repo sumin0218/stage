@@ -1,12 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AuthFacade, type ClubMember, type ClubRole } from '../auth/auth.facade.js';
+import { AuthFacade, type ClubLeadership, type ClubMember, type ClubRole } from '../auth/auth.facade.js';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { ClubRepository, type ClubRow } from './club.repository.js';
+import { compareClubs } from './domain/club-application.js';
+
+export type AdminClub = ClubRow & Omit<ClubLeadership, 'clubId'>;
 
 // UC-02: clubs and their members. club takes the requests and opens the transaction; members and
 // club roles belong to auth, so those steps go through the auth facade
-// (docs/architecture/contexts.md, 유스케이스 배정).
+// (docs/architecture/contexts.md, 유스케이스 배정). Clubs are made only by approving an application
+// (ClubApplicationService, D13).
 //
 // Checks run in this order: the club exists (404), then the account's role in it (403), then the rule.
 @Injectable()
@@ -17,14 +21,19 @@ export class ClubService {
     @Inject(AuthFacade) private readonly auth: AuthFacade,
   ) {}
 
-  // Any signed-in account may make a club and becomes its first president (D8). UC-30 replaces this
-  // with an application that a STAGE admin approves (D13).
-  create(accountId: string, values: { slug: string; name: string; description: string | null }): Promise<ClubRow> {
+  // GET /admin/clubs: every club with its member count and president, by name. Members and shows
+  // stay out: a STAGE admin holds no right inside a club (D14).
+  listForAdmin(): Promise<AdminClub[]> {
     return this.transactions.run(async () => {
-      const club = await this.clubs.create(values);
-      if (!club) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
-      await this.auth.addFirstPresident(club.clubId, accountId);
-      return club;
+      const clubs = await this.clubs.all();
+      const leadership = new Map((await this.auth.leadershipOf(clubs.map((club) => club.clubId))).map((row) => [row.clubId, row]));
+      return clubs
+        .map((club) => ({
+          ...club,
+          memberCount: leadership.get(club.clubId)?.memberCount ?? 0,
+          president: leadership.get(club.clubId)?.president ?? null,
+        }))
+        .sort(compareClubs);
     });
   }
 

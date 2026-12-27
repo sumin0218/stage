@@ -29,6 +29,13 @@
       "when": 1798383527401,
       "tag": "0003_club_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798387404328,
+      "tag": "0004_club_applications",
+      "breakpoints": true
     }
   ]
 }

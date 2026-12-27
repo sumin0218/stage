@@ -70,11 +70,12 @@ function call(method: Method, url: string, who: Staff, payload?: object) {
 const showsUrl = (clubId: string) => `/studio/clubs/${clubId}/shows`;
 const showUrl = (showId: string) => `/studio/shows/${showId}`;
 
-// A club whose president is owner, with the other accounts as members. UC-02 has its own tests.
+// A club whose president is owner, with the other accounts as members, as an approved application
+// leaves it (D13). UC-02 and UC-30 have their own tests.
 async function club(owner: Staff, ...members: Staff[]) {
-  const response = await call('POST', '/studio/clubs', owner, { slug: `uc04-${hex()}`, name: '랩인' });
-  assert.equal(response.statusCode, 201, response.body);
-  const { clubId } = response.json() as { clubId: string };
+  const [row] = await db().insert(clubs).values({ slug: `uc04-${hex()}`, name: '랩인' }).returning({ clubId: clubs.id });
+  const clubId = row.clubId;
+  await db().insert(clubMembers).values({ clubId, accountId: owner.accountId, role: 'PRESIDENT' });
   for (const member of members) {
     const added = await call('POST', `/studio/clubs/${clubId}/members`, owner, { email: member.email });
     assert.equal(added.statusCode, 201, added.body);

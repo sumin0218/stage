@@ -1,6 +1,6 @@
-// UC-02 without a database: who may change members, the president, officer and last-lead rules,
-// member order and value formats.
-// test/db/club.test.ts covers the routes against PostgreSQL, races included.
+// UC-02 and UC-30 without a database: who may change members, the president, officer and last-lead
+// rules, member order, value formats, school emails and application decisions.
+// test/db/club.test.ts and test/db/club-application.test.ts cover the routes against PostgreSQL, races included.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -13,6 +13,9 @@ import {
   showsLedOnlyBy,
   type ClubRoleName,
 } from '../src/auth/domain/club-roles.js';
+import { isSchoolEmail } from '../src/auth/domain/school-email.js';
+import { needsSession } from '../src/auth/session.guard.js';
+import { compareClubs, decisionRefusal } from '../src/club/domain/club-application.js';
 import { emailField, slugField } from '../src/common/validation.js';
 
 test('officers add and expel members; only the president names officers and hands over', () => {
@@ -98,4 +101,38 @@ test('slugs are lowercase words joined by single hyphens, at most 60 characters'
 test('emails are trimmed and lowercased', () => {
   assert.equal(emailField.parse('  Staff@Example.COM '), 'staff@example.com');
   assert.ok(!emailField.safeParse('not-an-email').success);
+});
+
+test('UC-30: school emails end in .ac.kr with a school name before it', () => {
+  for (const email of ['student@khu.ac.kr', 'a.b-c@mail.snu.ac.kr', 'x@stage-test.ac.kr']) {
+    assert.equal(isSchoolEmail(email), true, email);
+  }
+  for (const email of ['student@gmail.com', 'student@ac.kr', 'student@khu.ac.kr.example.com', 'student@khu.ac.krx', '@khu.ac.kr']) {
+    assert.equal(isSchoolEmail(email), false, email);
+  }
+});
+
+test('R44: only a pending application is decided', () => {
+  assert.equal(decisionRefusal('PENDING'), undefined);
+  assert.equal(decisionRefusal('APPROVED'), 'APPLICATION_DECIDED');
+  assert.equal(decisionRefusal('REJECTED'), 'APPLICATION_DECIDED');
+});
+
+test('the admin club list goes by Korean name, then by slug', () => {
+  const list = [
+    { name: '랩인', slug: 'rap-in-b' },
+    { name: '밴드부', slug: 'band' },
+    { name: '랩인', slug: 'rap-in-a' },
+    { name: '가람', slug: 'garam' },
+  ].sort(compareClubs);
+  assert.deepEqual(list.map((club) => club.slug), ['garam', 'rap-in-a', 'rap-in-b', 'band']);
+});
+
+test('studio and admin routes need a session; public and health routes do not', () => {
+  for (const url of ['/studio', '/studio/me', '/admin', '/admin/club-applications', '/admin/clubs']) {
+    assert.equal(needsSession(url), true, url);
+  }
+  for (const url of [undefined, '/public/clubs/:clubSlug/shows/:showSlug', '/readyz', '/administer', '/studios']) {
+    assert.equal(needsSession(url), false, String(url));
+  }
 });

@@ -1,5 +1,9 @@
-import { boolean, foreignKey, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
-import { createdAt, id, slugCheck, updatedAt } from '../database/columns.js';
+import { sql } from 'drizzle-orm';
+import { boolean, check, foreignKey, index, pgEnum, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { accounts } from '../auth/auth.schema.js';
+import { createdAt, id, slugCheck, timestamptz, updatedAt } from '../database/columns.js';
+
+export const clubApplicationStatus = pgEnum('club_application_status', ['PENDING', 'APPROVED', 'REJECTED']);
 
 export const clubs = pgTable(
   'clubs',
@@ -12,6 +16,59 @@ export const clubs = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [unique('clubs_slug_key').on(t.slug), slugCheck('clubs_slug_check', t.slug)],
+);
+
+// A request to register a club, decided once by a STAGE admin (UC-30, R42–R44). Approving makes the
+// club and its president in the same transaction. school_email and note are for the applicant and
+// STAGE admins only (docs/architecture/erd.md, 개인정보).
+export const clubApplications = pgTable(
+  'club_applications',
+  {
+    id: id(),
+    accountId: uuid().notNull(),
+    slug: text().notNull(),
+    name: text().notNull(),
+    description: text(),
+    schoolName: text().notNull(),
+    schoolEmail: text().notNull(),
+    officialLink: text().notNull(),
+    note: text().notNull(),
+    status: clubApplicationStatus().notNull().default('PENDING'),
+    rejectReason: text(),
+    decidedByAccountId: uuid(),
+    decidedAt: timestamptz(),
+    clubId: uuid(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: 'club_applications_account_id_fkey', columns: [t.accountId], foreignColumns: [accounts.id] }),
+    foreignKey({
+      name: 'club_applications_decided_by_account_id_fkey',
+      columns: [t.decidedByAccountId],
+      foreignColumns: [accounts.id],
+    }),
+    foreignKey({ name: 'club_applications_club_id_fkey', columns: [t.clubId], foreignColumns: [clubs.id] }),
+    // R42: one pending application per account. R43: a slug is held by one pending application.
+    uniqueIndex('club_applications_account_id_key').on(t.accountId).where(sql`${t.status} = 'PENDING'`),
+    uniqueIndex('club_applications_slug_key').on(t.slug).where(sql`${t.status} = 'PENDING'`),
+    unique('club_applications_club_id_key').on(t.clubId),
+    slugCheck('club_applications_slug_check', t.slug),
+    // R44: the decision columns match the status.
+    check(
+      'club_applications_status_check',
+      sql`(${t.status} = 'PENDING' AND ${t.decidedByAccountId} IS NULL AND ${t.decidedAt} IS NULL AND ${t.clubId} IS NULL)
+        OR (${t.status} = 'APPROVED' AND ${t.decidedByAccountId} IS NOT NULL AND ${t.decidedAt} IS NOT NULL AND ${t.clubId} IS NOT NULL)
+        OR (${t.status} = 'REJECTED' AND ${t.decidedByAccountId} IS NOT NULL AND ${t.decidedAt} IS NOT NULL AND ${t.clubId} IS NULL)`,
+    ),
+    check('club_applications_reject_reason_check', sql`(${t.status} = 'REJECTED') = (${t.rejectReason} IS NOT NULL)`),
+    check(
+      'club_applications_school_email_check',
+      sql`${t.schoolEmail} = lower(${t.schoolEmail}) AND ${t.schoolEmail} LIKE '%_@%_.ac.kr'`,
+    ),
+    check('club_applications_official_link_check', sql`${t.officialLink} LIKE 'https://%'`),
+    index('club_applications_status_created_at_idx').on(t.status, t.createdAt),
+    index('club_applications_account_id_idx').on(t.accountId),
+  ],
 );
 
 export const artists = pgTable(

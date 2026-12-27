@@ -4,7 +4,16 @@ import { TransactionService } from '../database/transaction.service.js';
 import { NotificationFacade } from '../notification/notification.facade.js';
 import { AccountRepository } from './account.repository.js';
 import { retryAfterSeconds, verification } from './domain/limits.js';
-import { newVerificationCode, newVerificationToken, slowHash, slowHashMatches, tokenHash } from './secrets.js';
+import { isSchoolEmail } from './domain/school-email.js';
+import {
+  hashesEqual,
+  newVerificationCode,
+  newVerificationToken,
+  slowHash,
+  slowHashMatches,
+  tokenHash,
+  verificationIdOf,
+} from './secrets.js';
 import { VerificationRepository, type VerificationPurpose } from './verification.repository.js';
 
 export interface VerificationStarted {
@@ -43,6 +52,31 @@ export class EmailVerificationService {
       if (await this.accounts.exists(email)) throw new AppError('EMAIL_ALREADY_REGISTERED');
       return this.start('ACCOUNT', email, code, codeHash);
     });
+  }
+
+  // UC-30 step 2: a signed-in applicant proves a school email. Any account may ask; the email need not
+  // be its account email.
+  async requestForSchool(email: string): Promise<VerificationStarted> {
+    if (!isSchoolEmail(email)) throw new AppError('NOT_SCHOOL_EMAIL');
+    const code = newVerificationCode();
+    const codeHash = await slowHash(code);
+    return this.transactions.run(() => this.start('SCHOOL', email, code, codeHash));
+  }
+
+  // UC-30: the school token is used once, in the transaction that files the application (R5). If that
+  // transaction rolls back, the token stays usable until it expires. An unknown, ended or malformed
+  // token is VERIFICATION_EXPIRED, not 401: the session is still good.
+  async useSchoolToken(verificationToken: string): Promise<string> {
+    if (!this.transactions.active) throw new Error('useSchoolToken() must be called inside run()');
+    const verificationId = verificationIdOf(verificationToken);
+    if (!verificationId) throw new AppError('VERIFICATION_EXPIRED');
+    const confirmed = await this.verifications.findConfirmed(verificationId, 'SCHOOL');
+    if (!confirmed || !hashesEqual(confirmed.tokenHash, tokenHash(verificationToken))) {
+      throw new AppError('VERIFICATION_EXPIRED');
+    }
+    const email = await this.verifications.endConfirmed(verificationId, 'SCHOOL');
+    if (!email) throw new AppError('VERIFICATION_EXPIRED');
+    return email;
   }
 
   // R5: five attempts within ten minutes, and one success.

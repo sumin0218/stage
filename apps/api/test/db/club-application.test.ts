@@ -1,0 +1,557 @@
+// UC-30 against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db).
+// Most tests run inside one run() that ends by throwing, so nothing is left behind: the requests made
+// with app.inject join that transaction. Races need committed rows and separate transactions: those
+// tests delete what they made, outbox events included, so the outbox tests still start clean.
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { after, test } from 'node:test';
+import { and, eq, inArray, like, or, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { createApp } from '../../src/app.js';
+import { newSessionToken, newVerificationToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
+import { requireDatabaseUrl } from '../../src/config.js';
+import {
+  accounts,
+  accountSessions,
+  clubApplications,
+  clubMembers,
+  clubs,
+  emailVerifications,
+  outboxEvents,
+  stageAdmins,
+} from '../../src/database/schema.js';
+import { TransactionService } from '../../src/database/transaction.service.js';
+import { uuidv7 } from '../../src/database/uuid.js';
+
+requireDatabaseUrl();
+const app = await createApp(undefined, { logger: false });
+await app.init();
+await (app.getHttpAdapter().getInstance() as FastifyInstance).ready();
+const transactions = app.get(TransactionService);
+const db = () => transactions.executor();
+after(() => app.close());
+
+class Rollback extends Error {
+  constructor() {
+    super('rollback');
+  }
+}
+
+async function rolledBack(work: () => Promise<void>) {
+  await assert.rejects(
+    transactions.run(async () => {
+      await work();
+      throw new Rollback();
+    }),
+    Rollback,
+  );
+}
+
+const hex = () => randomBytes(5).toString('hex');
+const passwordHash = await slowHash('correct horse battery');
+const schoolEmail = () => `uc30-${hex()}@stage-test.ac.kr`;
+
+interface Staff {
+  accountId: string;
+  email: string;
+  name: string;
+  token?: string;
+}
+
+async function staff(name: string): Promise<Staff & { token: string }> {
+  const email = `uc30-${hex()}@example.com`;
+  const [row] = await db().insert(accounts).values({ email, name, passwordHash }).returning({ id: accounts.id });
+  const token = newSessionToken();
+  await db().insert(accountSessions).values({
+    accountId: row.id,
+    tokenHash: tokenHash(token),
+    expiresAt: sql`statement_timestamp() + interval '30 days'`,
+  });
+  return { accountId: row.id, email, name, token };
+}
+
+// D14: the admin:grant command writes this row; tests write it directly.
+async function makeAdmin(who: Staff) {
+  await db().insert(stageAdmins).values({ accountId: who.accountId });
+}
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+function call(method: Method, url: string, who: Staff | undefined, payload?: object) {
+  const headers = who?.token ? { authorization: `Bearer ${who.token}` } : undefined;
+  return app.inject({ method, url, payload, headers });
+}
+
+function expectProblem(response: { statusCode: number; json: () => unknown; body: string }, status: number, code: string) {
+  assert.equal(response.statusCode, status, response.body);
+  assert.equal((response.json() as { code: string }).code, code);
+  return response.json() as Record<string, unknown>;
+}
+
+const statuses = (responses: { statusCode: number }[]) =>
+  responses.map((response) => response.statusCode).sort((a, b) => a - b);
+
+// The code the worker would mail, read from the outbox like the inbox would show it.
+async function sentCode(email: string): Promise<string> {
+  const [row] = await db()
+    .select({ payload: outboxEvents.payload })
+    .from(outboxEvents)
+    .where(and(eq(outboxEvents.kind, 'EMAIL_VERIFICATION'), sql`${outboxEvents.payload}->>'to' = ${email}`))
+    .orderBy(sql`${outboxEvents.id} DESC`)
+    .limit(1);
+  assert.ok(row, `a verification mail to ${email}`);
+  assert.equal((row.payload as { purpose: string }).purpose, 'SCHOOL');
+  return (row.payload as { verificationCode: string }).verificationCode;
+}
+
+// UC-30 step 2 through the API.
+async function verifySchool(who: Staff, email: string): Promise<string> {
+  const started = await call('POST', '/studio/school-verifications', who, { email });
+  assert.equal(started.statusCode, 202, started.body);
+  const { verificationId } = started.json() as { verificationId: string };
+  const confirmed = await call('POST', `/studio/school-verifications/${verificationId}/confirm`, who, {
+    verificationCode: await sentCode(email.trim().toLowerCase()),
+  });
+  assert.equal(confirmed.statusCode, 200, confirmed.body);
+  return (confirmed.json() as { verificationToken: string }).verificationToken;
+}
+
+// A confirmed verification made directly, for the tests that need many tokens.
+async function confirmedToken(email: string, purpose: 'SCHOOL' | 'ACCOUNT' = 'SCHOOL'): Promise<string> {
+  const id = uuidv7();
+  const token = newVerificationToken(id);
+  await db().insert(emailVerifications).values({
+    id,
+    purpose,
+    email,
+    secretHash: tokenHash(token),
+    verifiedAt: sql`statement_timestamp()`,
+    expiresAt: sql`statement_timestamp() + interval '30 minutes'`,
+  });
+  return token;
+}
+
+const form = (slug: string, overrides: object = {}) => ({
+  slug,
+  name: '랩인',
+  description: '경희대 힙합 동아리',
+  schoolName: '경희대학교',
+  officialLink: 'https://instagram.com/rapin_khu',
+  note: '회장, 2027년 1학기',
+  ...overrides,
+});
+
+const apply = (who: Staff, token: string, slug: string, overrides: object = {}) =>
+  call('POST', '/studio/club-applications', who, { ...form(slug, overrides), schoolVerificationToken: token });
+
+async function filed(who: Staff, slug: string) {
+  const response = await apply(who, await confirmedToken(schoolEmail()), slug);
+  assert.equal(response.statusCode, 201, response.body);
+  return response.json() as { applicationId: string; slug: string };
+}
+
+const applicationUrl = (id: string) => `/admin/club-applications/${id}`;
+
+async function decisionMails(email: string) {
+  const rows = await db()
+    .select({ payload: outboxEvents.payload })
+    .from(outboxEvents)
+    .where(and(eq(outboxEvents.kind, 'CLUB_APPLICATION_DECIDED'), sql`${outboxEvents.payload}->>'to' = ${email}`));
+  return rows.map((row) => row.payload);
+}
+
+async function presidents(clubId: string) {
+  const rows = await db()
+    .select({ accountId: clubMembers.accountId })
+    .from(clubMembers)
+    .where(and(eq(clubMembers.clubId, clubId), eq(clubMembers.role, 'PRESIDENT')));
+  return rows.map((row) => row.accountId);
+}
+
+test('UC-30: an account applies with a school email, an admin approves, the applicant is the president', async () => {
+  await rolledBack(async () => {
+    const applicant = await staff('손수민');
+    const admin = await staff('운영자');
+    await makeAdmin(admin);
+    assert.equal((await call('GET', '/studio/me', applicant)).json().isStageAdmin, false);
+    assert.equal((await call('GET', '/studio/me', admin)).json().isStageAdmin, true);
+
+    const slug = `uc30-${hex()}`;
+    const school = schoolEmail();
+    const token = await verifySchool(applicant, `  ${school.toUpperCase()} `);
+    const created = await apply(applicant, token, slug, { name: '  랩인  ', note: '  회장, 2027년 1학기 ' });
+    assert.equal(created.statusCode, 201, created.body);
+    const application = created.json();
+    assert.deepEqual(Object.keys(application).sort(), [
+      'applicationId', 'clubId', 'createdAt', 'decidedAt', 'description', 'name', 'note', 'officialLink',
+      'rejectReason', 'schoolEmail', 'schoolName', 'slug', 'status',
+    ]);
+    assert.deepEqual(
+      { ...application, applicationId: undefined, createdAt: undefined },
+      {
+        applicationId: undefined,
+        slug,
+        name: '랩인',
+        description: '경희대 힙합 동아리',
+        schoolName: '경희대학교',
+        schoolEmail: school,
+        officialLink: 'https://instagram.com/rapin_khu',
+        note: '회장, 2027년 1학기',
+        status: 'PENDING',
+        rejectReason: null,
+        clubId: null,
+        createdAt: undefined,
+        decidedAt: null,
+      },
+    );
+    assert.deepEqual((await call('GET', '/studio/club-applications', applicant)).json(), [application]);
+
+    // The admin queue shows the applicant's account, which the decision mail goes to.
+    const queue = (await call('GET', '/admin/club-applications', admin)).json() as { applicationId: string }[];
+    const queued = queue.find((row) => row.applicationId === application.applicationId);
+    assert.deepEqual(queued, {
+      ...application,
+      applicant: { accountId: applicant.accountId, email: applicant.email, name: '손수민' },
+      decidedBy: null,
+    });
+    assert.deepEqual((await call('GET', applicationUrl(application.applicationId), admin)).json(), queued);
+
+    const approved = await call('POST', `${applicationUrl(application.applicationId)}/approve`, admin);
+    assert.equal(approved.statusCode, 200, approved.body);
+    const decision = approved.json();
+    assert.equal(decision.status, 'APPROVED');
+    assert.deepEqual(decision.decidedBy, { accountId: admin.accountId, name: '운영자' });
+    assert.ok(decision.clubId && decision.decidedAt);
+
+    // D13: the club exists with the applicant as its president, and the applicant sees it at home.
+    const clubId = decision.clubId as string;
+    assert.deepEqual(await presidents(clubId), [applicant.accountId]);
+    const home = (await call('GET', '/studio/me', applicant)).json();
+    assert.deepEqual(home.clubs, [{ clubId, slug, name: '랩인', role: 'PRESIDENT' }]);
+    const club = await call('GET', `/studio/clubs/${clubId}`, applicant);
+    assert.equal(club.statusCode, 200, club.body);
+    assert.deepEqual({ ...(club.json() as object), createdAt: undefined }, {
+      clubId, slug, name: '랩인', description: '경희대 힙합 동아리', createdAt: undefined,
+    });
+    // ADR 0008: the school email and the note stay out of club responses.
+    for (const url of [`/studio/clubs/${clubId}`, `/studio/clubs/${clubId}/members`]) {
+      const body = (await call('GET', url, applicant)).body;
+      assert.ok(!body.includes(school) && !body.includes('2027년 1학기'), url);
+    }
+
+    // R35, R44: the result mail was recorded with the decision.
+    assert.deepEqual(await decisionMails(applicant.email), [{ to: applicant.email, clubName: '랩인', status: 'APPROVED' }]);
+
+    const listed = ((await call('GET', '/admin/clubs', admin)).json() as { clubId: string }[]).find((row) => row.clubId === clubId) as object;
+    assert.deepEqual({ ...listed, createdAt: undefined }, {
+      clubId, slug, name: '랩인', createdAt: undefined, memberCount: 1,
+      president: { accountId: applicant.accountId, name: '손수민' },
+    });
+
+    // R44: decided once.
+    const decidedUrl = applicationUrl(application.applicationId);
+    expectProblem(await call('POST', `${decidedUrl}/approve`, admin), 409, 'APPLICATION_DECIDED');
+    expectProblem(await call('POST', `${decidedUrl}/reject`, admin, { reason: '늦은 반려' }), 409, 'APPLICATION_DECIDED');
+    assert.equal((await decisionMails(applicant.email)).length, 1);
+    const approvedList = (await call('GET', '/admin/club-applications?status=APPROVED', admin)).json() as { applicationId: string }[];
+    assert.ok(approvedList.some((row) => row.applicationId === application.applicationId));
+  });
+});
+
+test('UC-30 step 5: a rejection keeps its reason, mails it and frees the account and the slug', async () => {
+  await rolledBack(async () => {
+    const applicant = await staff('손수민');
+    const admin = await staff('운영자');
+    await makeAdmin(admin);
+    const slug = `uc30-${hex()}`;
+    const application = await filed(applicant, slug);
+    const url = applicationUrl(application.applicationId);
+
+    expectProblem(await call('POST', `${url}/reject`, admin, { reason: '   ' }), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('POST', `${url}/reject`, admin, { reason: '가'.repeat(501) }), 400, 'VALIDATION_FAILED');
+    const rejected = await call('POST', `${url}/reject`, admin, { reason: '  공식 계정에서 직책을 확인할 수 없습니다.  ' });
+    assert.equal(rejected.statusCode, 200, rejected.body);
+    assert.deepEqual(
+      [rejected.json().status, rejected.json().rejectReason, rejected.json().clubId],
+      ['REJECTED', '공식 계정에서 직책을 확인할 수 없습니다.', null],
+    );
+    assert.equal((await db().select().from(clubs).where(eq(clubs.slug, slug))).length, 0);
+    assert.deepEqual(await decisionMails(applicant.email), [
+      { to: applicant.email, clubName: '랩인', status: 'REJECTED', rejectReason: '공식 계정에서 직책을 확인할 수 없습니다.' },
+    ]);
+
+    // The applicant sees the reason and files again with the same slug.
+    const again = await filed(applicant, slug);
+    const mine = (await call('GET', '/studio/club-applications', applicant)).json() as { applicationId: string; status: string }[];
+    assert.deepEqual(mine.map((row) => [row.applicationId, row.status]), [
+      [again.applicationId, 'PENDING'],
+      [application.applicationId, 'REJECTED'],
+    ]);
+  });
+});
+
+test('school verification takes .ac.kr addresses only and needs a session', async () => {
+  await rolledBack(async () => {
+    const applicant = await staff('손수민');
+    for (const email of ['uc30@gmail.com', 'uc30@ac.kr', 'uc30@khu.ac.kr.example.com']) {
+      expectProblem(await call('POST', '/studio/school-verifications', applicant, { email }), 422, 'NOT_SCHOOL_EMAIL');
+    }
+    expectProblem(await call('POST', '/studio/school-verifications', applicant, { email: 'not-an-email' }), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('POST', '/studio/school-verifications', undefined, { email: schoolEmail() }), 401, 'UNAUTHENTICATED');
+    expectProblem(
+      await call('POST', `/studio/school-verifications/${uuidv7()}/confirm`, undefined, { verificationCode: '123456' }),
+      401,
+      'UNAUTHENTICATED',
+    );
+    expectProblem(
+      await call('POST', `/studio/school-verifications/${uuidv7()}/confirm`, applicant, { verificationCode: '123456' }),
+      404,
+      'NOT_FOUND',
+    );
+    expectProblem(await call('GET', '/studio/club-applications', undefined), 401, 'UNAUTHENTICATED');
+  });
+});
+
+// The refusal that keeps the token is a committed test below: here every request joins one transaction.
+test('R5: a school token is used once and only for an application', async () => {
+  await rolledBack(async () => {
+    const applicant = await staff('손수민');
+    const token = await confirmedToken(schoolEmail());
+    assert.equal((await apply(applicant, token, `uc30-${hex()}`)).statusCode, 201);
+
+    const other = await staff('다른 신청자');
+    expectProblem(await apply(other, token, `uc30-${hex()}`), 410, 'VERIFICATION_EXPIRED');
+    expectProblem(await apply(other, await confirmedToken(schoolEmail(), 'ACCOUNT'), `uc30-${hex()}`), 410, 'VERIFICATION_EXPIRED');
+    expectProblem(await apply(other, 'not-a-token', `uc30-${hex()}`), 410, 'VERIFICATION_EXPIRED');
+    expectProblem(await apply(other, newVerificationToken(uuidv7()), `uc30-${hex()}`), 410, 'VERIFICATION_EXPIRED');
+  });
+});
+
+test('R42 and R43: one pending application per account; a slug in use by a club or a pending one is refused', async () => {
+  await rolledBack(async () => {
+    const applicant = await staff('손수민');
+    const other = await staff('다른 신청자');
+    const slug = `uc30-${hex()}`;
+    await filed(applicant, slug);
+    expectProblem(await apply(applicant, await confirmedToken(schoolEmail()), `uc30-${hex()}`), 409, 'APPLICATION_PENDING');
+    const pendingSlug = expectProblem(await apply(other, await confirmedToken(schoolEmail()), slug), 409, 'ALREADY_EXISTS');
+    assert.equal(pendingSlug.field, 'slug');
+  });
+});
+
+test('malformed applications are 400 and keep the token', async () => {
+  await rolledBack(async () => {
+    const applicant = await staff('손수민');
+    const token = await confirmedToken(schoolEmail());
+    const cases: [object, string][] = [
+      [{ slug: 'Rap-In' }, 'slug'],
+      [{ name: '   ' }, 'name'],
+      [{ name: '가'.repeat(51) }, 'name'],
+      [{ description: 'a'.repeat(1001) }, 'description'],
+      [{ schoolName: '' }, 'schoolName'],
+      [{ officialLink: 'http://instagram.com/rapin' }, 'officialLink'],
+      [{ officialLink: 'HTTPS://instagram.com/rapin' }, 'officialLink'],
+      [{ officialLink: 'https://' }, 'officialLink'],
+      [{ note: '  ' }, 'note'],
+    ];
+    for (const [overrides, field] of cases) {
+      const slug = 'slug' in overrides ? (overrides.slug as string) : `uc30-${hex()}`;
+      const problem = expectProblem(await apply(applicant, token, slug, overrides), 400, 'VALIDATION_FAILED');
+      assert.ok((problem.errors as { field: string }[]).some((error) => error.field === field), JSON.stringify(overrides));
+    }
+    assert.equal((await apply(applicant, token, `uc30-${hex()}`, { description: '' })).json().description, null);
+  });
+});
+
+test('D14: the admin API is for STAGE admins only, and an admin gets no club rights', async () => {
+  await rolledBack(async () => {
+    const president = await staff('대표');
+    const admin = await staff('운영자');
+    await makeAdmin(admin);
+    const [club] = await db().insert(clubs).values({ slug: `uc30-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
+    await db().insert(clubMembers).values({ clubId: club.id, accountId: president.accountId, role: 'PRESIDENT' });
+    const application = await filed(await staff('신청자'), `uc30-${hex()}`);
+
+    // A club role does not open the admin API, and the target is not looked up first.
+    const routes: [Method, string, object?][] = [
+      ['GET', '/admin/club-applications'],
+      ['GET', applicationUrl(application.applicationId)],
+      ['GET', applicationUrl(uuidv7())],
+      ['POST', `${applicationUrl(application.applicationId)}/approve`],
+      ['POST', `${applicationUrl(uuidv7())}/approve`],
+      ['POST', `${applicationUrl(application.applicationId)}/reject`, { reason: '이유' }],
+      ['GET', '/admin/clubs'],
+    ];
+    for (const [method, url, payload] of routes) {
+      expectProblem(await call(method, url, president, payload), 403, 'FORBIDDEN');
+      expectProblem(await call(method, url, undefined, payload), 401, 'UNAUTHENTICATED');
+    }
+    const [row] = await db().select().from(clubApplications).where(eq(clubApplications.id, application.applicationId));
+    assert.equal(row.status, 'PENDING');
+
+    expectProblem(await call('GET', applicationUrl(uuidv7()), admin), 404, 'NOT_FOUND');
+    expectProblem(await call('POST', `${applicationUrl(uuidv7())}/approve`, admin), 404, 'NOT_FOUND');
+    expectProblem(await call('GET', applicationUrl('not-a-uuid'), admin), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('GET', '/admin/club-applications?status=OPEN', admin), 400, 'VALIDATION_FAILED');
+    // A STAGE admin is not a member of the club.
+    expectProblem(await call('GET', `/studio/clubs/${club.id}/members`, admin), 403, 'FORBIDDEN');
+  });
+});
+
+test('R43: approving a slug that a club took meanwhile changes nothing', async () => {
+  await rolledBack(async () => {
+    const applicant = await staff('손수민');
+    const admin = await staff('운영자');
+    await makeAdmin(admin);
+    const slug = `uc30-${hex()}`;
+    const application = await filed(applicant, slug);
+    // Clubs made before applications existed have no application row (D13).
+    await db().insert(clubs).values({ slug, name: '먼저 생긴 동아리' });
+    const refused = expectProblem(await call('POST', `${applicationUrl(application.applicationId)}/approve`, admin), 409, 'ALREADY_EXISTS');
+    assert.equal(refused.field, 'slug');
+    const [row] = await db().select().from(clubApplications).where(eq(clubApplications.id, application.applicationId));
+    assert.equal(row.status, 'PENDING');
+    assert.deepEqual(await decisionMails(applicant.email), []);
+  });
+});
+
+// The races below commit, so they make their own rows and delete them afterwards.
+const made = { accounts: [] as Staff[], schoolEmails: [] as string[] };
+
+async function committedStaff(name: string) {
+  const who = await staff(name);
+  made.accounts.push(who);
+  return who;
+}
+
+async function committedToken() {
+  const email = schoolEmail();
+  made.schoolEmails.push(email);
+  return confirmedToken(email);
+}
+
+// Registered with t.after in each race test, so it runs before the app closes.
+async function removeCommitted() {
+  const people = made.accounts.splice(0);
+  const emails = [...people.map((who) => who.email), ...made.schoolEmails.splice(0)];
+  const accountIds = people.map((who) => who.accountId);
+  if (emails.length > 0) {
+    await db().delete(outboxEvents).where(inArray(sql`${outboxEvents.payload}->>'to'`, emails));
+    await db().delete(emailVerifications).where(inArray(emailVerifications.email, emails));
+  }
+  if (accountIds.length === 0) return;
+  await db().delete(clubApplications).where(inArray(clubApplications.accountId, accountIds));
+  const raceClubs = (await db().select({ id: clubs.id }).from(clubs).where(like(clubs.slug, 'uc30-race-%'))).map((row) => row.id);
+  if (raceClubs.length > 0) {
+    await db().delete(clubMembers).where(inArray(clubMembers.clubId, raceClubs));
+    await db().delete(clubs).where(inArray(clubs.id, raceClubs));
+  }
+  await db().delete(stageAdmins).where(inArray(stageAdmins.accountId, accountIds));
+  await db().delete(accountSessions).where(inArray(accountSessions.accountId, accountIds));
+  await db().delete(accounts).where(inArray(accounts.id, accountIds));
+}
+
+test('R5: a refused application rolls back and leaves the school token usable', async (t) => {
+  t.after(removeCommitted);
+  const owner = await committedStaff('기존 대표');
+  const applicant = await committedStaff('손수민');
+  const taken = `uc30-race-${hex()}`;
+  const [club] = await db().insert(clubs).values({ slug: taken, name: '기존 동아리' }).returning({ id: clubs.id });
+  await db().insert(clubMembers).values({ clubId: club.id, accountId: owner.accountId, role: 'PRESIDENT' });
+  const token = await committedToken();
+  expectProblem(await apply(applicant, token, taken), 409, 'ALREADY_EXISTS');
+  assert.deepEqual(await db().select().from(clubApplications).where(eq(clubApplications.accountId, applicant.accountId)), []);
+  assert.equal((await apply(applicant, token, `uc30-race-${hex()}`)).statusCode, 201);
+  expectProblem(await apply(owner, token, `uc30-race-${hex()}`), 410, 'VERIFICATION_EXPIRED');
+});
+
+test('R44: approving and rejecting one application at once leave one decision, one club at most and one mail', async (t) => {
+  t.after(removeCommitted);
+  const first = await committedStaff('관리자 1');
+  const second = await committedStaff('관리자 2');
+  await makeAdmin(first);
+  await makeAdmin(second);
+  for (let round = 0; round < 6; round++) {
+    const applicant = await committedStaff(`신청자 ${round}`);
+    const slug = `uc30-race-${hex()}`;
+    const response = await apply(applicant, await committedToken(), slug);
+    assert.equal(response.statusCode, 201, response.body);
+    const url = applicationUrl(response.json().applicationId);
+    const [a, b] = round % 2 === 0 ? [first, second] : [second, first];
+    const responses = await Promise.all([
+      call('POST', `${url}/approve`, a),
+      call('POST', `${url}/reject`, b, { reason: '동시에 반려' }),
+    ]);
+    assert.deepEqual(statuses(responses), [200, 409], `round ${round}: ${responses.map((r) => r.body).join(' ')}`);
+    const loser = responses.find((r) => r.statusCode === 409)!;
+    assert.equal(loser.json().code, 'APPLICATION_DECIDED');
+
+    const [row] = await db().select().from(clubApplications).where(eq(clubApplications.id, response.json().applicationId));
+    const madeClubs = await db().select({ id: clubs.id }).from(clubs).where(eq(clubs.slug, slug));
+    const mails = await decisionMails(applicant.email);
+    assert.equal(mails.length, 1, `round ${round}`);
+    assert.equal((mails[0] as { status: string }).status, row.status);
+    if (row.status === 'APPROVED') {
+      assert.deepEqual(madeClubs.map((club) => club.id), [row.clubId]);
+      assert.deepEqual(await presidents(row.clubId!), [applicant.accountId]);
+    } else {
+      assert.deepEqual(madeClubs, []);
+    }
+  }
+});
+
+test('R43: two accounts asking for one slug at once leave one pending application', async (t) => {
+  t.after(removeCommitted);
+  for (let round = 0; round < 4; round++) {
+    const a = await committedStaff('가람');
+    const b = await committedStaff('나래');
+    const slug = `uc30-race-${hex()}`;
+    const responses = await Promise.all([apply(a, await committedToken(), slug), apply(b, await committedToken(), slug)]);
+    assert.deepEqual(statuses(responses), [201, 409], `round ${round}`);
+    assert.equal(responses.find((r) => r.statusCode === 409)!.json().code, 'ALREADY_EXISTS');
+    const pending = await db()
+      .select()
+      .from(clubApplications)
+      .where(and(eq(clubApplications.slug, slug), eq(clubApplications.status, 'PENDING')));
+    assert.equal(pending.length, 1);
+  }
+});
+
+test('R42: one account applying twice at once leaves one pending application', async (t) => {
+  t.after(removeCommitted);
+  for (let round = 0; round < 4; round++) {
+    const applicant = await committedStaff('손수민');
+    const responses = await Promise.all([
+      apply(applicant, await committedToken(), `uc30-race-${hex()}`),
+      apply(applicant, await committedToken(), `uc30-race-${hex()}`),
+    ]);
+    assert.deepEqual(statuses(responses), [201, 409], `round ${round}`);
+    assert.equal(responses.find((r) => r.statusCode === 409)!.json().code, 'APPLICATION_PENDING');
+    const rows = await db().select().from(clubApplications).where(eq(clubApplications.accountId, applicant.accountId));
+    assert.equal(rows.length, 1);
+  }
+});
+
+test('R43: an application racing the approval of the same slug is refused either way', async (t) => {
+  t.after(removeCommitted);
+  const admin = await committedStaff('관리자');
+  await makeAdmin(admin);
+  for (let round = 0; round < 6; round++) {
+    const first = await committedStaff('먼저 낸 사람');
+    const late = await committedStaff('늦게 낸 사람');
+    const slug = `uc30-race-${hex()}`;
+    const filedFirst = await apply(first, await committedToken(), slug);
+    assert.equal(filedFirst.statusCode, 201, filedFirst.body);
+    const lateToken = await committedToken();
+    const [approved, applied] = await Promise.all([
+      call('POST', `${applicationUrl(filedFirst.json().applicationId)}/approve`, admin),
+      apply(late, lateToken, slug),
+    ]);
+    assert.equal(approved.statusCode, 200, `round ${round}: ${approved.body}`);
+    expectProblem(applied, 409, 'ALREADY_EXISTS');
+    const holders = await db()
+      .select({ id: clubApplications.id })
+      .from(clubApplications)
+      .where(and(eq(clubApplications.slug, slug), or(eq(clubApplications.status, 'PENDING'), eq(clubApplications.status, 'APPROVED'))));
+    assert.equal(holders.length, 1, `round ${round}`);
+  }
+});

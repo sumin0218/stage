@@ -4,6 +4,10 @@ import { defineConfig } from "@playwright/test";
 // The database must be migrated and Mailpit running (docs/operations/README.md, e2e).
 export default defineConfig({
   testDir: "./tests/e2e",
+  // Each spec waits for four or five mails (sign-up and school codes) to pass the outbox and Mailpit,
+  // since a club now needs a STAGE admin and an approved application (UC-30). The longest took 22 s
+  // locally, close to the 30 s default.
+  timeout: 60_000,
   use: { browserName: "chromium", viewport: { width: 390, height: 844 } },
   webServer: [
     { command: "node apps/api/dist/main.js", url: "http://127.0.0.1:8080/actuator/health", env: { PORT: "8080", HOST: "127.0.0.1" }, timeout: 60000 },

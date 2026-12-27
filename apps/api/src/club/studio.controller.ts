@@ -3,36 +3,55 @@ import { z } from 'zod';
 import { isOfficer, type ClubMember } from '../auth/auth.facade.js';
 import { CurrentAccount, type SignedInAccount } from '../common/current-account.js';
 import { emailField, slugField, ZodPipe } from '../common/validation.js';
+import type { ClubApplicationRow } from './club-application.repository.js';
+import { ClubApplicationService } from './club-application.service.js';
 import type { ClubRow } from './club.repository.js';
 import { ClubService } from './club.service.js';
 
-const clubCreateRequest = z.object({
+const clubApplicationRequest = z.object({
   slug: slugField,
   name: z.string().trim().min(1).max(50),
   // Optional; an empty description is stored as none.
   description: z.string().max(1000).trim().optional().transform((value) => value || null),
+  schoolName: z.string().trim().min(1).max(50),
+  // Checked as text first so the stored link starts with https:// exactly (club_applications_official_link_check).
+  officialLink: z.string().trim().max(500).regex(/^https:\/\//).pipe(z.url({ protocol: /^https$/ })),
+  note: z.string().trim().min(1).max(1000),
+  // A malformed token is VERIFICATION_EXPIRED like an ended one, not 400.
+  schoolVerificationToken: z.string(),
 });
 // A new member always starts as a member; the president makes officers (UC-02).
 const memberAddRequest = z.object({ email: emailField });
 const memberRoleRequest = z.object({ role: z.enum(['OFFICER', 'MEMBER']) });
 const uuid = new ZodPipe(z.uuid());
 
-// Clubs and members (UC-02). Roles: ACCOUNT for making a club, CLUB_MEMBER for reading it, OFFICER
-// for adding and expelling members, PRESIDENT for officer changes and the hand-over (openapi.yaml
-// x-stage-roles). The session guard has already checked the session; the service checks the role in
-// the database.
-@Controller('studio/clubs')
-export class ClubStudioController {
-  constructor(@Inject(ClubService) private readonly clubs: ClubService) {}
+// UC-30 for the applicant: file an application and follow it. Any signed-in account (ACCOUNT).
+// Clubs are no longer made here; an approved application makes them (D13).
+@Controller('studio/club-applications')
+export class ClubApplicationStudioController {
+  constructor(@Inject(ClubApplicationService) private readonly applications: ClubApplicationService) {}
 
   @Post()
   @HttpCode(201)
-  async createClub(
+  async createClubApplication(
     @CurrentAccount() account: SignedInAccount,
-    @Body(new ZodPipe(clubCreateRequest)) body: z.output<typeof clubCreateRequest>,
+    @Body(new ZodPipe(clubApplicationRequest)) body: z.output<typeof clubApplicationRequest>,
   ) {
-    return clubResponse(await this.clubs.create(account.accountId, body));
+    return myApplicationResponse(await this.applications.apply(account.accountId, body));
   }
+
+  @Get()
+  async listMyClubApplications(@CurrentAccount() account: SignedInAccount) {
+    return (await this.applications.mine(account.accountId)).map(myApplicationResponse);
+  }
+}
+
+// Clubs and members (UC-02). Roles: CLUB_MEMBER for reading a club, OFFICER for adding and expelling
+// members, PRESIDENT for officer changes and the hand-over (openapi.yaml x-stage-roles). The session
+// guard has already checked the session; the service checks the role in the database.
+@Controller('studio/clubs')
+export class ClubStudioController {
+  constructor(@Inject(ClubService) private readonly clubs: ClubService) {}
 
   @Get(':clubId')
   async getClub(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
@@ -86,6 +105,27 @@ export class ClubStudioController {
   ) {
     await this.clubs.expelMember(clubId, account.accountId, accountId);
   }
+}
+
+// The applicant's own view and the base of the admin view. The school email and the note appear
+// only here and in the admin API (ADR 0008).
+export function myApplicationResponse(application: ClubApplicationRow) {
+  const { applicationId, slug, name, description, schoolName, schoolEmail, officialLink, note, status } = application;
+  return {
+    applicationId,
+    slug,
+    name,
+    description,
+    schoolName,
+    schoolEmail,
+    officialLink,
+    note,
+    status,
+    rejectReason: application.rejectReason,
+    clubId: application.clubId,
+    createdAt: application.createdAt.toISOString(),
+    decidedAt: application.decidedAt?.toISOString() ?? null,
+  };
 }
 
 function clubResponse(club: ClubRow) {

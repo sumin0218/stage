@@ -26,6 +26,9 @@ export const errorCatalog = {
   TARGET_NOT_OFFICER: { status: 409, title: '대표는 임원진에게만 넘길 수 있습니다.' },
   LAST_LEAD: { status: 409, title: '마지막 공연 대표의 역할은 회수하거나 방출할 수 없습니다.' },
   ARTIST_IN_USE: { status: 409, title: '공연 기록이 남은 아티스트는 삭제할 수 없습니다.' },
+  NOT_SCHOOL_EMAIL: { status: 422, title: '.ac.kr로 끝나는 학교 메일만 쓸 수 있습니다.' },
+  APPLICATION_PENDING: { status: 409, title: '결정을 기다리는 동아리 등록 신청이 있습니다.' },
+  APPLICATION_DECIDED: { status: 409, title: '이미 결정한 동아리 등록 신청입니다.' },
 
   // 공연과 큐시트
   INVALID_SHOW_STATUS: { status: 409, title: '지금 공연 상태에서는 할 수 없습니다.' },
