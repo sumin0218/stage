@@ -9,7 +9,7 @@
 - 경로의 리소스 이름은 kebab-case 복수형이다(`/invite-links`, `/check-ins`). 경로 변수와 JSON 필드는 용어 사전의 코드 이름을 camelCase로 쓴다(`{showId}`, `cueSheetVersion`).
 - 공연 페이지와 출연자 페이지만 주소 이름으로 찾는다(`/public/clubs/{clubSlug}/shows/{showSlug}`). 나머지 경로는 응답에 담긴 `showId` 같은 식별자로 부른다.
 - 상태를 바꾸는 명령은 대상 아래의 동사 경로에 POST로 보낸다(`/segments/{segmentId}/start`, `/publish`, `/cancel`). 동사는 용어 사전의 동작 이름이다.
-- QR 토큰, 초대 링크 토큰, 인증 코드, 인증 토큰, 세션 토큰, 이메일은 경로와 쿼리에 넣지 않고 본문이나 헤더로 보낸다. 접근 로그에 남지 않게 하기 위해서다.
+- QR 토큰, 초대 링크 토큰, 가입 링크 토큰, 인증 코드, 인증 토큰, 세션 토큰, 이메일은 API의 경로와 쿼리에 넣지 않고 본문이나 헤더로 보낸다. 접근 로그에 남지 않게 하기 위해서다.
 - 시각은 UTC ISO 8601 문자열(`2026-12-26T10:30:00Z`)이고, 길이와 지연은 초 단위 정수다.
 - 만들면 201, 명령과 조회는 200, 지우면 204로 답한다. 요청 키나 인증 이메일로 이미 있던 티켓을 돌려줄 때는 200이다.
 - 목록은 예매 명단만 커서로 나눈다(`cursor`, `limit`, `nextCursor`). 나머지 목록은 공연 하나 크기라 한 번에 준다.
@@ -25,6 +25,7 @@
 | STAGE 관리자 | 운영진과 같은 세션 토큰 | `/admin` 경로 | 운영진과 같다 |
 | 계정을 만드는 사람 | 이메일 인증으로 받은 인증 토큰 | 계정 만들기 요청의 본문 | 인증 코드를 확인한 뒤 30분 |
 | 동아리 등록 신청자 | 학교 메일 인증으로 받은 인증 토큰 | 동아리 등록 신청 요청의 본문. 세션 토큰도 함께 담는다 | 인증 코드를 확인한 뒤 30분. 신청을 넣으면 끝난다 |
+| 가입 링크로 들어오는 계정 | 임원진이 단체 대화방에 올린 가입 링크의 토큰 | 가입 링크 확인과 들어오기 요청의 본문. 세션 토큰도 함께 담는다 | 임원진이 끄거나 새 링크를 만들 때까지 |
 
 ### 이메일 인증
 
@@ -138,6 +139,7 @@ sequenceDiagram
 | `NOT_SCHOOL_EMAIL` | 422 | `.ac.kr`로 끝나지 않는 주소로 학교 메일 인증을 요청한다(UC-30) | — |
 | `APPLICATION_PENDING` | 409 | 대기 중인 동아리 등록 신청이 있는 계정이 또 신청한다(R42) | — |
 | `APPLICATION_DECIDED` | 409 | 이미 승인했거나 반려한 신청을 결정하려 한다(R44) | — |
+| `JOIN_LINK_DISABLED` | 410 | 임원진이 끄거나 새 링크로 바꾼 가입 링크로 확인하거나 들어오려 한다(R40) | — |
 
 공연과 큐시트
 
@@ -297,12 +299,17 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | --- | --- | --- | --- |
 | `POST /studio/club-applications` | 동아리 등록 신청 | `ACCOUNT` | UC-30 |
 | `GET /studio/club-applications` | 내 동아리 등록 신청 | `ACCOUNT` | UC-30 |
+| `POST /studio/join-links/lookup` | 가입 링크 확인 | `ACCOUNT` | UC-29 |
+| `POST /studio/join-links/join` | 가입 링크로 들어오기 | `ACCOUNT` | UC-29 |
 | `GET /studio/clubs/{clubId}` | 동아리 정보 | `CLUB_MEMBER` | UC-02 |
 | `GET /studio/clubs/{clubId}/members` | 구성원 목록 | `CLUB_MEMBER` | UC-02 |
 | `POST /studio/clubs/{clubId}/members` | 구성원 추가(부원으로) | `OFFICER` | UC-02 |
 | `PATCH /studio/clubs/{clubId}/members/{accountId}` | 임원진 지정·해제 | `PRESIDENT` | UC-02 |
 | `DELETE /studio/clubs/{clubId}/members/{accountId}` | 부원 방출 | `OFFICER` | UC-02 |
 | `POST /studio/clubs/{clubId}/members/{accountId}/hand-over` | 대표 넘기기 | `PRESIDENT` | UC-02 |
+| `GET /studio/clubs/{clubId}/join-link` | 켜진 가입 링크 | `OFFICER` | UC-29 |
+| `POST /studio/clubs/{clubId}/join-link` | 가입 링크 만들기. 켜진 링크는 끈다 | `OFFICER` | UC-29 |
+| `DELETE /studio/clubs/{clubId}/join-link` | 가입 링크 끄기 | `OFFICER` | UC-29 |
 | `GET /studio/clubs/{clubId}/artists` | 아티스트 목록 | `CLUB_MEMBER` | UC-03 |
 | `POST /studio/clubs/{clubId}/artists` | 아티스트 등록 | `OFFICER` | UC-03 |
 | `PATCH /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 수정 | `OFFICER` | UC-03 |
@@ -310,6 +317,8 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 
 - 동아리는 등록 신청이 승인될 때 만들어진다. 동아리를 바로 만드는 경로는 없다(D13).
 - 내 신청은 최근 순이다. 학교 메일과 신청 메모는 신청자 본인의 응답과 관리자 API에만 담고 동아리 응답에는 넣지 않는다([ADR 0008](../adr/0008-club-registration.md)).
+- 켜진 가입 링크는 동아리마다 하나라 `/cue-sheet`처럼 단수 경로다(R40). 토큰은 만들 때 응답에만 담고 서버에는 SHA-256 해시만 남긴다. 그래서 켜진 링크 보기에는 토큰이 없고, 잃어버리면 새로 만든다([ERD](erd.md#표기-규칙)).
+- 들어오기는 새로 부원이 되면 201, 이미 구성원이면 역할을 바꾸지 않고 200이다. 없는 토큰은 404, 꺼진 링크는 410 `JOIN_LINK_DISABLED`다.
 
 ### 관리자 `club`
 

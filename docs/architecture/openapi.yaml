@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 큐시트 버전, 실시간 진행 화면의 규칙은 docs/architecture/api.md에 있다.
@@ -793,6 +793,82 @@ paths:
                   $ref: '#/components/schemas/MyClubApplication'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /studio/join-links/lookup:
+    post:
+      tags: [club]
+      operationId: lookupClubJoinLink
+      summary: 가입 링크 확인
+      description: 가입 링크를 연 화면이 어느 동아리의 링크인지, 내가 이미 그 동아리의 구성원인지 확인한다. 토큰은 본문으로 보낸다(UC-29).
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClubJoinTokenRequest'
+      responses:
+        '200':
+          description: 가입 링크의 동아리
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubJoinLinkPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: JOIN_LINK_DISABLED. 임원진이 끄거나 새 링크로 바꾼 가입 링크다
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /studio/join-links/join:
+    post:
+      tags: [club]
+      operationId: joinClub
+      summary: 가입 링크로 들어오기
+      description: |
+        켜진 가입 링크로 그 동아리의 부원이 된다. 이미 구성원이면 역할을 바꾸지 않고 지금 역할을 200으로 준다.
+        방출된 계정도 켜진 링크로 다시 들어온다. 구성원 변경 잠금을 얻은 뒤 링크가 켜져 있는지 본다(UC-29, R40).
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClubJoinTokenRequest'
+      responses:
+        '200':
+          description: 이미 구성원이다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubJoinResult'
+        '201':
+          description: 이 요청에서 부원이 됐다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubJoinResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: JOIN_LINK_DISABLED. 임원진이 끄거나 새 링크로 바꾼 가입 링크다
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
   /studio/clubs/{clubId}:
     get:
       tags: [club]
@@ -981,6 +1057,74 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+  /studio/clubs/{clubId}/join-link:
+    get:
+      tags: [club]
+      operationId: getClubJoinLink
+      summary: 켜진 가입 링크
+      description: |
+        켜진 가입 링크를 언제 누가 만들었는지 본다. 토큰은 만들 때 한 번만 응답에 담고 해시만 저장하므로 여기에는 없다.
+        켜진 링크가 없으면 404다(UC-29).
+      security:
+        - staffSession: []
+      x-stage-roles: [OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+      responses:
+        '200':
+          description: 켜진 가입 링크
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubJoinLink'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [club]
+      operationId: createClubJoinLink
+      summary: 가입 링크 만들기
+      description: |
+        새 가입 링크를 만든다. 켜진 링크가 있으면 같은 트랜잭션에서 먼저 끈다. 동아리마다 켜진 링크는 하나다(R40).
+        토큰은 이 응답에만 있다. 잃어버리면 새로 만든다(UC-29).
+      security:
+        - staffSession: []
+      x-stage-roles: [OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+      responses:
+        '201':
+          description: 새 가입 링크와 토큰
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubJoinLinkCreated'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [club]
+      operationId: disableClubJoinLink
+      summary: 가입 링크 끄기
+      description: 켜진 가입 링크를 끈다. 끈 링크로는 들어오지 못하고, 링크는 끈 시각과 함께 남는다(UC-29, R40).
+      security:
+        - staffSession: []
+      x-stage-roles: [OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+      responses:
+        '204':
+          description: 껐다
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /studio/clubs/{clubId}/artists:
     get:
       tags: [club]
@@ -2558,6 +2702,7 @@ components:
         - NOT_SCHOOL_EMAIL
         - APPLICATION_PENDING
         - APPLICATION_DECIDED
+        - JOIN_LINK_DISABLED
         - INVALID_SHOW_STATUS
         - PUBLISH_REQUIREMENTS_MISSING
         - TICKETING_MODE_LOCKED
@@ -3443,6 +3588,56 @@ components:
           type: string
           description: OFFICER는 임원진 지정, MEMBER는 해제. 대표는 넘기기로만 바뀐다
           enum: [OFFICER, MEMBER]
+    ClubJoinLink:
+      type: object
+      description: 켜진 가입 링크. 토큰은 담지 않는다
+      required: [joinLinkId, createdAt, createdBy]
+      properties:
+        joinLinkId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          description: 링크를 만든 임원진
+          allOf:
+            - $ref: '#/components/schemas/StaffRef'
+    ClubJoinLinkCreated:
+      allOf:
+        - $ref: '#/components/schemas/ClubJoinLink'
+        - type: object
+          required: [token]
+          properties:
+            token:
+              description: 가입 링크 토큰. 이 응답에만 담고 서버에는 SHA-256 해시만 남긴다
+              allOf:
+                - $ref: '#/components/schemas/SecretToken'
+    ClubJoinTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          $ref: '#/components/schemas/SecretToken'
+    ClubJoinLinkPreview:
+      type: object
+      required: [club, role]
+      properties:
+        club:
+          $ref: '#/components/schemas/Club'
+        role:
+          description: 이미 구성원이면 그 역할, 아니면 비어 있다
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ClubRole'
+    ClubJoinResult:
+      type: object
+      required: [club, role]
+      properties:
+        club:
+          $ref: '#/components/schemas/Club'
+        role:
+          $ref: '#/components/schemas/ClubRole'
     ArtistCreateRequest:
       type: object
       required: [slug, name]
