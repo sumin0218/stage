@@ -1,24 +1,25 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { alertWith, apiSession, callApi, logIn, noSideScroll, signUp, studio } from "./helpers";
+import { alertWith, apiSession, callApi, logIn, noSideScroll, registerClub, signUp, stageAdmin, studio } from "./helpers";
 
-// UC-04 end to end: the president makes a show from the club page, opens it from the home list and
-// changes its basic info; an officer opens and changes it without a show role. Needs a migrated
-// database and Mailpit (docs/operations/README.md, e2e).
+// UC-04 end to end: the president of a registered club (UC-30) makes a show from the club page, opens
+// it from the home list and changes its basic info; an officer opens and changes it without a show
+// role. Needs a migrated database, the built API and Mailpit (docs/operations/README.md, e2e).
 
 test("UC-04: make a show, open it from my show list and change its basic info", async ({ page, browser }) => {
+  const admin = await stageAdmin();
   const owner = await signUp("공연 만든 대표", "show-owner");
   const clubSlug = `e2e-${randomBytes(4).toString("hex")}`;
   const showSlug = `spring-${randomBytes(4).toString("hex")}`;
+  const clubId = await registerClub(owner, admin.token, { name: "E2E 공연 동아리", slug: clubSlug });
+  const clubUrl = `${studio}/clubs/${clubId}`;
 
   await logIn(page, owner);
   await expect(page.getByText("역할을 받은 공연이 없어요.", { exact: false })).toBeVisible();
-  await page.getByRole("link", { name: "동아리 만들기" }).click();
-  await page.getByLabel("동아리 이름").fill("E2E 공연 동아리");
-  await page.getByLabel("주소 이름").fill(clubSlug);
-  await page.getByRole("button", { name: "동아리 만들기" }).click();
-  await expect(page.getByRole("heading", { name: "E2E 공연 동아리" })).toBeVisible();
-  const clubUrl = page.url();
+  await page.getByRole("link", { name: "E2E 공연 동아리" }).click();
+  // The home card has the same heading, so wait for the club page itself.
+  await expect(page).toHaveURL(clubUrl);
+  await expect(page.getByRole("heading", { name: "E2E 공연 동아리", level: 1 })).toBeVisible();
 
   // Make the show. The date is Korea time.
   await page.getByRole("link", { name: "공연 만들기" }).click();
