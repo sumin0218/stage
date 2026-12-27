@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.4.0
+  version: 0.5.0
   description: |
-    관객 API(`/public`)와 운영 API(`/studio`)의 계약이다. 경로, 인증, 오류 코드, 요청 키,
-    큐시트 버전, 실시간 진행 화면의 규칙은 docs/architecture/api.md에 있다.
-    운영 경로의 `x-stage-roles`는 그 가운데 하나만 있으면 되는 역할이다.
+    관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
+    요청 키, 큐시트 버전, 실시간 진행 화면의 규칙은 docs/architecture/api.md에 있다.
+    운영 경로와 관리자 경로의 `x-stage-roles`는 그 가운데 하나만 있으면 되는 역할이다.
 servers:
   - url: http://127.0.0.1:8080
     description: 로컬 API
@@ -577,6 +577,82 @@ paths:
                 $ref: '#/components/schemas/Me'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /studio/school-verifications:
+    post:
+      tags: [auth]
+      operationId: requestSchoolVerification
+      summary: 학교 메일 인증 코드 보내기
+      description: 동아리 등록 신청에 쓸 학교 메일로 인증 코드를 보낸다. `.ac.kr`로 끝나는 주소만 받는다(UC-30).
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationRequest'
+      responses:
+        '202':
+          description: 인증 메일을 보낼 발송 대기 이벤트를 기록했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailVerificationStarted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: NOT_SCHOOL_EMAIL
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /studio/school-verifications/{verificationId}/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmSchoolVerification
+      summary: 학교 메일 인증 코드 확인
+      description: 동아리 등록 신청에 한 번 쓰는 인증 토큰을 받는다(UC-30, R5).
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      parameters:
+        - $ref: '#/components/parameters/VerificationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationConfirmRequest'
+      responses:
+        '200':
+          description: 동아리 등록 신청에 쓰는 인증 토큰
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationToken'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: VERIFICATION_EXPIRED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: VERIFICATION_CODE_MISMATCH
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
   /studio/shows/{showId}/staff:
     get:
       tags: [auth]
@@ -658,12 +734,14 @@ paths:
                 $ref: '#/components/schemas/StudioProblem'
 
   # 운영 API: 동아리
-  /studio/clubs:
+  /studio/club-applications:
     post:
       tags: [club]
-      operationId: createClub
-      summary: 동아리 만들기
-      description: 만든 계정이 첫 구성원이자 대표가 된다(D8). 동아리 등록 신청과 승인(UC-30, D13)으로 바뀐다.
+      operationId: createClubApplication
+      summary: 동아리 등록 신청
+      description: |
+        학교 메일 인증 토큰과 함께 신청을 대기 상태로 넣는다. 인증 토큰은 한 번만 쓴다(R5).
+        대기 중인 신청이 있는 계정(R42)과, 동아리나 다른 대기 중 신청이 쓰는 주소 이름(R43)은 받지 않는다(UC-30).
       security:
         - staffSession: []
       x-stage-roles: [ACCOUNT]
@@ -672,24 +750,49 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ClubCreateRequest'
+              $ref: '#/components/schemas/ClubApplicationCreateRequest'
       responses:
         '201':
-          description: 만든 동아리
+          description: 넣은 신청
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Club'
+                $ref: '#/components/schemas/MyClubApplication'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          description: ALREADY_EXISTS(slug)
+          description: APPLICATION_PENDING, ALREADY_EXISTS(slug)
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+        '410':
+          description: VERIFICATION_EXPIRED. 학교 메일 인증 토큰이 만료됐거나 이미 썼다
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+    get:
+      tags: [club]
+      operationId: listMyClubApplications
+      summary: 내 동아리 등록 신청
+      description: 내가 낸 신청을 최근 순으로 준다. 반려된 신청은 이유와 함께 남는다(UC-30).
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      responses:
+        '200':
+          description: 내 신청
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MyClubApplication'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /studio/clubs/{clubId}:
     get:
       tags: [club]
@@ -1002,6 +1105,153 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+
+  # 관리자 API
+  /admin/club-applications:
+    get:
+      tags: [club]
+      operationId: listClubApplications
+      summary: 동아리 등록 신청 목록
+      description: 정한 상태의 신청을 오래된 순으로 준다. 상태를 빼면 대기 중인 신청이다(UC-30).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ClubApplicationStatus'
+      responses:
+        '200':
+          description: 신청
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminClubApplication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/club-applications/{applicationId}:
+    get:
+      tags: [club]
+      operationId: getClubApplication
+      summary: 동아리 등록 신청 상세
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      responses:
+        '200':
+          description: 신청
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminClubApplication'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/club-applications/{applicationId}/approve:
+    post:
+      tags: [club]
+      operationId: approveClubApplication
+      summary: 동아리 등록 승인
+      description: |
+        한 트랜잭션에서 동아리를 만들고 신청자를 대표로 넣고 결정을 적고 결과 메일을 남긴다(D13, R44).
+        그 사이 같은 주소 이름의 동아리가 생겼으면 ALREADY_EXISTS다. 이유를 적어 반려한다.
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      responses:
+        '200':
+          description: 승인한 신청. `clubId`가 만든 동아리다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminClubApplication'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: APPLICATION_DECIDED, ALREADY_EXISTS(slug)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /admin/club-applications/{applicationId}/reject:
+    post:
+      tags: [club]
+      operationId: rejectClubApplication
+      summary: 동아리 등록 반려
+      description: 반려 이유를 적고 결과 메일을 남긴다(R44). 신청자는 고쳐서 새로 신청한다.
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClubApplicationRejectRequest'
+      responses:
+        '200':
+          description: 반려한 신청
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminClubApplication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: APPLICATION_DECIDED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /admin/clubs:
+    get:
+      tags: [club]
+      operationId: listAdminClubs
+      summary: 동아리 목록
+      description: STAGE에 등록된 모든 동아리를 이름 순으로 준다. 구성원과 공연 내용은 담지 않는다(D14).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      responses:
+        '200':
+          description: 동아리
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminClub'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   # 운영 API: 공연과 큐시트
   /studio/clubs/{clubId}/shows:
@@ -2175,6 +2425,13 @@ components:
       schema:
         type: string
         format: uuid
+    ApplicationId:
+      name: applicationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     VerificationId:
       name: verificationId
       in: path
@@ -2298,6 +2555,9 @@ components:
         - TARGET_NOT_OFFICER
         - LAST_LEAD
         - ARTIST_IN_USE
+        - NOT_SCHOOL_EMAIL
+        - APPLICATION_PENDING
+        - APPLICATION_DECIDED
         - INVALID_SHOW_STATUS
         - PUBLISH_REQUIREMENTS_MISSING
         - TICKETING_MODE_LOCKED
@@ -2468,6 +2728,10 @@ components:
     ShowRole:
       type: string
       enum: [LEAD, STAGE_MANAGER, DOOR_STAFF]
+    ClubApplicationStatus:
+      type: string
+      description: PENDING 대기, APPROVED 승인, REJECTED 반려. 대기에서 한 번만 바뀐다(R44)
+      enum: [PENDING, APPROVED, REJECTED]
     BookingStatus:
       type: string
       description: NOT_OPEN 오픈 전, OPEN 예매 중, SOLD_OUT 매진, CLOSED 마감(종료된 공연)
@@ -2956,10 +3220,13 @@ components:
             $ref: '#/components/schemas/ShowRole'
     Me:
       type: object
-      required: [account, clubs, shows]
+      required: [account, isStageAdmin, clubs, shows]
       properties:
         account:
           $ref: '#/components/schemas/Account'
+        isStageAdmin:
+          type: boolean
+          description: STAGE 관리자이면 true. 스튜디오가 관리자 메뉴를 보일지 정한다. 권한은 관리자 API가 요청마다 확인한다
         clubs:
           type: array
           items:
@@ -2997,9 +3264,9 @@ components:
             $ref: '#/components/schemas/ShowRole'
 
     # 운영 API: 동아리
-    ClubCreateRequest:
+    ClubApplicationCreateRequest:
       type: object
-      required: [slug, name]
+      required: [slug, name, schoolName, officialLink, note, schoolVerificationToken]
       properties:
         slug:
           $ref: '#/components/schemas/Slug'
@@ -3010,6 +3277,121 @@ components:
         description:
           type: string
           maxLength: 1000
+        schoolName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        officialLink:
+          type: string
+          description: 동아리 공식 인스타그램이나 홈페이지 주소. https로 시작한다
+          maxLength: 500
+          pattern: '^https://'
+        note:
+          type: string
+          description: 신청 메모. 신청자의 직책과 임기
+          minLength: 1
+          maxLength: 1000
+        schoolVerificationToken:
+          type: string
+          description: 학교 메일 인증으로 받은 인증 토큰. 신청을 넣으면 쓸 수 없다
+    MyClubApplication:
+      type: object
+      description: 신청자 본인이 보는 신청. 학교 메일과 신청 메모는 신청자와 STAGE 관리자만 본다(ADR 0008)
+      required: [applicationId, slug, name, description, schoolName, schoolEmail, officialLink, note, status, rejectReason, clubId, createdAt, decidedAt]
+      properties:
+        applicationId:
+          type: string
+          format: uuid
+        slug:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        schoolName:
+          type: string
+        schoolEmail:
+          $ref: '#/components/schemas/Email'
+        officialLink:
+          type: string
+        note:
+          type: string
+        status:
+          $ref: '#/components/schemas/ClubApplicationStatus'
+        rejectReason:
+          type: string
+          nullable: true
+          description: 반려 이유. 반려한 신청에만 있다
+        clubId:
+          type: string
+          format: uuid
+          nullable: true
+          description: 승인으로 만든 동아리
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+    ClubApplicant:
+      type: object
+      description: 신청한 계정. 결과 메일은 이 이메일로 간다
+      required: [accountId, email, name]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        email:
+          $ref: '#/components/schemas/Email'
+        name:
+          type: string
+    AdminClubApplication:
+      description: STAGE 관리자가 보는 신청
+      allOf:
+        - $ref: '#/components/schemas/MyClubApplication'
+        - type: object
+          required: [applicant, decidedBy]
+          properties:
+            applicant:
+              $ref: '#/components/schemas/ClubApplicant'
+            decidedBy:
+              description: 결정한 STAGE 관리자. 대기 중이면 비어 있다
+              nullable: true
+              allOf:
+                - $ref: '#/components/schemas/StaffRef'
+    ClubApplicationRejectRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          description: 반려 이유. 결과 메일과 신청자의 스튜디오에 그대로 보인다
+          minLength: 1
+          maxLength: 500
+    AdminClub:
+      type: object
+      required: [clubId, slug, name, createdAt, memberCount, president]
+      properties:
+        clubId:
+          type: string
+          format: uuid
+        slug:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        memberCount:
+          type: integer
+          minimum: 0
+        president:
+          description: 대표. 구성원이 없는 동아리면 비어 있다
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/StaffRef'
     Club:
       type: object
       required: [clubId, slug, name, description, createdAt]
