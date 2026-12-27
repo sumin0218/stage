@@ -5,6 +5,8 @@ import { cookies, headers } from "next/headers";
 const SESSION = "stage_session";
 const SIGNUP = "stage_signup";
 const SIGNUP_TOKEN = "stage_signup_token";
+const SCHOOL = "stage_school";
+const SCHOOL_TOKEN = "stage_school_token";
 
 const DAY = 24 * 60 * 60;
 
@@ -38,44 +40,53 @@ export async function forgetSession() {
   await remove(SESSION);
 }
 
-// The sign-up in progress: the email being verified, its verification id and, once the code is
-// confirmed, the verification token.
-export interface Signup {
+// An email check in progress: the email being verified, its verification id and, once the code is
+// confirmed, the verification token. Sign-up (UC-01) and the school email of a club application
+// (UC-30) each keep one in their own pair of cookies.
+export interface EmailCheck {
   email: string;
   verificationId: string;
   verificationToken?: string;
 }
+export type Signup = EmailCheck;
 
-export async function readSignup(): Promise<Signup | undefined> {
-  const store = await cookies();
-  const raw = store.get(SIGNUP)?.value;
-  if (!raw) return undefined;
-  try {
-    const value = JSON.parse(raw) as Partial<Signup>;
-    if (typeof value.email !== "string" || typeof value.verificationId !== "string") return undefined;
-    return {
-      email: value.email,
-      verificationId: value.verificationId,
-      verificationToken: store.get(SIGNUP_TOKEN)?.value,
-    };
-  } catch {
-    return undefined;
-  }
+function emailCheck(name: string, tokenName: string) {
+  return {
+    async read(): Promise<EmailCheck | undefined> {
+      const store = await cookies();
+      const raw = store.get(name)?.value;
+      if (!raw) return undefined;
+      try {
+        const value = JSON.parse(raw) as Partial<EmailCheck>;
+        if (typeof value.email !== "string" || typeof value.verificationId !== "string") return undefined;
+        return { email: value.email, verificationId: value.verificationId, verificationToken: store.get(tokenName)?.value };
+      } catch {
+        return undefined;
+      }
+    },
+    async start(check: Omit<EmailCheck, "verificationToken">) {
+      await set(name, JSON.stringify(check), 30 * 60);
+      await remove(tokenName);
+    },
+    // The token lives 30 minutes from confirmation, so the check cookie is kept as long as the token.
+    async keepToken(check: EmailCheck, token: string, expiresAt: string) {
+      const maxAge = secondsUntil(expiresAt);
+      await set(name, JSON.stringify({ email: check.email, verificationId: check.verificationId }), maxAge);
+      await set(tokenName, token, maxAge);
+    },
+    async end() {
+      await remove(name);
+      await remove(tokenName);
+    },
+  };
 }
 
-export async function startSignup(signup: Omit<Signup, "verificationToken">) {
-  await set(SIGNUP, JSON.stringify(signup), 30 * 60);
-  await remove(SIGNUP_TOKEN);
-}
+const signup = emailCheck(SIGNUP, SIGNUP_TOKEN);
+export const readSignup = signup.read;
+export const startSignup = signup.start;
+export const keepVerificationToken = signup.keepToken;
+export const endSignup = signup.end;
 
-// The token lives 30 minutes from confirmation, so the sign-up cookie is kept as long as the token.
-export async function keepVerificationToken(signup: Signup, token: string, expiresAt: string) {
-  const maxAge = secondsUntil(expiresAt);
-  await set(SIGNUP, JSON.stringify({ email: signup.email, verificationId: signup.verificationId }), maxAge);
-  await set(SIGNUP_TOKEN, token, maxAge);
-}
-
-export async function endSignup() {
-  await remove(SIGNUP);
-  await remove(SIGNUP_TOKEN);
-}
+// The school email of a club application. The token is used once by the application (R5) and the
+// cookies go with the session at logout, so the next account on this browser cannot use it.
+export const schoolCheck = emailCheck(SCHOOL, SCHOOL_TOKEN);

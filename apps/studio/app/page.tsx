@@ -31,8 +31,8 @@ export default async function Home() {
 }
 
 // UC-01 step 2: the clubs the account belongs to, the shows where it holds a role and every show
-// of the clubs where it is an officer. A show opens
-// its page (UC-04).
+// of the clubs where it is an officer. A show opens its page (UC-04). An account with no club
+// applies for one (UC-30); a STAGE admin also gets the way to the admin page (D14).
 function Dashboard({ me }: { me: Me }) {
   return (
     <Shell actions={<LogoutButton />}>
@@ -60,7 +60,7 @@ function Dashboard({ me }: { me: Me }) {
         <h2 id="my-clubs" className="section-title">내 동아리</h2>
         {me.clubs.length === 0 ? (
           <p className="empty">
-            아직 속한 동아리가 없어요. 동아리 임원진에게 이 이메일로 추가해 달라고 요청하거나 새 동아리를 만드세요.
+            아직 속한 동아리가 없어요. 동아리 임원진에게 이 이메일로 추가해 달라고 요청하세요. 동아리 대표라면 동아리 등록을 신청할 수 있어요.
           </p>
         ) : (
           <ul className="club-cards">
@@ -83,9 +83,19 @@ function Dashboard({ me }: { me: Me }) {
           </ul>
         )}
         <p className="panel-actions">
-          <Link href="/clubs/new" className="button button-quiet">동아리 만들기</Link>
+          <Link href="/clubs/apply" className="button button-quiet">동아리 등록 신청</Link>
         </p>
       </section>
+
+      {me.isStageAdmin && (
+        <section className="panel" aria-labelledby="stage-admin">
+          <h2 id="stage-admin" className="section-title">STAGE 관리</h2>
+          <p className="empty">동아리 등록 신청을 확인하고 승인하거나 반려해요.</p>
+          <p className="panel-actions">
+            <Link href="/admin" className="button">STAGE 관리 열기</Link>
+          </p>
+        </section>
+      )}
     </Shell>
   );
 }

@@ -15,6 +15,10 @@ export type StudioShow = Schemas["StudioShow"];
 export type ShowRole = Schemas["ShowRole"];
 export type ShowStatus = Schemas["ShowStatus"];
 export type TicketingMode = Schemas["TicketingMode"];
+export type MyClubApplication = Schemas["MyClubApplication"];
+export type AdminClubApplication = Schemas["AdminClubApplication"];
+export type ClubApplicationStatus = Schemas["ClubApplicationStatus"];
+export type AdminClub = Schemas["AdminClub"];
 
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }

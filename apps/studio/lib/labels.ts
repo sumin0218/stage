@@ -1,4 +1,4 @@
-import type { ClubRole, ShowRole, ShowStatus, TicketingMode } from "./api";
+import type { ClubApplicationStatus, ClubRole, ShowRole, ShowStatus, TicketingMode } from "./api";
 
 // Names of roles, states and modes as the studio shows them (docs/domain/glossary.md).
 export const clubRoles: Record<ClubRole, string> = { PRESIDENT: "대표", OFFICER: "임원진", MEMBER: "부원" };
@@ -10,6 +10,8 @@ export const showRoles: Record<ShowRole, string> = {
 };
 
 export const showStatuses: Record<ShowStatus, string> = { DRAFT: "작성 중", PUBLISHED: "게시", ENDED: "종료" };
+
+export const applicationStatuses: Record<ClubApplicationStatus, string> = { PENDING: "대기", APPROVED: "승인", REJECTED: "반려" };
 
 // short is the name on a show card, where the space is half a row.
 export const ticketingModes: Record<TicketingMode, { name: string; short: string; hint: string }> = {
