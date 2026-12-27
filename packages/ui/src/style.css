@@ -899,9 +899,11 @@ select:focus-visible {
   outline: none;
 }
 
+/* The stretched link sits above the positioned scene, mascot and sticker so the whole card opens the show. */
 .show-card-title::after {
   content: "";
   position: absolute;
+  z-index: 2;
   inset: 0;
   border-radius: var(--radius);
 }
