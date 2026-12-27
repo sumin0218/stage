@@ -21,8 +21,10 @@ export const errorCatalog = {
   VERIFICATION_EXPIRED: { status: 410, title: '이 인증 코드는 더 쓸 수 없습니다. 새 코드를 요청해 주세요.' },
   ACCOUNT_NOT_FOUND: { status: 422, title: '계정이 없는 이메일입니다.' },
   NOT_CLUB_MEMBER: { status: 422, title: '동아리 구성원이 아닌 계정입니다.' },
-  LAST_ADMIN: { status: 409, title: '마지막 동아리 관리자는 해제하거나 제외할 수 없습니다.' },
-  LAST_LEAD: { status: 409, title: '마지막 대표 운영진의 역할은 회수하거나 제외할 수 없습니다.' },
+  TARGET_IS_PRESIDENT: { status: 409, title: '대표는 해제하거나 방출할 수 없습니다. 대표는 넘기기로만 바뀝니다.' },
+  TARGET_IS_OFFICER: { status: 409, title: '임원진은 방출할 수 없습니다. 먼저 부원으로 해제해 주세요.' },
+  TARGET_NOT_OFFICER: { status: 409, title: '대표는 임원진에게만 넘길 수 있습니다.' },
+  LAST_LEAD: { status: 409, title: '마지막 공연 대표의 역할은 회수하거나 방출할 수 없습니다.' },
   ARTIST_IN_USE: { status: 409, title: '공연 기록이 남은 아티스트는 삭제할 수 없습니다.' },
 
   // 공연과 큐시트

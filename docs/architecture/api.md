@@ -72,12 +72,14 @@ sequenceDiagram
 | --- | --- |
 | `ACCOUNT` | 로그인한 계정 |
 | `CLUB_MEMBER` | 그 동아리의 구성원. 동아리 역할은 묻지 않는다 |
-| `ADMIN` | 그 동아리의 동아리 관리자 |
+| `PRESIDENT` | 그 동아리의 대표 |
+| `OFFICER` | 그 동아리의 임원진. 대표를 포함한다. 공연 경로에서는 그 공연을 연 동아리의 임원진이다 |
 | `SHOW_STAFF` | 그 공연에서 공연 역할이 하나라도 있는 계정 |
 | `LEAD`, `STAGE_MANAGER`, `DOOR_STAFF` | 그 공연에서 그 공연 역할을 받은 계정 |
 
 - 서버는 요청마다 DB에서 그 동아리와 공연의 역할을 확인한다. 세션에는 역할을 담지 않는다. 그래서 역할을 회수하거나 구성원을 제외하면 다음 요청부터 막힌다.
-- 대표 운영진도 진행 명령과 검표를 하려면 무대 담당이나 입장 담당 역할을 함께 받는다([역할별 운영 API](contexts.md#역할별-운영-api)).
+- 임원진의 권한은 그 동아리의 모든 공연에 미치고, 공연 역할의 권한은 그 공연에만 미친다. 다른 동아리의 임원진은 이 공연의 임원진이 아니다.
+- 임원진도 진행 명령과 검표를 하려면 무대 담당이나 입장 담당 역할을 함께 받는다([역할별 운영 API](contexts.md#역할별-운영-api)).
 - 세션 토큰이 없거나 만료되면 401 `UNAUTHENTICATED`, 역할이 없으면 403 `FORBIDDEN`, 공연이 없으면 404 `NOT_FOUND`다. 관객 API는 작성 중인 공연도 404로 답해 있는지조차 알리지 않는다.
 
 ## 오류 응답
@@ -123,8 +125,10 @@ sequenceDiagram
 | `VERIFICATION_EXPIRED` | 410 | 인증 코드가 만료됐거나 시도 횟수를 넘었거나 이미 확인했다(R5). 새 코드를 요청한다 | — |
 | `ACCOUNT_NOT_FOUND` | 422 | 계정이 없는 이메일을 구성원으로 추가하려 한다(UC-02) | — |
 | `NOT_CLUB_MEMBER` | 422 | 그 동아리 구성원이 아닌 계정에 공연 역할을 주려 한다(R4) | — |
-| `LAST_ADMIN` | 409 | 마지막 동아리 관리자를 해제하거나 제외하려 한다(R2) | — |
-| `LAST_LEAD` | 409 | 마지막 대표 운영진의 역할을 회수하거나 그 계정을 제외하려 한다(R3) | `showIds` |
+| `TARGET_IS_PRESIDENT` | 409 | 대표를 해제하거나 방출하려 한다. 대표는 넘기기로만 바뀐다(R2) | — |
+| `TARGET_IS_OFFICER` | 409 | 임원진을 방출하려 한다. 대표가 먼저 부원으로 해제한다(R39) | — |
+| `TARGET_NOT_OFFICER` | 409 | 임원진이 아닌 구성원에게 대표를 넘기려 한다(R38) | — |
+| `LAST_LEAD` | 409 | 마지막 공연 대표의 역할을 회수하거나 그 계정을 방출하려 한다(R3) | `showIds` |
 | `ARTIST_IN_USE` | 409 | 출연, 초대 한도, 초대 링크, 유입이 남은 아티스트를 지우려 한다(R7) | — |
 
 공연과 큐시트
@@ -270,12 +274,12 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `POST /studio/accounts` | 계정 만들기 | — | UC-01 |
 | `POST /studio/sessions` | 로그인 | — | UC-01 |
 | `DELETE /studio/sessions/current` | 로그아웃 | `ACCOUNT` | UC-01 |
-| `GET /studio/me` | 내 계정, 동아리, 역할이 있는 공연. `show` 모듈이 받는다([유스케이스 배정](contexts.md#유스케이스-배정)) | `ACCOUNT` | UC-01 |
-| `GET /studio/shows/{showId}/staff` | 공연 스태프 목록 | `LEAD` | UC-05 |
-| `PUT /studio/shows/{showId}/staff/{accountId}/roles/{role}` | 공연 역할 주기 | `LEAD` | UC-05 |
-| `DELETE /studio/shows/{showId}/staff/{accountId}/roles/{role}` | 공연 역할 회수 | `LEAD` | UC-05 |
+| `GET /studio/me` | 내 계정, 동아리, 역할이 있는 공연과 임원진인 동아리의 공연. `show` 모듈이 받는다([유스케이스 배정](contexts.md#유스케이스-배정)) | `ACCOUNT` | UC-01 |
+| `GET /studio/shows/{showId}/staff` | 공연 스태프 목록 | `OFFICER` | UC-05 |
+| `PUT /studio/shows/{showId}/staff/{accountId}/roles/{role}` | 공연 역할 주기 | `OFFICER` | UC-05 |
+| `DELETE /studio/shows/{showId}/staff/{accountId}/roles/{role}` | 공연 역할 회수 | `OFFICER` | UC-05 |
 
-- `GET /studio/me`의 동아리는 이름 순이다. 공연은 끝나지 않은 공연을 일시가 가까운 순으로 먼저, 일시를 정하지 않은 공연을 그다음에, 끝난 공연을 최근 순으로 담는다. 한 공연의 공연 역할은 `LEAD`, `STAGE_MANAGER`, `DOOR_STAFF` 순이다.
+- `GET /studio/me`의 동아리는 이름 순이다. 임원진인 동아리의 공연은 공연 역할이 없어도 담고 `roles`를 비운다. 공연은 끝나지 않은 공연을 일시가 가까운 순으로 먼저, 일시를 정하지 않은 공연을 그다음에, 끝난 공연을 최근 순으로 담는다. 한 공연의 공연 역할은 `LEAD`, `STAGE_MANAGER`, `DOOR_STAFF` 순이다.
 
 ### 동아리 `club`
 
@@ -284,13 +288,14 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `POST /studio/clubs` | 동아리 만들기 | `ACCOUNT` | UC-02 |
 | `GET /studio/clubs/{clubId}` | 동아리 정보 | `CLUB_MEMBER` | UC-02 |
 | `GET /studio/clubs/{clubId}/members` | 구성원 목록 | `CLUB_MEMBER` | UC-02 |
-| `POST /studio/clubs/{clubId}/members` | 구성원 추가 | `ADMIN` | UC-02 |
-| `PATCH /studio/clubs/{clubId}/members/{accountId}` | 동아리 관리자 지정·해제 | `ADMIN` | UC-02 |
-| `DELETE /studio/clubs/{clubId}/members/{accountId}` | 구성원 제외 | `ADMIN` | UC-02 |
+| `POST /studio/clubs/{clubId}/members` | 구성원 추가(부원으로) | `OFFICER` | UC-02 |
+| `PATCH /studio/clubs/{clubId}/members/{accountId}` | 임원진 지정·해제 | `PRESIDENT` | UC-02 |
+| `DELETE /studio/clubs/{clubId}/members/{accountId}` | 부원 방출 | `OFFICER` | UC-02 |
+| `POST /studio/clubs/{clubId}/members/{accountId}/hand-over` | 대표 넘기기 | `PRESIDENT` | UC-02 |
 | `GET /studio/clubs/{clubId}/artists` | 아티스트 목록 | `CLUB_MEMBER` | UC-03 |
-| `POST /studio/clubs/{clubId}/artists` | 아티스트 등록 | `CLUB_MEMBER` | UC-03 |
-| `PATCH /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 수정 | `CLUB_MEMBER` | UC-03 |
-| `DELETE /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 삭제 | `CLUB_MEMBER` | UC-03 |
+| `POST /studio/clubs/{clubId}/artists` | 아티스트 등록 | `OFFICER` | UC-03 |
+| `PATCH /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 수정 | `OFFICER` | UC-03 |
+| `DELETE /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 삭제 | `OFFICER` | UC-03 |
 
 ### 공연 `show`
 
@@ -298,14 +303,14 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | --- | --- | --- | --- |
 | `GET /public/clubs/{clubSlug}/shows/{showSlug}` | 공연 페이지 | — | UC-22 |
 | `GET /public/clubs/{clubSlug}/shows/{showSlug}/performers/{artistSlug}` | 출연자 페이지 | — | UC-20–UC-22 |
-| `POST /studio/clubs/{clubId}/shows` | 공연 만들기 | `CLUB_MEMBER` | UC-04 |
-| `GET /studio/shows/{showId}` | 공연 정보 | `SHOW_STAFF` | UC-04, UC-07 |
-| `PATCH /studio/shows/{showId}` | 공연 정보와 공연 페이지 설정 수정 | `LEAD` | UC-04, UC-07 |
-| `GET /studio/shows/{showId}/preview` | 공연 페이지 미리보기 | `SHOW_STAFF` | UC-07 |
-| `POST /studio/shows/{showId}/publish` | 게시 | `LEAD` | UC-07 |
-| `POST /studio/shows/{showId}/end` | 공연 종료 | `LEAD` | UC-13 |
-| `GET /studio/shows/{showId}/cue-sheet` | 큐시트 조회 | `LEAD`, `STAGE_MANAGER` | UC-06 |
-| `PUT /studio/shows/{showId}/cue-sheet` | 큐시트 저장 | `LEAD`, `STAGE_MANAGER` | UC-06 |
+| `POST /studio/clubs/{clubId}/shows` | 공연 만들기 | `PRESIDENT` | UC-04 |
+| `GET /studio/shows/{showId}` | 공연 정보 | `SHOW_STAFF`, `OFFICER` | UC-04, UC-07 |
+| `PATCH /studio/shows/{showId}` | 공연 정보와 공연 페이지 설정 수정 | `LEAD`, `OFFICER` | UC-04, UC-07 |
+| `GET /studio/shows/{showId}/preview` | 공연 페이지 미리보기 | `SHOW_STAFF`, `OFFICER` | UC-07 |
+| `POST /studio/shows/{showId}/publish` | 게시 | `LEAD`, `OFFICER` | UC-07 |
+| `POST /studio/shows/{showId}/end` | 공연 종료 | `LEAD`, `OFFICER` | UC-13 |
+| `GET /studio/shows/{showId}/cue-sheet` | 큐시트 조회 | `OFFICER`, `STAGE_MANAGER` | UC-06 |
+| `PUT /studio/shows/{showId}/cue-sheet` | 큐시트 저장 | `OFFICER`, `STAGE_MANAGER` | UC-06 |
 
 ### 실시간 진행 `live`
 
@@ -330,14 +335,14 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `POST /public/invite-links/redeem` | 초대 링크 사용 | 인증 토큰 | UC-25 |
 | `GET /public/shows/{showId}/my-ticket` | 다시 열기 | 인증 토큰 | UC-26 |
 | `POST /public/tickets/{ticketId}/cancel` | 관객 취소 | 인증 토큰 | UC-26 |
-| `GET /studio/shows/{showId}/inventory` | 재고 조회 | `LEAD` | UC-08, UC-10 |
-| `PUT /studio/shows/{showId}/inventory` | 티켓 배정 설정 | `LEAD` | UC-08 |
-| `POST /studio/shows/{showId}/inventory/reclaim` | 회수 | `LEAD` | UC-10 |
-| `GET /studio/shows/{showId}/invite-links` | 초대 링크 목록 | `LEAD` | UC-09 |
-| `POST /studio/shows/{showId}/invite-links` | 초대 링크 만들기 | `LEAD` | UC-09 |
-| `POST /studio/shows/{showId}/invite-links/{inviteLinkId}/revoke` | 초대 링크 무효화 | `LEAD` | UC-09 |
-| `GET /studio/shows/{showId}/tickets` | 예매 명단 | `LEAD` | UC-11 |
-| `POST /studio/shows/{showId}/tickets/{ticketId}/cancel` | 운영진 취소 | `LEAD` | UC-11 |
+| `GET /studio/shows/{showId}/inventory` | 재고 조회 | `OFFICER` | UC-08, UC-10 |
+| `PUT /studio/shows/{showId}/inventory` | 티켓 배정 설정 | `OFFICER` | UC-08 |
+| `POST /studio/shows/{showId}/inventory/reclaim` | 회수 | `OFFICER` | UC-10 |
+| `GET /studio/shows/{showId}/invite-links` | 초대 링크 목록 | `OFFICER` | UC-09 |
+| `POST /studio/shows/{showId}/invite-links` | 초대 링크 만들기 | `OFFICER` | UC-09 |
+| `POST /studio/shows/{showId}/invite-links/{inviteLinkId}/revoke` | 초대 링크 무효화 | `OFFICER` | UC-09 |
+| `GET /studio/shows/{showId}/tickets` | 예매 명단 | `OFFICER` | UC-11 |
+| `POST /studio/shows/{showId}/tickets/{ticketId}/cancel` | 운영진 취소 | `OFFICER` | UC-11 |
 
 ### 검표 `checkin`
 
@@ -355,8 +360,8 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | 메서드와 경로 | 하는 일 | 역할 | UC |
 | --- | --- | --- | --- |
 | `POST /public/shows/{showId}/visit-referrals` | 방문 유입 기록 | — | UC-22 |
-| `GET /studio/shows/{showId}/stats` | 통계 | `LEAD` | UC-12 |
-| `GET /studio/shows/{showId}/entry-status` | 입장 현황 | `LEAD`, `DOOR_STAFF` | UC-12 |
+| `GET /studio/shows/{showId}/stats` | 통계 | `LEAD`, `OFFICER` | UC-12 |
+| `GET /studio/shows/{showId}/entry-status` | 입장 현황 | `LEAD`, `DOOR_STAFF`, `OFFICER` | UC-12 |
 
 - 방문 유입은 관객 웹이 출연자 링크로 들어온 페이지를 처음 열 때 한 번 보낸다. 서버는 이메일, IP, 기기 식별자, 시각을 남기지 않으므로(R37) 같은 사람의 중복 방문을 가리지 않는다.
 - 일반 예매 요청의 `referralArtistId`는 출연자 페이지에서 시작한 예매의 출연자다. 같은 트랜잭션에서 예매 유입을 남긴다.
@@ -371,7 +376,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | API 경로 형식([용어 사전](../domain/glossary.md#표기-규칙)) | `/public`, `/studio` 접두사, kebab-case 복수형 리소스, 대상 아래의 동사 명령. 버전 접두사 없음 | 컨텍스트 문서의 두 API 구분이 경로에 드러나고, 명령 이름이 용어 사전과 같다. 웹과 API를 함께 배포하므로 버전을 둘 이유가 없다 |
 | 이메일 인증 방식(A2) | 여섯 자리 인증 코드와 30분 인증 토큰 | 메신저 앱 안의 브라우저에서 공연 페이지를 연 관객이 메일 앱으로 옮겨 가도 같은 화면에서 코드만 입력하면 된다. 메일 보안 검사가 링크를 먼저 열어 일회용 링크를 써 버리는 일이 없다 |
 | 로그인 상태 유지([ERD](erd.md#계정과-권한-동아리)) | DB에 해시를 저장하는 세션 토큰. 마지막 사용 뒤 7일, 로그인 뒤 30일 | 로그아웃하면 바로 막힌다. 권한은 요청마다 DB에서 확인하므로 세션을 조회하는 비용이 더 들지 않는다 |
-| 입구를 만드는 권한([ERD](erd.md#검표-알림-통계)) | 대표 운영진. 입장 담당은 입구를 고르기만 한다 | 입구별 입장 현황을 공연 전에 나눠 둔다. 공연 중 비슷한 이름의 입구가 여럿 생겨 집계가 흩어지는 일을 막는다 |
+| 입구를 만드는 권한([ERD](erd.md#검표-알림-통계)) | 공연 대표. 입장 담당은 입구를 고르기만 한다 | 입구별 입장 현황을 공연 전에 나눠 둔다. 공연 중 비슷한 이름의 입구가 여럿 생겨 집계가 흩어지는 일을 막는다 |
 | 오류 응답 형식과 코드([컨텍스트](contexts.md#관객-api와-운영-api)) | RFC 9457에 `code`를 더한 형식, [오류 코드](#오류-코드) 목록 | 표준 형식이라 Fastify와 클라이언트 도구가 그대로 다룬다. 화면은 문구가 아니라 코드로 분기한다 |
 | SSE 이벤트 형식([컨텍스트](contexts.md#관객-api와-운영-api)) | 전체 스냅숏 `snapshot`과 `ended` | 재접속과 이벤트 누락을 같은 방법으로 복구한다. 예상 시각 계산은 서버 한곳에 남는다 |
 | 관객 화면에 다시 보내는 주기([Aggregate](../domain/aggregates.md#예정-시각-예상-시각-지연)) | 30초 | 지연은 분 단위로 보여 준다. 연결 확인과 변경 신호 누락 복구를 같은 주기로 한다 |

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import type { Me, ShowStatus } from "../lib/api";
 import { formatShowTime, shortShowTime } from "../lib/datetime";
-import { showRoles, showStatuses, ticketingModes } from "../lib/labels";
+import { clubRoles, showRoles, showStatuses, ticketingModes } from "../lib/labels";
 
 type MyShow = Me["shows"][number];
 
@@ -17,15 +17,17 @@ export function StatusSticker({ status }: { status: ShowStatus }) {
   return <span className={stickerClass[status]}>{showStatuses[status]}</span>;
 }
 
-// A show the account holds a role in, as a collectible card on the studio home and the club page.
+// A show the account holds a role in, or a show of a club where it is an officer, as a collectible
+// card on the studio home and the club page. Without a show role the card names the club role.
 // The whole card opens the show; the title link carries the name. The card shows the date without
 // the year, so screen readers get the full date instead.
 export function ShowCards({ shows, clubs }: { shows: MyShow[]; clubs: Me["clubs"] }) {
-  const clubNames = new Map(clubs.map((club) => [club.clubId, club.name]));
+  const clubsById = new Map(clubs.map((club) => [club.clubId, club]));
   return (
     <ul className="show-cards">
       {shows.map((show) => {
         const look = showLook(show.showId);
+        const club = clubsById.get(show.clubId);
         return (
           <li key={show.showId} className={`show-card tone-${look.tone}`}>
             <div className="show-card-head">
@@ -59,14 +61,14 @@ export function ShowCards({ shows, clubs }: { shows: MyShow[]; clubs: Me["clubs"
                 <div>
                   <dt>내 역할</dt>
                   <dd>
-                    {show.roles.map((role, index) => (
+                    {show.roles.length === 0 && club ? clubRoles[club.role] : show.roles.map((role, index) => (
                       <Fragment key={role}>{index > 0 && ", "}<span>{showRoles[role]}</span></Fragment>
                     ))}
                   </dd>
                 </div>
               </dl>
               <div className="show-card-foot">
-                <span>{clubNames.get(show.clubId) ?? show.clubSlug}</span>
+                <span>{club?.name ?? show.clubSlug}</span>
                 <span className="email">{show.slug}</span>
               </div>
             </div>

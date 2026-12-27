@@ -2,17 +2,27 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { AccountRepository } from './account.repository.js';
-import { compareMembers, leavesNoAdmin, showsLedOnlyBy } from './domain/club-roles.js';
+import {
+  compareMembers,
+  expelRefusal,
+  handOverRefusal,
+  mayAct,
+  setRoleRefusal,
+  showsLedOnlyBy,
+  type RoleRefusal,
+} from './domain/club-roles.js';
 import { MembershipRepository, type ClubRole, type MemberRow } from './membership.repository.js';
 
 // Members and club roles (UC-02). club takes the requests and calls these through the auth facade,
-// because members, club roles and show staff live together here (docs/architecture/contexts.md,
+// because members, club roles and show roles live together here (docs/architecture/contexts.md,
 // 경계를 정한 곳 1). Each method joins the transaction club opened.
 //
-// Admin actions take the club's member lock, then lock its ADMIN rows and check the acting account
-// against them, so the role is read from the database on every request and cannot change before the
-// action commits. When two admins demote each other at once, the later one finds it is no longer an
-// admin (R2). The member lock comes first so every change reads the admin set its predecessor left.
+// Every change first takes the club's member lock, then reads the acting account's role and the
+// target's, so a role is read from the database after every earlier change has committed
+// (docs/domain/aggregates.md, 동아리 역할과 공연 역할 변경). When the president hands over twice at
+// once, the later request finds it is an officer now and is refused (R2, R38).
+//
+// Checks run in this order: the acting account's role (403), the target (404), then the rule (409).
 @Injectable()
 export class ClubMembershipService {
   constructor(
@@ -25,9 +35,9 @@ export class ClubMembershipService {
     return this.memberships.roleIn(clubId, accountId);
   }
 
-  // The account that made the club becomes its first member and admin (D5).
-  async addFirstAdmin(clubId: string, accountId: string): Promise<void> {
-    const added = await this.memberships.insertMember(clubId, accountId, 'ADMIN');
+  // The account that made the club becomes its first member and president (D8).
+  async addFirstPresident(clubId: string, accountId: string): Promise<void> {
+    const added = await this.memberships.insertMember(clubId, accountId, 'PRESIDENT');
     if (!added) throw new Error('a new club already had members');
   }
 
@@ -35,41 +45,52 @@ export class ClubMembershipService {
     return (await this.memberships.members(clubId)).sort(compareMembers);
   }
 
-  // Only an email that has an account can be added (UC-02 예외 흐름).
-  add(clubId: string, actorId: string, email: string, role: ClubRole): Promise<MemberRow> {
+  // An officer adds an account as a member. Only an email that has an account can be added
+  // (UC-02 예외 흐름); officers are named afterwards by the president.
+  add(clubId: string, actorId: string, email: string): Promise<MemberRow> {
     return this.transactions.run(async () => {
-      await this.lockAsAdmin(clubId, actorId);
+      await this.lockAs(clubId, actorId, 'OFFICER');
       const account = await this.accounts.findByEmail(email);
       if (!account) throw new AppError('ACCOUNT_NOT_FOUND');
-      const added = await this.memberships.insertMember(clubId, account.accountId, role);
+      const added = await this.memberships.insertMember(clubId, account.accountId, 'MEMBER');
       if (!added) throw new AppError('ALREADY_EXISTS', { field: 'email' });
-      return { ...account, role, createdAt: added.createdAt };
+      return { ...account, role: 'MEMBER', createdAt: added.createdAt };
     });
   }
 
-  changeRole(clubId: string, actorId: string, accountId: string, role: ClubRole): Promise<MemberRow> {
+  // The president names an officer or takes it back (R38). Setting the role the member already has
+  // changes nothing.
+  setRole(clubId: string, actorId: string, accountId: string, role: 'OFFICER' | 'MEMBER'): Promise<MemberRow> {
     return this.transactions.run(async () => {
-      const admins = await this.lockAsAdmin(clubId, actorId);
-      const current = await this.memberships.lockMember(clubId, accountId, 'no key update');
-      if (!current) throw new AppError('NOT_FOUND');
-      if (current === 'ADMIN' && role === 'MEMBER' && leavesNoAdmin(admins, accountId)) {
-        throw new AppError('LAST_ADMIN');
-      }
+      await this.lockAs(clubId, actorId, 'PRESIDENT');
+      const current = await this.target(clubId, accountId, 'no key update', setRoleRefusal);
       if (current !== role) await this.memberships.updateRole(clubId, accountId, role);
       return this.found(clubId, accountId);
     });
   }
 
-  // Removing a member takes back every show role the account holds in the club's shows in the same
-  // transaction (R4). The account and the records it left stay (UC-02 step 4).
-  remove(clubId: string, actorId: string, accountId: string): Promise<void> {
+  // The president hands over to an officer and becomes an officer (R2, R38). The president's row
+  // changes first: the partial UNIQUE on presidents is checked on every row, so the other order would
+  // hold two presidents for a moment and be refused.
+  handOver(clubId: string, actorId: string, accountId: string): Promise<MemberRow> {
     return this.transactions.run(async () => {
-      // Lock order: the club's member lock and admin rows, then the member, then the leads of its
-      // shows by show (docs/domain/aggregates.md, 잠금 순서).
-      const admins = await this.lockAsAdmin(clubId, actorId);
-      const current = await this.memberships.lockMember(clubId, accountId, 'update');
-      if (!current) throw new AppError('NOT_FOUND');
-      if (current === 'ADMIN' && leavesNoAdmin(admins, accountId)) throw new AppError('LAST_ADMIN');
+      await this.lockAs(clubId, actorId, 'PRESIDENT');
+      await this.target(clubId, accountId, 'no key update', handOverRefusal);
+      await this.memberships.updateRole(clubId, actorId, 'OFFICER');
+      await this.memberships.updateRole(clubId, accountId, 'PRESIDENT');
+      return this.found(clubId, accountId);
+    });
+  }
+
+  // An officer expels a member (R39). Expelling takes back every show role the account holds in the
+  // club's shows in the same transaction (R4); the account and the records it left stay (UC-02 step 5).
+  expel(clubId: string, actorId: string, accountId: string): Promise<void> {
+    return this.transactions.run(async () => {
+      // Lock order: the club's member lock, then the member, then the leads of its shows by show
+      // (docs/domain/aggregates.md, 잠금 순서). FOR UPDATE on the member also waits out and blocks
+      // show role inserts that point at it.
+      await this.lockAs(clubId, actorId, 'OFFICER');
+      await this.target(clubId, accountId, 'update', expelRefusal);
 
       const leads = await this.memberships.lockLeads(await this.memberships.ledShows(clubId, accountId));
       const showIds = showsLedOnlyBy(accountId, leads);
@@ -80,19 +101,35 @@ export class ClubMembershipService {
     });
   }
 
-  // Waits for the club's earlier member changes, then locks its admins and returns them. An account
-  // that is not one of them is refused, whether it never was an admin or was demoted or removed
-  // while this request waited.
-  private async lockAsAdmin(clubId: string, actorId: string): Promise<string[]> {
+  // UC-04: only the president makes a show (D9, R38). Taken before the show is inserted, so an
+  // expel of the president's lead role waits for the show and then sees it (R3).
+  async lockAsPresident(clubId: string, actorId: string): Promise<void> {
+    await this.lockAs(clubId, actorId, 'PRESIDENT');
+  }
+
+  // Waits for the club's earlier member changes, then reads the acting account's role. An account
+  // without the needed role is refused, whether it never had it or lost it while this request waited.
+  private async lockAs(clubId: string, actorId: string, needs: 'OFFICER' | 'PRESIDENT'): Promise<void> {
     await this.memberships.lockClubMembers(clubId);
-    const admins = await this.memberships.lockAdmins(clubId);
-    if (!admins.includes(actorId)) throw new AppError('FORBIDDEN');
-    return admins;
+    if (!mayAct(await this.memberships.roleIn(clubId, actorId), needs)) throw new AppError('FORBIDDEN');
+  }
+
+  private async target(
+    clubId: string,
+    accountId: string,
+    strength: 'update' | 'no key update',
+    refusal: (role: ClubRole) => RoleRefusal | undefined,
+  ): Promise<ClubRole> {
+    const role = await this.memberships.lockMember(clubId, accountId, strength);
+    if (!role) throw new AppError('NOT_FOUND');
+    const code = refusal(role);
+    if (code) throw new AppError(code);
+    return role;
   }
 
   private async found(clubId: string, accountId: string): Promise<MemberRow> {
     const member = await this.memberships.member(clubId, accountId);
-    if (!member) throw new AppError('NOT_FOUND');
+    if (!member) throw new Error('a member changed under the member lock is gone');
     return member;
   }
 }

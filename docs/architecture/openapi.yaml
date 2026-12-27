@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     관객 API(`/public`)와 운영 API(`/studio`)의 계약이다. 경로, 인증, 오류 코드, 요청 키,
     큐시트 버전, 실시간 진행 화면의 규칙은 docs/architecture/api.md에 있다.
@@ -564,7 +564,7 @@ paths:
       tags: [auth]
       operationId: getMe
       summary: 내 계정, 동아리, 역할이 있는 공연
-      description: 공연 역할이 없는 공연은 목록에 없다(UC-01).
+      description: 공연 역할이 있는 공연과 임원진인 동아리의 공연을 담는다. 그 밖의 공연은 없다(UC-01).
       security:
         - staffSession: []
       x-stage-roles: [ACCOUNT]
@@ -584,7 +584,7 @@ paths:
       summary: 공연 스태프 목록
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -610,7 +610,7 @@ paths:
       description: 이미 있는 역할이면 그대로 둔다(UC-05).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/AccountId'
@@ -636,7 +636,7 @@ paths:
       summary: 공연 역할 회수
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/AccountId'
@@ -663,7 +663,7 @@ paths:
       tags: [club]
       operationId: createClub
       summary: 동아리 만들기
-      description: 만든 계정이 첫 구성원이자 동아리 관리자가 된다(UC-02, D5).
+      description: 만든 계정이 첫 구성원이자 대표가 된다(D8). 동아리 등록 신청과 승인(UC-30, D13)으로 바뀐다.
       security:
         - staffSession: []
       x-stage-roles: [ACCOUNT]
@@ -718,6 +718,7 @@ paths:
       tags: [club]
       operationId: listMembers
       summary: 구성원 목록
+      description: 대표, 임원진, 부원 순이고 같은 역할 안에서는 본명 순이다. 이메일은 임원진에게만 담는다(ADR 0007).
       security:
         - staffSession: []
       x-stage-roles: [CLUB_MEMBER]
@@ -742,10 +743,10 @@ paths:
       tags: [club]
       operationId: addMember
       summary: 구성원 추가
-      description: 계정이 있는 이메일만 추가한다(UC-02).
+      description: 계정이 있는 이메일만 부원으로 추가한다(UC-02).
       security:
         - staffSession: []
-      x-stage-roles: [ADMIN]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ClubId'
       requestBody:
@@ -785,10 +786,11 @@ paths:
     patch:
       tags: [club]
       operationId: changeMemberRole
-      summary: 동아리 관리자 지정·해제
+      summary: 임원진 지정·해제
+      description: 대표가 부원을 임원진으로 지정하거나 임원진을 부원으로 해제한다. 대표는 넘기기로만 바뀐다(R2, R38).
       security:
         - staffSession: []
-      x-stage-roles: [ADMIN]
+      x-stage-roles: [PRESIDENT]
       parameters:
         - $ref: '#/components/parameters/ClubId'
         - $ref: '#/components/parameters/AccountId'
@@ -814,7 +816,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: LAST_ADMIN
+          description: TARGET_IS_PRESIDENT
           content:
             application/problem+json:
               schema:
@@ -822,11 +824,11 @@ paths:
     delete:
       tags: [club]
       operationId: removeMember
-      summary: 구성원 제외
-      description: 그 계정의 이 동아리 공연 역할도 함께 회수한다. 기록은 지우지 않는다(UC-02, R4).
+      summary: 부원 방출
+      description: 임원진이 부원만 방출한다. 그 계정의 이 동아리 공연 역할도 함께 회수하고, 기록은 지우지 않는다(UC-02, R4, R39).
       security:
         - staffSession: []
-      x-stage-roles: [ADMIN]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ClubId'
         - $ref: '#/components/parameters/AccountId'
@@ -840,7 +842,38 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: LAST_ADMIN, LAST_LEAD
+          description: TARGET_IS_PRESIDENT, TARGET_IS_OFFICER, LAST_LEAD
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /studio/clubs/{clubId}/members/{accountId}/hand-over:
+    post:
+      tags: [club]
+      operationId: handOverPresident
+      summary: 대표 넘기기
+      description: 대표가 임원진 한 명에게 대표를 넘기고 자신은 임원진이 된다. 학기가 바뀔 때 쓴다(UC-02, R2, R38).
+      security:
+        - staffSession: []
+      x-stage-roles: [PRESIDENT]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: 새 대표
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubMember'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: TARGET_NOT_OFFICER
           content:
             application/problem+json:
               schema:
@@ -876,7 +909,7 @@ paths:
       summary: 아티스트 등록
       security:
         - staffSession: []
-      x-stage-roles: [CLUB_MEMBER]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ClubId'
       requestBody:
@@ -913,7 +946,7 @@ paths:
       summary: 아티스트 수정
       security:
         - staffSession: []
-      x-stage-roles: [CLUB_MEMBER]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ClubId'
         - $ref: '#/components/parameters/ArtistId'
@@ -950,7 +983,7 @@ paths:
       summary: 아티스트 삭제
       security:
         - staffSession: []
-      x-stage-roles: [CLUB_MEMBER]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ClubId'
         - $ref: '#/components/parameters/ArtistId'
@@ -976,10 +1009,10 @@ paths:
       tags: [show]
       operationId: createShow
       summary: 공연 만들기
-      description: 작성 중인 공연과 빈 큐시트를 만들고, 만든 계정에 대표 운영진을 준다(UC-04, D5).
+      description: 대표만 만든다. 작성 중인 공연과 빈 큐시트를 만들고, 만든 대표를 공연 대표로 둔다(UC-04, D9).
       security:
         - staffSession: []
-      x-stage-roles: [CLUB_MEMBER]
+      x-stage-roles: [PRESIDENT]
       parameters:
         - $ref: '#/components/parameters/ClubId'
       requestBody:
@@ -1016,7 +1049,7 @@ paths:
       summary: 공연 정보
       security:
         - staffSession: []
-      x-stage-roles: [SHOW_STAFF]
+      x-stage-roles: [SHOW_STAFF, OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1039,7 +1072,7 @@ paths:
       description: 보낸 필드만 바꾼다. 게시한 뒤에는 예매 방식을 바꾸지 않고(R10) 일시와 공연장을 비우지 않는다. 종료된 공연은 고치지 않는다.
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [LEAD, OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       requestBody:
@@ -1083,7 +1116,7 @@ paths:
       description: 관객 공연 페이지와 같은 스키마로 돌려준다. 작성 중인 공연도 연다(UC-07).
       security:
         - staffSession: []
-      x-stage-roles: [SHOW_STAFF]
+      x-stage-roles: [SHOW_STAFF, OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1107,7 +1140,7 @@ paths:
       description: 공연 페이지와 출연자 페이지를 연다. 예매 방식이 고정된다(UC-07, R9, R10).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [LEAD, OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1143,7 +1176,7 @@ paths:
       description: 시작하지 않은 무대를 생략으로 바꾸고 예매, 검표, 진행을 닫는다. 실시간 진행 화면에 ended를 보낸다(UC-13, R16).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [LEAD, OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1172,7 +1205,7 @@ paths:
       summary: 큐시트 조회
       security:
         - staffSession: []
-      x-stage-roles: [LEAD, STAGE_MANAGER]
+      x-stage-roles: [OFFICER, STAGE_MANAGER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1198,7 +1231,7 @@ paths:
         시작했거나 생략한 무대가 있으면 기존 무대의 앞뒤를 바꾸지 못한다(LIVE_REORDER_REQUIRED).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD, STAGE_MANAGER]
+      x-stage-roles: [OFFICER, STAGE_MANAGER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       requestBody:
@@ -1485,7 +1518,7 @@ paths:
       description: 정원, 유형별 배정량·유효 티켓 수·확보분·잔량, 출연자별 초대 한도다. 티켓 배정 설정 전이면 404다(UC-08, UC-10).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1514,7 +1547,7 @@ paths:
       description: 정원, 네 유형의 배정량, 초대 한도, 예매 오픈을 한 번에 저장한다. 처음 저장할 때 재고를 만든다(UC-08, R22–R24).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       requestBody:
@@ -1558,7 +1591,7 @@ paths:
       description: 초대 유형의 잔량을 일반 예매 배정량으로 옮긴다. 요청한 수량이 지금 잔량보다 많으면 잔량까지만 옮기고 옮긴 수량을 알린다(UC-10).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       requestBody:
@@ -1595,7 +1628,7 @@ paths:
       summary: 초대 링크 목록
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - name: ticketType
@@ -1629,7 +1662,7 @@ paths:
       description: 같은 유형과 만료 시각의 링크를 quantity개 만든다. 하나라도 만들 수 없으면 하나도 만들지 않는다(UC-09, R23, R24).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       requestBody:
@@ -1675,7 +1708,7 @@ paths:
       description: 사용 전이고 만료 전인 링크만 무효화한다. 그 링크의 확보분이 풀린다(UC-09, R27).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/InviteLinkId'
@@ -1706,7 +1739,7 @@ paths:
       description: 발급 순서로 나눠 준다. 인증 이메일은 이 응답에만 담는다(UC-11).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - name: ticketType
@@ -1753,7 +1786,7 @@ paths:
       description: 발급 상태 티켓을 취소한다. 검표와 겹치면 먼저 확정된 쪽이 남는다(UC-11, R29).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/TicketId'
@@ -1807,7 +1840,7 @@ paths:
       tags: [checkin]
       operationId: createGate
       summary: 입구 만들기
-      description: 대표 운영진이 공연 전에 입구를 나눠 둔다. 입장 담당은 입구를 고르기만 한다.
+      description: 공연 대표가 공연 전에 입구를 나눠 둔다. 입장 담당은 입구를 고르기만 한다.
       security:
         - staffSession: []
       x-stage-roles: [LEAD]
@@ -2027,7 +2060,7 @@ paths:
       description: 발급·취소·입장 수, 노쇼율, 유형별 잔량, 출연자별 유입이다. 예매 없는 공연은 방문 유입만 준다(UC-12).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD]
+      x-stage-roles: [LEAD, OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -2051,7 +2084,7 @@ paths:
       description: 입구별·전체 입장 수와 현장 입장 잔량이다(UC-12).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD, DOOR_STAFF]
+      x-stage-roles: [LEAD, DOOR_STAFF, OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -2260,7 +2293,9 @@ components:
         - VERIFICATION_EXPIRED
         - ACCOUNT_NOT_FOUND
         - NOT_CLUB_MEMBER
-        - LAST_ADMIN
+        - TARGET_IS_PRESIDENT
+        - TARGET_IS_OFFICER
+        - TARGET_NOT_OFFICER
         - LAST_LEAD
         - ARTIST_IN_USE
         - INVALID_SHOW_STATUS
@@ -2365,7 +2400,7 @@ components:
               description: INVITE_QUOTA_EXCEEDED. 한도를 넘은 출연자
             showIds:
               type: array
-              description: LAST_LEAD. 그 계정이 마지막 대표 운영진인 공연
+              description: LAST_LEAD. 그 계정이 마지막 공연 대표인 공연
               items:
                 type: string
                 format: uuid
@@ -2428,7 +2463,8 @@ components:
       enum: [CHECKED_IN, ALREADY_CHECKED_IN, CANCELED]
     ClubRole:
       type: string
-      enum: [ADMIN, MEMBER]
+      description: PRESIDENT 대표, OFFICER 임원진, MEMBER 부원. 동아리마다 대표는 한 명이다(R2)
+      enum: [PRESIDENT, OFFICER, MEMBER]
     ShowRole:
       type: string
       enum: [LEAD, STAGE_MANAGER, DOOR_STAFF]
@@ -2915,7 +2951,7 @@ components:
           nullable: true
         roles:
           type: array
-          minItems: 1
+          description: 이 공연에서 받은 공연 역할. 임원진인 동아리의 공연에서 역할이 없으면 비어 있다
           items:
             $ref: '#/components/schemas/ShowRole'
     Me:
@@ -2930,7 +2966,7 @@ components:
             $ref: '#/components/schemas/MyClub'
         shows:
           type: array
-          description: 공연 역할이 있는 공연만
+          description: 공연 역할이 있는 공연과 임원진인 동아리의 공연
           items:
             $ref: '#/components/schemas/MyShow'
     StaffRef:
@@ -2993,13 +3029,15 @@ components:
           format: date-time
     ClubMember:
       type: object
-      required: [accountId, email, name, role, createdAt]
+      required: [accountId, name, role, createdAt]
       properties:
         accountId:
           type: string
           format: uuid
         email:
-          $ref: '#/components/schemas/Email'
+          description: 임원진이 받는 응답에만 담는다(ADR 0007)
+          allOf:
+            - $ref: '#/components/schemas/Email'
         name:
           type: string
         role:
@@ -3010,20 +3048,19 @@ components:
           description: 구성원이 된 시각
     MemberAddRequest:
       type: object
+      description: 추가한 계정은 부원이다. 임원진 지정은 대표가 따로 한다
       required: [email]
       properties:
         email:
           $ref: '#/components/schemas/Email'
-        role:
-          description: 빼면 MEMBER다
-          allOf:
-            - $ref: '#/components/schemas/ClubRole'
     MemberRoleRequest:
       type: object
       required: [role]
       properties:
         role:
-          $ref: '#/components/schemas/ClubRole'
+          type: string
+          description: OFFICER는 임원진 지정, MEMBER는 해제. 대표는 넘기기로만 바뀐다
+          enum: [OFFICER, MEMBER]
     ArtistCreateRequest:
       type: object
       required: [slug, name]

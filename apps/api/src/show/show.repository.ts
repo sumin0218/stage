@@ -81,6 +81,17 @@ export class ShowRepository {
       .where(inArray(shows.id, [...showIds]));
   }
 
+  // Every show of these clubs, for the clubs where the account is an officer (GET /studio/me).
+  async idsInClubs(clubIds: readonly string[]): Promise<string[]> {
+    if (clubIds.length === 0) return [];
+    const rows = await this.transactions
+      .executor()
+      .select({ showId: shows.id })
+      .from(shows)
+      .where(inArray(shows.clubId, [...clubIds]));
+    return rows.map((row) => row.showId);
+  }
+
   async find(showId: string): Promise<ShowRow | undefined> {
     const [row] = await this.transactions.executor().select(columns).from(shows).where(eq(shows.id, showId));
     return row;

@@ -1,16 +1,54 @@
-// UC-02 without a database: the last-admin and last-lead rules, member order and value formats.
+// UC-02 without a database: who may change members, the president, officer and last-lead rules,
+// member order and value formats.
 // test/db/club.test.ts covers the routes against PostgreSQL, races included.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareMembers, leavesNoAdmin, showsLedOnlyBy, type ClubRoleName } from '../src/auth/domain/club-roles.js';
+import {
+  compareMembers,
+  expelRefusal,
+  handOverRefusal,
+  isOfficer,
+  mayAct,
+  setRoleRefusal,
+  showsLedOnlyBy,
+  type ClubRoleName,
+} from '../src/auth/domain/club-roles.js';
 import { emailField, slugField } from '../src/common/validation.js';
 
-test('R2: only taking ADMIN from the one remaining admin leaves the club without one', () => {
-  assert.equal(leavesNoAdmin(['a'], 'a'), true);
-  assert.equal(leavesNoAdmin(['a', 'b'], 'a'), false);
-  // A member who is not an admin can always be changed.
-  assert.equal(leavesNoAdmin(['a'], 'b'), false);
-  assert.equal(leavesNoAdmin([], 'a'), false);
+test('officers add and expel members; only the president names officers and hands over', () => {
+  // 임원진 includes the president when rights are talked about (docs/domain/glossary.md).
+  assert.equal(isOfficer('PRESIDENT'), true);
+  assert.equal(isOfficer('OFFICER'), true);
+  assert.equal(isOfficer('MEMBER'), false);
+  assert.equal(isOfficer(undefined), false);
+  for (const [actor, officer, president] of [
+    ['PRESIDENT', true, true],
+    ['OFFICER', true, false],
+    ['MEMBER', false, false],
+    [undefined, false, false],
+  ] as const) {
+    assert.equal(mayAct(actor, 'OFFICER'), officer, `${actor} OFFICER`);
+    assert.equal(mayAct(actor, 'PRESIDENT'), president, `${actor} PRESIDENT`);
+  }
+});
+
+test('R2: the president changes only by a hand-over and is never expelled', () => {
+  assert.equal(setRoleRefusal('PRESIDENT'), 'TARGET_IS_PRESIDENT');
+  assert.equal(setRoleRefusal('OFFICER'), undefined);
+  assert.equal(setRoleRefusal('MEMBER'), undefined);
+  assert.equal(expelRefusal('PRESIDENT'), 'TARGET_IS_PRESIDENT');
+});
+
+test('R38: the president hands over only to an officer', () => {
+  assert.equal(handOverRefusal('OFFICER'), undefined);
+  assert.equal(handOverRefusal('MEMBER'), 'TARGET_NOT_OFFICER');
+  // Handing over to oneself changes nothing and is refused the same way.
+  assert.equal(handOverRefusal('PRESIDENT'), 'TARGET_NOT_OFFICER');
+});
+
+test('R39: expelling reaches members only; an officer is taken back first', () => {
+  assert.equal(expelRefusal('OFFICER'), 'TARGET_IS_OFFICER');
+  assert.equal(expelRefusal('MEMBER'), undefined);
 });
 
 test('R3: the shows the account leads alone, in identifier order', () => {
@@ -27,23 +65,25 @@ test('R3: the shows the account leads alone, in identifier order', () => {
   assert.deepEqual(showsLedOnlyBy('me', [{ showId: 's4', accountId: 'other' }]), []);
 });
 
-test('members list admins first, then by Korean name and email', () => {
-  const member = (name: string, role: ClubRoleName, email = `${name}@example.com`) => ({ name, role, email });
+test('members list the president, then officers, then members, each by Korean name and account', () => {
+  const member = (name: string, role: ClubRoleName, accountId = name) => ({ name, role, accountId });
   const members = [
     member('하늘', 'MEMBER'),
-    member('나래', 'ADMIN'),
-    member('가람', 'MEMBER', 'b@example.com'),
-    member('가람', 'MEMBER', 'a@example.com'),
-    member('다온', 'ADMIN'),
+    member('나래', 'OFFICER'),
+    member('가람', 'MEMBER', 'b'),
+    member('하람', 'PRESIDENT'),
+    member('가람', 'MEMBER', 'a'),
+    member('다온', 'OFFICER'),
   ];
   assert.deepEqual(
-    members.sort(compareMembers).map((m) => `${m.role} ${m.name} ${m.email}`),
+    members.sort(compareMembers).map((m) => `${m.role} ${m.name} ${m.accountId}`),
     [
-      'ADMIN 나래 나래@example.com',
-      'ADMIN 다온 다온@example.com',
-      'MEMBER 가람 a@example.com',
-      'MEMBER 가람 b@example.com',
-      'MEMBER 하늘 하늘@example.com',
+      'PRESIDENT 하람 하람',
+      'OFFICER 나래 나래',
+      'OFFICER 다온 다온',
+      'MEMBER 가람 a',
+      'MEMBER 가람 b',
+      'MEMBER 하늘 하늘',
     ],
   );
 });

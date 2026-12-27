@@ -30,7 +30,8 @@ export default async function Home() {
   );
 }
 
-// UC-01 step 2: the clubs the account belongs to and the shows where it holds a role. A show opens
+// UC-01 step 2: the clubs the account belongs to, the shows where it holds a role and every show
+// of the clubs where it is an officer. A show opens
 // its page (UC-04).
 function Dashboard({ me }: { me: Me }) {
   return (
@@ -48,7 +49,7 @@ function Dashboard({ me }: { me: Me }) {
         </h2>
         {me.shows.length === 0 ? (
           <p className="empty">
-            역할을 받은 공연이 없어요. 동아리 화면에서 공연을 만들거나, 대표 운영진에게 공연 스태프로 지정해 달라고 요청하세요.
+            역할을 받은 공연이 없어요. 공연은 동아리 대표가 만들고, 공연 역할은 임원진이 줘요.
           </p>
         ) : (
           <ShowCards shows={me.shows} clubs={me.clubs} />
@@ -59,7 +60,7 @@ function Dashboard({ me }: { me: Me }) {
         <h2 id="my-clubs" className="section-title">내 동아리</h2>
         {me.clubs.length === 0 ? (
           <p className="empty">
-            아직 속한 동아리가 없어요. 동아리 관리자에게 이 이메일로 추가해 달라고 요청하거나 새 동아리를 만드세요.
+            아직 속한 동아리가 없어요. 동아리 임원진에게 이 이메일로 추가해 달라고 요청하거나 새 동아리를 만드세요.
           </p>
         ) : (
           <ul className="club-cards">

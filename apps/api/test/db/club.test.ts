@@ -70,6 +70,7 @@ function call(method: Method, url: string, who: Staff, payload?: object) {
 const clubUrl = (clubId: string) => `/studio/clubs/${clubId}`;
 const membersUrl = (clubId: string) => `/studio/clubs/${clubId}/members`;
 const memberUrl = (clubId: string, accountId: string) => `/studio/clubs/${clubId}/members/${accountId}`;
+const handOverUrl = (clubId: string, accountId: string) => `${memberUrl(clubId, accountId)}/hand-over`;
 
 async function createClub(owner: Staff, name = '랩인', slug = `rap-in-${hex()}`) {
   const response = await call('POST', '/studio/clubs', owner, { slug, name });
@@ -77,9 +78,15 @@ async function createClub(owner: Staff, name = '랩인', slug = `rap-in-${hex()}
   return response.json() as { clubId: string; slug: string; name: string; description: string | null; createdAt: string };
 }
 
-async function addMember(clubId: string, admin: Staff, member: Staff, role?: 'ADMIN' | 'MEMBER') {
-  const response = await call('POST', membersUrl(clubId), admin, { email: member.email, role });
+async function addMember(clubId: string, officer: Staff, member: Staff) {
+  const response = await call('POST', membersUrl(clubId), officer, { email: member.email });
   assert.equal(response.statusCode, 201, response.body);
+}
+
+// The president names an officer (R38).
+async function promote(clubId: string, president: Staff, who: Staff) {
+  const response = await call('PATCH', memberUrl(clubId, who.accountId), president, { role: 'OFFICER' });
+  assert.equal(response.statusCode, 200, response.body);
 }
 
 async function show(clubId: string, slug = `show-${hex()}`) {
@@ -99,11 +106,20 @@ async function rolesOf(who: Staff) {
   return rows.map((row) => `${row.showId}:${row.role}`).sort();
 }
 
-async function admins(clubId: string) {
+// accountId → role, for the members of one club.
+async function rolesInClub(clubId: string) {
+  const rows = await db()
+    .select({ accountId: clubMembers.accountId, role: clubMembers.role })
+    .from(clubMembers)
+    .where(eq(clubMembers.clubId, clubId));
+  return Object.fromEntries(rows.map((row) => [row.accountId, row.role]));
+}
+
+async function presidents(clubId: string) {
   const rows = await db()
     .select({ accountId: clubMembers.accountId })
     .from(clubMembers)
-    .where(and(eq(clubMembers.clubId, clubId), eq(clubMembers.role, 'ADMIN')));
+    .where(and(eq(clubMembers.clubId, clubId), eq(clubMembers.role, 'PRESIDENT')));
   return rows.map((row) => row.accountId).sort();
 }
 
@@ -113,7 +129,7 @@ function expectProblem(response: { statusCode: number; json: () => unknown; body
   return response.json() as Record<string, unknown>;
 }
 
-test('UC-02 step 1: the account that makes a club is its first member and admin', async () => {
+test('UC-02 step 1: the account that makes a club is its first member and president', async () => {
   await rolledBack(async () => {
     const owner = await staff('손수민');
     const slug = `rap-in-${hex()}`;
@@ -125,7 +141,7 @@ test('UC-02 step 1: the account that makes a club is its first member and admin'
     assert.equal(club.name, '랩인');
     assert.equal(club.description, null);
 
-    assert.deepEqual(await admins(club.clubId), [owner.accountId]);
+    assert.deepEqual(await presidents(club.clubId), [owner.accountId]);
     const read = await call('GET', clubUrl(club.clubId), owner);
     assert.equal(read.statusCode, 200, read.body);
     assert.deepEqual(read.json(), club);
@@ -135,11 +151,11 @@ test('UC-02 step 1: the account that makes a club is its first member and admin'
     const [me] = members.json();
     assert.deepEqual(Object.keys(me).sort(), ['accountId', 'createdAt', 'email', 'name', 'role']);
     assert.deepEqual({ ...me, createdAt: undefined }, {
-      accountId: owner.accountId, email: owner.email, name: '손수민', role: 'ADMIN', createdAt: undefined,
+      accountId: owner.accountId, email: owner.email, name: '손수민', role: 'PRESIDENT', createdAt: undefined,
     });
 
     const home = await call('GET', '/studio/me', owner);
-    assert.deepEqual(home.json().clubs, [{ clubId: club.clubId, slug, name: '랩인', role: 'ADMIN' }]);
+    assert.deepEqual(home.json().clubs, [{ clubId: club.clubId, slug, name: '랩인', role: 'PRESIDENT' }]);
 
     const described = await call('POST', '/studio/clubs', owner, { slug: `${slug}-2`, name: '랩인 2', description: ' 힙합 동아리 ' });
     assert.equal(described.json().description, '힙합 동아리');
@@ -183,107 +199,186 @@ test('club info and members are for members only; an unknown club is 404', async
   });
 });
 
-test('UC-02 step 2: an admin adds an account by email; a member again is 409, no account is 422', async () => {
+test('UC-02 step 2: an officer adds an account by email as a member; a member again is 409, no account is 422', async () => {
   await rolledBack(async () => {
     const owner = await staff('손수민');
-    const garam = await staff('가람');
     const narae = await staff('나래');
+    const garam = await staff('가람');
     const club = await createClub(owner);
+    await addMember(club.clubId, owner, narae);
+    await promote(club.clubId, owner, narae);
 
-    const added = await call('POST', membersUrl(club.clubId), owner, { email: `  ${garam.email.toUpperCase()} ` });
+    // A role in the request is not a way around the president: the field is dropped and the
+    // account joins as a member.
+    const added = await call('POST', membersUrl(club.clubId), narae, { email: `  ${garam.email.toUpperCase()} `, role: 'OFFICER' });
     assert.equal(added.statusCode, 201, added.body);
     const member = added.json();
     assert.deepEqual(Object.keys(member).sort(), ['accountId', 'createdAt', 'email', 'name', 'role']);
     assert.equal(member.accountId, garam.accountId);
     assert.equal(member.email, garam.email);
     assert.equal(member.role, 'MEMBER');
+    assert.equal((await rolesInClub(club.clubId))[garam.accountId], 'MEMBER');
 
-    const again = await call('POST', membersUrl(club.clubId), owner, { email: garam.email, role: 'ADMIN' });
+    const again = await call('POST', membersUrl(club.clubId), narae, { email: garam.email });
     assert.equal(expectProblem(again, 409, 'ALREADY_EXISTS').field, 'email');
     expectProblem(
-      await call('POST', membersUrl(club.clubId), owner, { email: `nobody-${hex()}@example.com` }),
+      await call('POST', membersUrl(club.clubId), narae, { email: `nobody-${hex()}@example.com` }),
       422,
       'ACCOUNT_NOT_FOUND',
     );
-    const invalid = await call('POST', membersUrl(club.clubId), owner, { email: garam.email, role: 'LEAD' });
-    expectProblem(invalid, 400, 'VALIDATION_FAILED');
-    expectProblem(await call('POST', membersUrl(uuidv7()), owner, { email: garam.email }), 404, 'NOT_FOUND');
+    const invalid = expectProblem(await call('POST', membersUrl(club.clubId), narae, { email: 'not-an-email' }), 400, 'VALIDATION_FAILED');
+    assert.equal((invalid.errors as { field: string }[])[0].field, 'email');
+    expectProblem(await call('POST', membersUrl(uuidv7()), narae, { email: garam.email }), 404, 'NOT_FOUND');
 
-    await addMember(club.clubId, owner, narae, 'ADMIN');
-    const list = (await call('GET', membersUrl(club.clubId), garam)).json();
-    assert.deepEqual(
-      list.map((m: { name: string; role: string }) => `${m.role} ${m.name}`),
-      ['ADMIN 나래', 'ADMIN 손수민', 'MEMBER 가람'],
-    );
     // The new member sees the club on the studio home.
     assert.equal((await call('GET', '/studio/me', garam)).json().clubs[0].role, 'MEMBER');
   });
 });
 
-test('only admins add, change and remove members, and the role is read on every request', async () => {
+test('members read the list without emails; officers and the president read emails too (ADR 0007)', async () => {
   await rolledBack(async () => {
     const owner = await staff('손수민');
-    const member = await staff('가람');
-    const other = await staff('나래');
-    const outsider = await staff('바깥');
+    const narae = await staff('나래');
+    const garam = await staff('가람');
+    const haneul = await staff('하늘');
     const club = await createClub(owner);
-    await addMember(club.clubId, owner, member);
-    await addMember(club.clubId, owner, other);
+    for (const who of [narae, garam, haneul]) await addMember(club.clubId, owner, who);
+    await promote(club.clubId, owner, narae);
+    const emails = new Map([owner, narae, garam, haneul].map((who) => [who.accountId, who.email]));
 
-    for (const who of [member, outsider]) {
-      expectProblem(await call('POST', membersUrl(club.clubId), who, { email: outsider.email }), 403, 'FORBIDDEN');
-      expectProblem(await call('PATCH', memberUrl(club.clubId, other.accountId), who, { role: 'ADMIN' }), 403, 'FORBIDDEN');
-      expectProblem(await call('DELETE', memberUrl(club.clubId, other.accountId), who), 403, 'FORBIDDEN');
+    const asMember = await call('GET', membersUrl(club.clubId), garam);
+    assert.equal(asMember.statusCode, 200, asMember.body);
+    const list = asMember.json() as { accountId: string; name: string; role: string; email?: string }[];
+    assert.deepEqual(list.map((m) => `${m.role} ${m.name}`), ['PRESIDENT 손수민', 'OFFICER 나래', 'MEMBER 가람', 'MEMBER 하늘']);
+    for (const m of list) assert.deepEqual(Object.keys(m).sort(), ['accountId', 'createdAt', 'name', 'role']);
+    assert.ok(!asMember.body.includes('@'), 'no email in the member view');
+
+    for (const officer of [owner, narae]) {
+      const full = (await call('GET', membersUrl(club.clubId), officer)).json() as { accountId: string; email: string }[];
+      assert.deepEqual(full.map((m) => m.email), full.map((m) => emails.get(m.accountId)));
     }
 
-    // Made an admin, the same session may now manage members; demoted again, it may not.
-    assert.equal((await call('PATCH', memberUrl(club.clubId, member.accountId), owner, { role: 'ADMIN' })).statusCode, 200);
-    assert.equal((await call('POST', membersUrl(club.clubId), member, { email: outsider.email })).statusCode, 201);
-    assert.equal((await call('PATCH', memberUrl(club.clubId, member.accountId), owner, { role: 'MEMBER' })).statusCode, 200);
-    expectProblem(await call('DELETE', memberUrl(club.clubId, outsider.accountId), member), 403, 'FORBIDDEN');
-
-    // Removed, it loses even the member routes.
-    assert.equal((await call('DELETE', memberUrl(club.clubId, member.accountId), owner)).statusCode, 204);
-    expectProblem(await call('GET', clubUrl(club.clubId), member), 403, 'FORBIDDEN');
+    // Taken back to member, the officer stops reading emails on its next request.
+    assert.equal((await call('PATCH', memberUrl(club.clubId, narae.accountId), owner, { role: 'MEMBER' })).statusCode, 200);
+    assert.ok(!(await call('GET', membersUrl(club.clubId), narae)).body.includes('@'));
   });
 });
 
-test('R2: the last admin cannot be demoted or removed; with a second admin it can', async () => {
+test('officers add and expel members; only the president names officers and hands over; roles are read on every request', async () => {
   await rolledBack(async () => {
     const owner = await staff('손수민');
-    const next = await staff('가람');
+    const narae = await staff('나래');
+    const garam = await staff('가람');
+    const daon = await staff('다온');
+    const outsider = await staff('바깥');
     const club = await createClub(owner);
-    await addMember(club.clubId, owner, next);
+    for (const who of [narae, garam, daon]) await addMember(club.clubId, owner, who);
+    await promote(club.clubId, owner, narae);
 
-    expectProblem(await call('PATCH', memberUrl(club.clubId, owner.accountId), owner, { role: 'MEMBER' }), 409, 'LAST_ADMIN');
-    expectProblem(await call('DELETE', memberUrl(club.clubId, owner.accountId), owner), 409, 'LAST_ADMIN');
-    assert.deepEqual(await admins(club.clubId), [owner.accountId]);
+    for (const who of [garam, outsider]) {
+      expectProblem(await call('POST', membersUrl(club.clubId), who, { email: outsider.email }), 403, 'FORBIDDEN');
+      expectProblem(await call('PATCH', memberUrl(club.clubId, daon.accountId), who, { role: 'OFFICER' }), 403, 'FORBIDDEN');
+      expectProblem(await call('POST', handOverUrl(club.clubId, narae.accountId), who), 403, 'FORBIDDEN');
+      expectProblem(await call('DELETE', memberUrl(club.clubId, daon.accountId), who), 403, 'FORBIDDEN');
+    }
 
-    // Unknown members are 404; asking for the role a member already has changes nothing.
-    expectProblem(await call('PATCH', memberUrl(club.clubId, uuidv7()), owner, { role: 'ADMIN' }), 404, 'NOT_FOUND');
-    expectProblem(await call('DELETE', memberUrl(club.clubId, uuidv7()), owner), 404, 'NOT_FOUND');
-    const same = await call('PATCH', memberUrl(club.clubId, owner.accountId), owner, { role: 'ADMIN' });
-    assert.equal(same.statusCode, 200, same.body);
-    assert.equal(same.json().role, 'ADMIN');
+    // An officer adds and expels members but neither names officers nor hands over.
+    expectProblem(await call('PATCH', memberUrl(club.clubId, daon.accountId), narae, { role: 'OFFICER' }), 403, 'FORBIDDEN');
+    expectProblem(await call('POST', handOverUrl(club.clubId, owner.accountId), narae), 403, 'FORBIDDEN');
+    assert.equal((await call('POST', membersUrl(club.clubId), narae, { email: outsider.email })).statusCode, 201);
+    assert.equal((await call('DELETE', memberUrl(club.clubId, outsider.accountId), narae)).statusCode, 204);
 
-    // Hand over to the next term: make the next admin, then step down.
-    const promoted = await call('PATCH', memberUrl(club.clubId, next.accountId), owner, { role: 'ADMIN' });
-    assert.equal(promoted.statusCode, 200, promoted.body);
-    assert.equal(promoted.json().role, 'ADMIN');
-    const stepped = await call('PATCH', memberUrl(club.clubId, owner.accountId), owner, { role: 'MEMBER' });
-    assert.equal(stepped.statusCode, 200, stepped.body);
-    assert.equal(stepped.json().role, 'MEMBER');
-    assert.deepEqual(await admins(club.clubId), [next.accountId]);
-    expectProblem(await call('PATCH', memberUrl(club.clubId, next.accountId), owner, { role: 'MEMBER' }), 403, 'FORBIDDEN');
+    // Named an officer, the same session may now add members; taken back, it may not expel.
+    await promote(club.clubId, owner, garam);
+    assert.equal((await call('POST', membersUrl(club.clubId), garam, { email: outsider.email })).statusCode, 201);
+    assert.equal((await call('PATCH', memberUrl(club.clubId, garam.accountId), owner, { role: 'MEMBER' })).statusCode, 200);
+    expectProblem(await call('DELETE', memberUrl(club.clubId, outsider.accountId), garam), 403, 'FORBIDDEN');
 
-    // An admin may leave while another admin stays.
-    assert.equal((await call('PATCH', memberUrl(club.clubId, owner.accountId), next, { role: 'ADMIN' })).statusCode, 200);
-    assert.equal((await call('DELETE', memberUrl(club.clubId, owner.accountId), owner)).statusCode, 204);
-    assert.deepEqual(await admins(club.clubId), [next.accountId]);
+    // Expelled, it loses even the member routes.
+    assert.equal((await call('DELETE', memberUrl(club.clubId, garam.accountId), narae)).statusCode, 204);
+    expectProblem(await call('GET', clubUrl(club.clubId), garam), 403, 'FORBIDDEN');
   });
 });
 
-test('R4: removing a member takes back its roles in this club\'s shows only and keeps the account', async () => {
+test('R2, R39: the president is never taken back or expelled; an officer is taken back before it is expelled', async () => {
+  await rolledBack(async () => {
+    const owner = await staff('손수민');
+    const narae = await staff('나래');
+    const garam = await staff('가람');
+    const club = await createClub(owner);
+    await addMember(club.clubId, owner, narae);
+    await addMember(club.clubId, owner, garam);
+    await promote(club.clubId, owner, narae);
+    const before = await rolesInClub(club.clubId);
+
+    for (const role of ['OFFICER', 'MEMBER']) {
+      expectProblem(await call('PATCH', memberUrl(club.clubId, owner.accountId), owner, { role }), 409, 'TARGET_IS_PRESIDENT');
+    }
+    for (const who of [owner, narae]) {
+      expectProblem(await call('DELETE', memberUrl(club.clubId, owner.accountId), who), 409, 'TARGET_IS_PRESIDENT');
+    }
+    for (const who of [owner, narae]) {
+      expectProblem(await call('DELETE', memberUrl(club.clubId, narae.accountId), who), 409, 'TARGET_IS_OFFICER');
+    }
+    assert.deepEqual(await rolesInClub(club.clubId), before);
+
+    // Unknown members are 404; asking for the role a member already has changes nothing.
+    expectProblem(await call('PATCH', memberUrl(club.clubId, uuidv7()), owner, { role: 'OFFICER' }), 404, 'NOT_FOUND');
+    expectProblem(await call('DELETE', memberUrl(club.clubId, uuidv7()), owner), 404, 'NOT_FOUND');
+    const same = await call('PATCH', memberUrl(club.clubId, narae.accountId), owner, { role: 'OFFICER' });
+    assert.equal(same.statusCode, 200, same.body);
+    assert.equal(same.json().role, 'OFFICER');
+    // PRESIDENT is not a role to set: it moves only by a hand-over.
+    for (const role of ['PRESIDENT', 'ADMIN']) {
+      const invalid = await call('PATCH', memberUrl(club.clubId, garam.accountId), owner, { role });
+      assert.equal((expectProblem(invalid, 400, 'VALIDATION_FAILED').errors as { field: string }[])[0].field, 'role');
+    }
+
+    // Taken back first, the officer can then be expelled.
+    assert.equal((await call('PATCH', memberUrl(club.clubId, narae.accountId), owner, { role: 'MEMBER' })).statusCode, 200);
+    assert.equal((await call('DELETE', memberUrl(club.clubId, narae.accountId), owner)).statusCode, 204);
+    assert.deepEqual(await rolesInClub(club.clubId), { [owner.accountId]: 'PRESIDENT', [garam.accountId]: 'MEMBER' });
+  });
+});
+
+test('R38: the president hands over to an officer only and becomes an officer', async () => {
+  await rolledBack(async () => {
+    const owner = await staff('손수민');
+    const narae = await staff('나래');
+    const garam = await staff('가람');
+    const club = await createClub(owner);
+    await addMember(club.clubId, owner, narae);
+    await addMember(club.clubId, owner, garam);
+    await promote(club.clubId, owner, narae);
+
+    expectProblem(await call('POST', handOverUrl(club.clubId, garam.accountId), owner), 409, 'TARGET_NOT_OFFICER');
+    expectProblem(await call('POST', handOverUrl(club.clubId, owner.accountId), owner), 409, 'TARGET_NOT_OFFICER');
+    expectProblem(await call('POST', handOverUrl(club.clubId, uuidv7()), owner), 404, 'NOT_FOUND');
+    expectProblem(await call('POST', handOverUrl(uuidv7(), narae.accountId), owner), 404, 'NOT_FOUND');
+    assert.deepEqual(await presidents(club.clubId), [owner.accountId]);
+
+    const handed = await call('POST', handOverUrl(club.clubId, narae.accountId), owner);
+    assert.equal(handed.statusCode, 200, handed.body);
+    const president = handed.json();
+    assert.deepEqual(Object.keys(president).sort(), ['accountId', 'createdAt', 'email', 'name', 'role']);
+    assert.equal(president.accountId, narae.accountId);
+    assert.equal(president.role, 'PRESIDENT');
+    assert.deepEqual(await rolesInClub(club.clubId), {
+      [owner.accountId]: 'OFFICER', [narae.accountId]: 'PRESIDENT', [garam.accountId]: 'MEMBER',
+    });
+
+    // The previous president is an officer now: it still adds members but no longer names officers.
+    expectProblem(await call('PATCH', memberUrl(club.clubId, garam.accountId), owner, { role: 'OFFICER' }), 403, 'FORBIDDEN');
+    expectProblem(await call('POST', handOverUrl(club.clubId, narae.accountId), owner), 403, 'FORBIDDEN');
+    assert.equal((await call('GET', '/studio/me', owner)).json().clubs[0].role, 'OFFICER');
+    await promote(club.clubId, narae, garam);
+    // The new term's president may hand it on again.
+    assert.equal((await call('POST', handOverUrl(club.clubId, garam.accountId), narae)).statusCode, 200);
+    assert.deepEqual(await presidents(club.clubId), [garam.accountId]);
+  });
+});
+
+test('R4: expelling a member takes back its roles in this club\'s shows only and keeps the account', async () => {
   await rolledBack(async () => {
     const owner = await staff('손수민');
     const member = await staff('가람');
@@ -318,7 +413,7 @@ test('R4: removing a member takes back its roles in this club\'s shows only and 
   });
 });
 
-test('R3: the last lead of a show is not removed; LAST_LEAD names those shows and nothing changes', async () => {
+test('R3: the last lead of a show is not expelled; LAST_LEAD names those shows and nothing changes', async () => {
   await rolledBack(async () => {
     const owner = await staff('손수민');
     const member = await staff('가람');
@@ -384,49 +479,67 @@ async function removeCommitted() {
 const statuses = (responses: { statusCode: number }[]) =>
   responses.map((response) => response.statusCode).sort((a, b) => a - b);
 
-// R2 and R3 from the consistency queries in docs/architecture/erd.md, for the clubs this file made.
-async function clubsWithoutAdmin(clubIds: string[]) {
+// R2 from the consistency queries in docs/architecture/erd.md, for the clubs this file made.
+async function clubsWithoutOnePresident(clubIds: string[]) {
   const result = await db().execute<{ id: string }>(sql`
     SELECT c.id
     FROM clubs AS c
+    LEFT JOIN club_members AS m ON m.club_id = c.id AND m.role = 'PRESIDENT'
     WHERE c.id IN ${clubIds}
-      AND NOT EXISTS (SELECT 1 FROM club_members AS m WHERE m.club_id = c.id AND m.role = 'ADMIN')`);
+    GROUP BY c.id
+    HAVING count(m.account_id) <> 1`);
   return result.rows;
 }
 
-test('scenario "두 관리자가 동시에 서로를 해제한다": one demotion wins, the other is refused, one admin stays', async (t) => {
+// A president with two officers, committed.
+async function committedTerm() {
+  const president = await committedStaff('손수민');
+  const a = await committedStaff('가람');
+  const b = await committedStaff('나래');
+  const club = await committedClub(president);
+  for (const who of [a, b]) {
+    await addMember(club.clubId, president, who);
+    await promote(club.clubId, president, who);
+  }
+  return { club, president, a, b };
+}
+
+test('scenario "대표가 두 임원진에게 동시에 대표를 넘긴다": one hand-over wins, the other is refused, one president stays', async (t) => {
   t.after(removeCommitted);
   for (let round = 0; round < 8; round++) {
-    const a = await committedStaff('가람');
-    const b = await committedStaff('나래');
-    const club = await committedClub(a);
-    await addMember(club.clubId, a, b, 'ADMIN');
+    const { club, president, a, b } = await committedTerm();
     const responses = await Promise.all([
-      call('PATCH', memberUrl(club.clubId, b.accountId), a, { role: 'MEMBER' }),
-      call('PATCH', memberUrl(club.clubId, a.accountId), b, { role: 'MEMBER' }),
+      call('POST', handOverUrl(club.clubId, a.accountId), president),
+      call('POST', handOverUrl(club.clubId, b.accountId), president),
     ]);
-    assert.deepEqual(statuses(responses), [200, 403], `round ${round}`);
-    const winner = responses[0].statusCode === 200 ? a : b;
-    assert.deepEqual(await admins(club.clubId), [winner.accountId]);
+    assert.deepEqual(statuses(responses), [200, 403], `round ${round}: ${responses.map((r) => r.body).join(' ')}`);
+    const [winner, loser] = responses[0].statusCode === 200 ? [a, b] : [b, a];
+    assert.deepEqual(await rolesInClub(club.clubId), {
+      [president.accountId]: 'OFFICER', [winner.accountId]: 'PRESIDENT', [loser.accountId]: 'OFFICER',
+    });
   }
-  assert.deepEqual(await clubsWithoutAdmin(made.clubs), []);
+  assert.deepEqual(await clubsWithoutOnePresident(made.clubs), []);
 });
 
-test('two admins removing each other at once: one removal wins, one admin stays', async (t) => {
+test('scenario "대표가 임원진을 해제하는 사이 그 임원진이 부원을 방출한다": only the change that locks first counts', async (t) => {
   t.after(removeCommitted);
   for (let round = 0; round < 8; round++) {
-    const a = await committedStaff('가람');
-    const b = await committedStaff('나래');
-    const club = await committedClub(a);
-    await addMember(club.clubId, a, b, 'ADMIN');
-    const responses = await Promise.all([
-      call('DELETE', memberUrl(club.clubId, b.accountId), a),
-      call('DELETE', memberUrl(club.clubId, a.accountId), b),
+    const { club, president, a: officer } = await committedTerm();
+    const member = await committedStaff('다온');
+    await addMember(club.clubId, president, member);
+    const [demoted, expelled] = await Promise.all([
+      call('PATCH', memberUrl(club.clubId, officer.accountId), president, { role: 'MEMBER' }),
+      call('DELETE', memberUrl(club.clubId, member.accountId), officer),
     ]);
-    assert.deepEqual(statuses(responses), [204, 403], `round ${round}`);
-    assert.equal((await admins(club.clubId)).length, 1);
+    assert.equal(demoted.statusCode, 200, demoted.body);
+    const roles = await rolesInClub(club.clubId);
+    assert.equal(roles[officer.accountId], 'MEMBER');
+    if (expelled.statusCode === 204) assert.equal(roles[member.accountId], undefined, `round ${round}`);
+    else {
+      expectProblem(expelled, 403, 'FORBIDDEN');
+      assert.equal(roles[member.accountId], 'MEMBER', `round ${round}`);
+    }
   }
-  assert.deepEqual(await clubsWithoutAdmin(made.clubs), []);
 });
 
 // Waits until at least this many backends of this database are blocked on a lock.
@@ -438,7 +551,7 @@ async function someoneWaitsOnLock(count = 1) {
     if (result.rows[0].waiting >= count) return;
     await sleep(50);
   }
-  assert.fail(`fewer than ${count} requests waited on the club lock or admin rows`);
+  assert.fail(`fewer than ${count} requests waited on the club's member lock`);
 }
 
 // Runs work in its own transaction and keeps it open, with its locks, until the returned commit()
@@ -461,117 +574,94 @@ async function hold(work: (memberships: MembershipRepository) => Promise<void>) 
   };
 }
 
-// One member change taken the way ClubMembershipService takes it: club lock, then admin rows.
+// One member change taken the way ClubMembershipService takes it: the club's member lock first.
 function holdChange(clubId: string, change: (memberships: MembershipRepository) => Promise<void>) {
   return hold(async (memberships) => {
     await memberships.lockClubMembers(clubId);
-    await memberships.lockAdmins(clubId);
     await change(memberships);
   });
 }
 
-test('R2: a demotion waits behind another change, then sees it committed and is refused', async (t) => {
+test('R39: an expel waiting behind the officer\'s demotion sees it committed and is refused', async (t) => {
   t.after(removeCommitted);
-  const a = await committedStaff('가람');
-  const b = await committedStaff('나래');
-  const club = await committedClub(a);
-  await addMember(club.clubId, a, b, 'ADMIN');
+  const { club, president, a: officer } = await committedTerm();
+  const member = await committedStaff('다온');
+  await addMember(club.clubId, president, member);
 
-  // A demotes B and has not committed yet.
+  // The president takes the officer back and has not committed yet.
   const commit = await holdChange(club.clubId, async (memberships) => {
-    await memberships.lockMember(club.clubId, b.accountId, 'no key update');
-    await memberships.updateRole(club.clubId, b.accountId, 'MEMBER');
+    await memberships.lockMember(club.clubId, officer.accountId, 'no key update');
+    await memberships.updateRole(club.clubId, officer.accountId, 'MEMBER');
   });
-  const second = call('PATCH', memberUrl(club.clubId, a.accountId), b, { role: 'MEMBER' });
+  const expel = call('DELETE', memberUrl(club.clubId, member.accountId), officer);
   await someoneWaitsOnLock();
   await commit();
-  // B was an admin when its request started, but lost the role before its turn came.
+  // The officer held the role when its request started, but lost it before its turn came.
+  expectProblem(await expel, 403, 'FORBIDDEN');
+  assert.equal((await rolesInClub(club.clubId))[member.accountId], 'MEMBER');
+});
+
+test('R2, R38: a second hand-over waiting behind the first finds the president is an officer now', async (t) => {
+  t.after(removeCommitted);
+  const { club, president, a, b } = await committedTerm();
+
+  const commit = await holdChange(club.clubId, async (memberships) => {
+    await memberships.updateRole(club.clubId, president.accountId, 'OFFICER');
+    await memberships.updateRole(club.clubId, a.accountId, 'PRESIDENT');
+  });
+  const second = call('POST', handOverUrl(club.clubId, b.accountId), president);
+  await someoneWaitsOnLock();
+  await commit();
   expectProblem(await second, 403, 'FORBIDDEN');
-  assert.deepEqual(await admins(club.clubId), [a.accountId]);
+  assert.deepEqual(await presidents(club.clubId), [a.accountId]);
+  assert.equal((await rolesInClub(club.clubId))[b.accountId], 'OFFICER');
 });
 
-test('R2: a change waiting behind a promotion counts the promoted admin', async (t) => {
+test('R38: changes waiting behind naming an officer count the new officer', async (t) => {
   t.after(removeCommitted);
-  const a = await committedStaff('가람');
+  const president = await committedStaff('손수민');
   const b = await committedStaff('나래');
-  const club = await committedClub(a);
-  await addMember(club.clubId, a, b);
+  const club = await committedClub(president);
+  await addMember(club.clubId, president, b);
 
-  // A promotes B and, before that commits, steps down. Locking the admin rows alone would read the
-  // admin set as it was when the waiting query began, without B, and refuse with LAST_ADMIN.
+  // Under READ COMMITTED a query that waited on a row lock would read the roles as they were when it
+  // began; behind the member lock each request reads them afresh.
   const commit = await holdChange(club.clubId, async (memberships) => {
     await memberships.lockMember(club.clubId, b.accountId, 'no key update');
-    await memberships.updateRole(club.clubId, b.accountId, 'ADMIN');
+    await memberships.updateRole(club.clubId, b.accountId, 'OFFICER');
   });
-  const stepDown = call('PATCH', memberUrl(club.clubId, a.accountId), a, { role: 'MEMBER' });
-  // The newly promoted B may act at once, too.
-  const added = await committedStaff('다온');
-  const add = call('POST', membersUrl(club.clubId), b, { email: added.email });
-  await someoneWaitsOnLock();
-  await commit();
-  const [stepped, addedResponse] = await Promise.all([stepDown, add]);
-  assert.equal(stepped.statusCode, 200, stepped.body);
-  assert.equal(addedResponse.statusCode, 201, addedResponse.body);
-  assert.deepEqual(await admins(club.clubId), [b.accountId]);
-});
-
-// The deadlock from the PR #72 review. A's demotion of B reads the admin set before B's promotion
-// commits, so it locks only A; B's own request reads both and locks B, then A. Taking the admin rows
-// without the club lock, the first then waits on B and the second on A, and PostgreSQL aborts one
-// as 40P01, a 500. With the club lock the second waits its turn instead.
-test('two changes that read different admin sets wait in turn instead of deadlocking', async (t) => {
-  t.after(removeCommitted);
-  const b = await committedStaff('나래');
-  await sleep(5);
-  const a = await committedStaff('가람');
-  assert.ok(b.accountId < a.accountId, 'UUID v7 ids sort by creation time');
-  const club = await committedClub(a);
-  await addMember(club.clubId, a, b);
-
-  // Something holds A's row, so A's demotion of B waits after reading the admin set: A only.
-  const releaseA = await hold(async () => {
-    await db().execute(sql`
-      SELECT 1 FROM club_members
-      WHERE club_id = ${club.clubId} AND account_id = ${a.accountId} FOR NO KEY UPDATE`);
-  });
-  const demoteB = call('PATCH', memberUrl(club.clubId, b.accountId), a, { role: 'MEMBER' });
-  await someoneWaitsOnLock(1);
-  // B's promotion commits meanwhile, and B at once demotes A.
-  await db().update(clubMembers).set({ role: 'ADMIN' })
-    .where(and(eq(clubMembers.clubId, club.clubId), eq(clubMembers.accountId, b.accountId)));
-  const demoteA = call('PATCH', memberUrl(club.clubId, a.accountId), b, { role: 'MEMBER' });
+  const newcomer = await committedStaff('다온');
+  const add = call('POST', membersUrl(club.clubId), b, { email: newcomer.email });
+  const handOver = call('POST', handOverUrl(club.clubId, b.accountId), president);
   await someoneWaitsOnLock(2);
-  await releaseA();
-
-  const responses = await Promise.all([demoteB, demoteA]);
-  assert.deepEqual(statuses(responses), [200, 403], responses.map((r) => r.body).join(' '));
-  assert.deepEqual(await admins(club.clubId), [a.accountId]);
+  await commit();
+  const [added, handed] = await Promise.all([add, handOver]);
+  assert.equal(added.statusCode, 201, added.body);
+  assert.equal(handed.statusCode, 200, handed.body);
+  assert.deepEqual(await presidents(club.clubId), [b.accountId]);
 });
 
-test('mixed member changes at once never deadlock and leave an admin', async (t) => {
+test('mixed member changes at once never deadlock and leave one president', async (t) => {
   t.after(removeCommitted);
   for (let round = 0; round < 6; round++) {
-    // UUID v7 ids made in this order sort b < c < a, so the newly promoted admins sort before a.
-    const b = await committedStaff('나래');
+    const { club, president, a, b } = await committedTerm();
     const c = await committedStaff('다온');
-    const a = await committedStaff('가람');
     const newcomer = await committedStaff('라온');
-    const club = await committedClub(a);
-    await addMember(club.clubId, a, b);
-    await addMember(club.clubId, a, c);
+    await addMember(club.clubId, president, c);
     const responses = await Promise.all([
-      call('PATCH', memberUrl(club.clubId, b.accountId), a, { role: 'ADMIN' }),
-      call('PATCH', memberUrl(club.clubId, c.accountId), a, { role: 'ADMIN' }),
-      call('PATCH', memberUrl(club.clubId, a.accountId), b, { role: 'MEMBER' }),
-      call('POST', membersUrl(club.clubId), c, { email: newcomer.email }),
-      call('DELETE', memberUrl(club.clubId, b.accountId), c),
+      call('PATCH', memberUrl(club.clubId, c.accountId), president, { role: 'OFFICER' }),
+      call('POST', handOverUrl(club.clubId, a.accountId), president),
+      call('PATCH', memberUrl(club.clubId, b.accountId), president, { role: 'MEMBER' }),
+      call('POST', membersUrl(club.clubId), b, { email: newcomer.email }),
+      call('DELETE', memberUrl(club.clubId, c.accountId), a),
+      call('DELETE', memberUrl(club.clubId, b.accountId), a),
     ]);
     for (const response of responses) {
       assert.ok([200, 201, 204, 403, 404, 409].includes(response.statusCode), `round ${round}: ${response.body}`);
     }
-    assert.ok((await admins(club.clubId)).length >= 1, `round ${round}`);
+    assert.equal((await presidents(club.clubId)).length, 1, `round ${round}`);
   }
-  assert.deepEqual(await clubsWithoutAdmin(made.clubs), []);
+  assert.deepEqual(await clubsWithoutOnePresident(made.clubs), []);
 });
 
 test('R6: two clubs asking for one slug at once make one club', async (t) => {

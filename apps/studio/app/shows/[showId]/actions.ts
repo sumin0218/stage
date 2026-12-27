@@ -63,7 +63,7 @@ export async function updateShow(showId: string, _previous: FormState, form: For
       return { error: "종료된 공연은 고칠 수 없어요.", values };
     case "FORBIDDEN":
       revalidatePath(pagePath);
-      return { error: "대표 운영진만 고칠 수 있어요. 그 사이 역할이 회수되었을 수 있어요.", values };
+      return { error: "공연 대표와 임원진만 고칠 수 있어요. 그 사이 역할이 바뀌었을 수 있어요.", values };
     case "NOT_FOUND":
       return { error: "공연을 찾을 수 없어요.", values };
     default:

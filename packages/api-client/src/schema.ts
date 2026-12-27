@@ -387,7 +387,7 @@ export interface paths {
         };
         /**
          * 내 계정, 동아리, 역할이 있는 공연
-         * @description 공연 역할이 없는 공연은 목록에 없다(UC-01).
+         * @description 공연 역할이 있는 공연과 임원진인 동아리의 공연을 담는다. 그 밖의 공연은 없다(UC-01).
          */
         get: operations["getMe"];
         put?: never;
@@ -447,7 +447,7 @@ export interface paths {
         put?: never;
         /**
          * 동아리 만들기
-         * @description 만든 계정이 첫 구성원이자 동아리 관리자가 된다(UC-02, D5).
+         * @description 만든 계정이 첫 구성원이자 대표가 된다(D8). 동아리 등록 신청과 승인(UC-30, D13)으로 바뀐다.
          */
         post: operations["createClub"];
         delete?: never;
@@ -480,12 +480,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 구성원 목록 */
+        /**
+         * 구성원 목록
+         * @description 대표, 임원진, 부원 순이고 같은 역할 안에서는 본명 순이다. 이메일은 임원진에게만 담는다(ADR 0007).
+         */
         get: operations["listMembers"];
         put?: never;
         /**
          * 구성원 추가
-         * @description 계정이 있는 이메일만 추가한다(UC-02).
+         * @description 계정이 있는 이메일만 부원으로 추가한다(UC-02).
          */
         post: operations["addMember"];
         delete?: never;
@@ -505,14 +508,37 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * 구성원 제외
-         * @description 그 계정의 이 동아리 공연 역할도 함께 회수한다. 기록은 지우지 않는다(UC-02, R4).
+         * 부원 방출
+         * @description 임원진이 부원만 방출한다. 그 계정의 이 동아리 공연 역할도 함께 회수하고, 기록은 지우지 않는다(UC-02, R4, R39).
          */
         delete: operations["removeMember"];
         options?: never;
         head?: never;
-        /** 동아리 관리자 지정·해제 */
+        /**
+         * 임원진 지정·해제
+         * @description 대표가 부원을 임원진으로 지정하거나 임원진을 부원으로 해제한다. 대표는 넘기기로만 바뀐다(R2, R38).
+         */
         patch: operations["changeMemberRole"];
+        trace?: never;
+    };
+    "/studio/clubs/{clubId}/members/{accountId}/hand-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 대표 넘기기
+         * @description 대표가 임원진 한 명에게 대표를 넘기고 자신은 임원진이 된다. 학기가 바뀔 때 쓴다(UC-02, R2, R38).
+         */
+        post: operations["handOverPresident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/studio/clubs/{clubId}/artists": {
@@ -562,7 +588,7 @@ export interface paths {
         put?: never;
         /**
          * 공연 만들기
-         * @description 작성 중인 공연과 빈 큐시트를 만들고, 만든 계정에 대표 운영진을 준다(UC-04, D5).
+         * @description 대표만 만든다. 작성 중인 공연과 빈 큐시트를 만들고, 만든 대표를 공연 대표로 둔다(UC-04, D9).
          */
         post: operations["createShow"];
         delete?: never;
@@ -954,7 +980,7 @@ export interface paths {
         put?: never;
         /**
          * 입구 만들기
-         * @description 대표 운영진이 공연 전에 입구를 나눠 둔다. 입장 담당은 입구를 고르기만 한다.
+         * @description 공연 대표가 공연 전에 입구를 나눠 둔다. 입장 담당은 입구를 고르기만 한다.
          */
         post: operations["createGate"];
         delete?: never;
@@ -1083,7 +1109,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "LAST_ADMIN" | "LAST_LEAD" | "ARTIST_IN_USE" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "LIVE_REORDER_REQUIRED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "LAST_LEAD" | "ARTIST_IN_USE" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "LIVE_REORDER_REQUIRED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1127,7 +1153,7 @@ export interface components {
              * @description INVITE_QUOTA_EXCEEDED. 한도를 넘은 출연자
              */
             artistId?: string;
-            /** @description LAST_LEAD. 그 계정이 마지막 대표 운영진인 공연 */
+            /** @description LAST_LEAD. 그 계정이 마지막 공연 대표인 공연 */
             showIds?: string[];
             /** @description PUBLISH_REQUIREMENTS_MISSING. 게시에 필요한데 비어 있는 필드 */
             missingFields?: ("startsAt" | "venueName")[];
@@ -1168,8 +1194,11 @@ export interface components {
         InviteLinkUnavailableReason: "EXPIRED" | "USED" | "REVOKED";
         /** @enum {string} */
         ManualEntryResult: "CHECKED_IN" | "ALREADY_CHECKED_IN" | "CANCELED";
-        /** @enum {string} */
-        ClubRole: "ADMIN" | "MEMBER";
+        /**
+         * @description PRESIDENT 대표, OFFICER 임원진, MEMBER 부원. 동아리마다 대표는 한 명이다(R2)
+         * @enum {string}
+         */
+        ClubRole: "PRESIDENT" | "OFFICER" | "MEMBER";
         /** @enum {string} */
         ShowRole: "LEAD" | "STAGE_MANAGER" | "DOOR_STAFF";
         /**
@@ -1450,12 +1479,13 @@ export interface components {
             startsAt: string | null;
             ticketingMode: components["schemas"]["TicketingMode"];
             venueName: string | null;
+            /** @description 이 공연에서 받은 공연 역할. 임원진인 동아리의 공연에서 역할이 없으면 비어 있다 */
             roles: components["schemas"]["ShowRole"][];
         };
         Me: {
             account: components["schemas"]["Account"];
             clubs: components["schemas"]["MyClub"][];
-            /** @description 공연 역할이 있는 공연만 */
+            /** @description 공연 역할이 있는 공연과 임원진인 동아리의 공연 */
             shows: components["schemas"]["MyShow"][];
         };
         /** @description 기록을 남긴 계정 */
@@ -1488,7 +1518,8 @@ export interface components {
         ClubMember: {
             /** Format: uuid */
             accountId: string;
-            email: components["schemas"]["Email"];
+            /** @description 임원진이 받는 응답에만 담는다(ADR 0007) */
+            email?: components["schemas"]["Email"];
             name: string;
             role: components["schemas"]["ClubRole"];
             /**
@@ -1497,13 +1528,16 @@ export interface components {
              */
             createdAt: string;
         };
+        /** @description 추가한 계정은 부원이다. 임원진 지정은 대표가 따로 한다 */
         MemberAddRequest: {
             email: components["schemas"]["Email"];
-            /** @description 빼면 MEMBER다 */
-            role?: components["schemas"]["ClubRole"];
         };
         MemberRoleRequest: {
-            role: components["schemas"]["ClubRole"];
+            /**
+             * @description OFFICER는 임원진 지정, MEMBER는 해제. 대표는 넘기기로만 바뀐다
+             * @enum {string}
+             */
+            role: "OFFICER" | "MEMBER";
         };
         ArtistCreateRequest: {
             slug: components["schemas"]["Slug"];
@@ -2963,7 +2997,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description LAST_ADMIN, LAST_LEAD */
+            /** @description TARGET_IS_PRESIDENT, TARGET_IS_OFFICER, LAST_LEAD */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3003,7 +3037,42 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description LAST_ADMIN */
+            /** @description TARGET_IS_PRESIDENT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    handOverPresident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 새 대표 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubMember"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description TARGET_NOT_OFFICER */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -50,7 +50,7 @@ const fieldsHiddenFromAttendees = [
   'issuedCount', 'canceledCount', 'checkedInCount', 'noShowRate', 'visitCount', 'bookingCount',
   'photoPublicConsent', 'bioPublicConsent', 'photoKey', 'posterKey', 'checkedInAt', 'gateName',
 ];
-const roles = new Set(['ACCOUNT', 'CLUB_MEMBER', 'ADMIN', 'SHOW_STAFF', 'LEAD', 'STAGE_MANAGER', 'DOOR_STAFF']);
+const roles = new Set(['ACCOUNT', 'CLUB_MEMBER', 'PRESIDENT', 'OFFICER', 'SHOW_STAFF', 'LEAD', 'STAGE_MANAGER', 'DOOR_STAFF']);
 const accountBootstrap = new Set(['requestAccountVerification', 'confirmAccountVerification', 'createAccount', 'login']);
 
 function refName(ref: string, kind: 'schemas' | 'responses'): string {

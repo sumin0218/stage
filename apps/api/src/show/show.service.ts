@@ -6,9 +6,9 @@ import { TransactionService } from '../database/transaction.service.js';
 import { refusal, updateGuard, type ShowPatch } from './domain/show-update.js';
 import { ShowRepository, type NewShow, type ShowRow } from './show.repository.js';
 
-// UC-04: making a show and changing its info. Show roles are read from the database on every
-// request through the auth facade; a role in another show does not count (docs/architecture/api.md,
-// 공연별 권한).
+// UC-04: making a show and changing its info. Show roles and the club role in the show's club are
+// read from the database on every request through the auth facade; a role in another show or club
+// does not count (docs/architecture/api.md, 공연별 권한).
 //
 // Checks run in this order: the club or show exists (404), then the account's role (403), then the rule.
 @Injectable()
@@ -20,13 +20,13 @@ export class ShowService {
     @Inject(ClubFacade) private readonly clubs: ClubFacade,
   ) {}
 
-  // Any member of the club may make a show (D5). The show, its empty cue sheet and the maker's LEAD
-  // role are made in one transaction, so a show never exists without a lead (R3).
+  // PRESIDENT: only the president makes a show (D9). The show, its empty cue sheet and the maker's
+  // LEAD role are made in one transaction, so a show never exists without a lead (R3).
   create(clubId: string, accountId: string, values: NewShow): Promise<ShowRow> {
     return this.transactions.run(async () => {
       const [club] = await this.clubs.summaries([clubId]);
       if (!club) throw new AppError('NOT_FOUND');
-      if (!(await this.auth.lockClubMember(clubId, accountId))) throw new AppError('FORBIDDEN');
+      await this.auth.lockAsPresident(clubId, accountId);
       const show = await this.shows.create(clubId, values);
       if (!show) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
       await this.shows.createCueSheet(show.showId);
@@ -35,21 +35,21 @@ export class ShowService {
     });
   }
 
-  // SHOW_STAFF: any role in this show.
+  // SHOW_STAFF or OFFICER: any role in this show, or an officer of its club.
   get(showId: string, accountId: string): Promise<ShowRow> {
     return this.transactions.run(async () => {
       const show = await this.existing(showId);
-      await this.auth.requireShowRole(showId, accountId, ['SHOW_STAFF']);
+      await this.auth.requireShowAccess(show, accountId, ['SHOW_STAFF', 'OFFICER']);
       return show;
     });
   }
 
-  // LEAD. After publishing the mode stays (R10) and the date and venue stay set; an ended show is
-  // not changed.
+  // LEAD or OFFICER. After publishing the mode stays (R10) and the date and venue stay set; an ended
+  // show is not changed.
   update(showId: string, accountId: string, patch: ShowPatch): Promise<ShowRow> {
     return this.transactions.run(async () => {
-      await this.existing(showId);
-      await this.auth.requireShowRole(showId, accountId, ['LEAD']);
+      const show = await this.existing(showId);
+      await this.auth.requireShowAccess(show, accountId, ['LEAD', 'OFFICER']);
       const updated = await this.shows.update(showId, patch, updateGuard(patch));
       if (updated) return updated;
       const reason = refusal(await this.existing(showId), patch);

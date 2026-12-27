@@ -17,45 +17,50 @@ export class ClubService {
     @Inject(AuthFacade) private readonly auth: AuthFacade,
   ) {}
 
-  // Any signed-in account may make a club and becomes its first admin (D5).
+  // Any signed-in account may make a club and becomes its first president (D8). UC-30 replaces this
+  // with an application that a STAGE admin approves (D13).
   create(accountId: string, values: { slug: string; name: string; description: string | null }): Promise<ClubRow> {
     return this.transactions.run(async () => {
       const club = await this.clubs.create(values);
       if (!club) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
-      await this.auth.addFirstAdmin(club.clubId, accountId);
+      await this.auth.addFirstPresident(club.clubId, accountId);
       return club;
     });
   }
 
   get(clubId: string, accountId: string): Promise<ClubRow> {
-    return this.transactions.run(() => this.asMember(clubId, accountId));
+    return this.transactions.run(async () => (await this.asMember(clubId, accountId)).club);
   }
 
-  members(clubId: string, accountId: string): Promise<ClubMember[]> {
+  // Any member reads the list. viewerRole tells the controller whether to show emails, which only
+  // officers see (ADR 0007).
+  members(clubId: string, accountId: string): Promise<{ viewerRole: ClubRole; members: ClubMember[] }> {
     return this.transactions.run(async () => {
-      await this.asMember(clubId, accountId);
-      return this.auth.clubMembersOf(clubId);
+      const { role } = await this.asMember(clubId, accountId);
+      return { viewerRole: role, members: await this.auth.clubMembersOf(clubId) };
     });
   }
 
-  addMember(clubId: string, actorId: string, email: string, role: ClubRole): Promise<ClubMember> {
-    return this.transactions.run(async () => {
-      await this.existing(clubId);
-      return this.auth.addMember(clubId, actorId, email, role);
-    });
+  addMember(clubId: string, actorId: string, email: string): Promise<ClubMember> {
+    return this.inClub(clubId, () => this.auth.addMember(clubId, actorId, email));
   }
 
-  changeMemberRole(clubId: string, actorId: string, accountId: string, role: ClubRole): Promise<ClubMember> {
-    return this.transactions.run(async () => {
-      await this.existing(clubId);
-      return this.auth.changeMemberRole(clubId, actorId, accountId, role);
-    });
+  setMemberRole(clubId: string, actorId: string, accountId: string, role: 'OFFICER' | 'MEMBER'): Promise<ClubMember> {
+    return this.inClub(clubId, () => this.auth.setMemberRole(clubId, actorId, accountId, role));
   }
 
-  removeMember(clubId: string, actorId: string, accountId: string): Promise<void> {
+  handOver(clubId: string, actorId: string, accountId: string): Promise<ClubMember> {
+    return this.inClub(clubId, () => this.auth.handOver(clubId, actorId, accountId));
+  }
+
+  expelMember(clubId: string, actorId: string, accountId: string): Promise<void> {
+    return this.inClub(clubId, () => this.auth.expelMember(clubId, actorId, accountId));
+  }
+
+  private inClub<T>(clubId: string, change: () => Promise<T>): Promise<T> {
     return this.transactions.run(async () => {
       await this.existing(clubId);
-      await this.auth.removeMember(clubId, actorId, accountId);
+      return change();
     });
   }
 
@@ -66,9 +71,10 @@ export class ClubService {
   }
 
   // CLUB_MEMBER: any member, whatever its club role (docs/architecture/api.md, 공연별 권한).
-  private async asMember(clubId: string, accountId: string): Promise<ClubRow> {
+  private async asMember(clubId: string, accountId: string): Promise<{ club: ClubRow; role: ClubRole }> {
     const club = await this.existing(clubId);
-    if (!(await this.auth.clubRoleOf(clubId, accountId))) throw new AppError('FORBIDDEN');
-    return club;
+    const role = await this.auth.clubRoleOf(clubId, accountId);
+    if (!role) throw new AppError('FORBIDDEN');
+    return { club, role };
   }
 }
