@@ -11,6 +11,7 @@ import { createApp } from '../../src/app.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
 import { accounts, accountSessions, clubMembers, clubs, shows, showStaff } from '../../src/database/schema.js';
+import { MembershipRepository } from '../../src/auth/membership.repository.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
 
@@ -428,44 +429,149 @@ test('two admins removing each other at once: one removal wins, one admin stays'
   assert.deepEqual(await clubsWithoutAdmin(made.clubs), []);
 });
 
-// Waits until some backend of this database is blocked on a row lock.
-async function someoneWaitsOnLock() {
+// Waits until at least this many backends of this database are blocked on a lock.
+async function someoneWaitsOnLock(count = 1) {
   for (let i = 0; i < 100; i++) {
     const result = await db().execute<{ waiting: number }>(sql`
       SELECT count(*)::int AS waiting FROM pg_stat_activity
       WHERE datname = current_database() AND wait_event_type = 'Lock'`);
-    if (result.rows[0].waiting > 0) return;
+    if (result.rows[0].waiting >= count) return;
     await sleep(50);
   }
-  assert.fail('no request waited on the admin rows');
+  assert.fail(`fewer than ${count} requests waited on the club lock or admin rows`);
 }
 
-test('R2: a demotion waits for the admin rows, then sees the committed change and is refused', async (t) => {
+// Runs work in its own transaction and keeps it open, with its locks, until the returned commit()
+// is called. A test sends requests while it holds them.
+async function hold(work: (memberships: MembershipRepository) => Promise<void>) {
+  const memberships = app.get(MembershipRepository);
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let holding!: () => void;
+  const held = new Promise<void>((resolve) => (holding = resolve));
+  const done = transactions.run(async () => {
+    await work(memberships);
+    holding();
+    await released;
+  });
+  await held;
+  return async () => {
+    release();
+    await done;
+  };
+}
+
+// One member change taken the way ClubMembershipService takes it: club lock, then admin rows.
+function holdChange(clubId: string, change: (memberships: MembershipRepository) => Promise<void>) {
+  return hold(async (memberships) => {
+    await memberships.lockClubMembers(clubId);
+    await memberships.lockAdmins(clubId);
+    await change(memberships);
+  });
+}
+
+test('R2: a demotion waits behind another change, then sees it committed and is refused', async (t) => {
   t.after(removeCommitted);
   const a = await committedStaff('가람');
   const b = await committedStaff('나래');
   const club = await committedClub(a);
   await addMember(club.clubId, a, b, 'ADMIN');
 
-  // A's demotion of B holds the admin rows, as the service does, until released.
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
-  const first = transactions.run(async () => {
-    await db().execute(sql`
-      SELECT account_id FROM club_members
-      WHERE club_id = ${club.clubId} AND role = 'ADMIN' ORDER BY account_id FOR NO KEY UPDATE`);
-    await db().update(clubMembers).set({ role: 'MEMBER' })
-      .where(and(eq(clubMembers.clubId, club.clubId), eq(clubMembers.accountId, b.accountId)));
-    await released;
+  // A demotes B and has not committed yet.
+  const commit = await holdChange(club.clubId, async (memberships) => {
+    await memberships.lockMember(club.clubId, b.accountId, 'no key update');
+    await memberships.updateRole(club.clubId, b.accountId, 'MEMBER');
   });
-
   const second = call('PATCH', memberUrl(club.clubId, a.accountId), b, { role: 'MEMBER' });
   await someoneWaitsOnLock();
-  release();
-  await first;
-  // B was an admin when its request started, but lost the role before it got the rows.
+  await commit();
+  // B was an admin when its request started, but lost the role before its turn came.
   expectProblem(await second, 403, 'FORBIDDEN');
   assert.deepEqual(await admins(club.clubId), [a.accountId]);
+});
+
+test('R2: a change waiting behind a promotion counts the promoted admin', async (t) => {
+  t.after(removeCommitted);
+  const a = await committedStaff('가람');
+  const b = await committedStaff('나래');
+  const club = await committedClub(a);
+  await addMember(club.clubId, a, b);
+
+  // A promotes B and, before that commits, steps down. Locking the admin rows alone would read the
+  // admin set as it was when the waiting query began, without B, and refuse with LAST_ADMIN.
+  const commit = await holdChange(club.clubId, async (memberships) => {
+    await memberships.lockMember(club.clubId, b.accountId, 'no key update');
+    await memberships.updateRole(club.clubId, b.accountId, 'ADMIN');
+  });
+  const stepDown = call('PATCH', memberUrl(club.clubId, a.accountId), a, { role: 'MEMBER' });
+  // The newly promoted B may act at once, too.
+  const added = await committedStaff('다온');
+  const add = call('POST', membersUrl(club.clubId), b, { email: added.email });
+  await someoneWaitsOnLock();
+  await commit();
+  const [stepped, addedResponse] = await Promise.all([stepDown, add]);
+  assert.equal(stepped.statusCode, 200, stepped.body);
+  assert.equal(addedResponse.statusCode, 201, addedResponse.body);
+  assert.deepEqual(await admins(club.clubId), [b.accountId]);
+});
+
+// The deadlock from the PR #72 review. A's demotion of B reads the admin set before B's promotion
+// commits, so it locks only A; B's own request reads both and locks B, then A. Taking the admin rows
+// without the club lock, the first then waits on B and the second on A, and PostgreSQL aborts one
+// as 40P01, a 500. With the club lock the second waits its turn instead.
+test('two changes that read different admin sets wait in turn instead of deadlocking', async (t) => {
+  t.after(removeCommitted);
+  const b = await committedStaff('나래');
+  await sleep(5);
+  const a = await committedStaff('가람');
+  assert.ok(b.accountId < a.accountId, 'UUID v7 ids sort by creation time');
+  const club = await committedClub(a);
+  await addMember(club.clubId, a, b);
+
+  // Something holds A's row, so A's demotion of B waits after reading the admin set: A only.
+  const releaseA = await hold(async () => {
+    await db().execute(sql`
+      SELECT 1 FROM club_members
+      WHERE club_id = ${club.clubId} AND account_id = ${a.accountId} FOR NO KEY UPDATE`);
+  });
+  const demoteB = call('PATCH', memberUrl(club.clubId, b.accountId), a, { role: 'MEMBER' });
+  await someoneWaitsOnLock(1);
+  // B's promotion commits meanwhile, and B at once demotes A.
+  await db().update(clubMembers).set({ role: 'ADMIN' })
+    .where(and(eq(clubMembers.clubId, club.clubId), eq(clubMembers.accountId, b.accountId)));
+  const demoteA = call('PATCH', memberUrl(club.clubId, a.accountId), b, { role: 'MEMBER' });
+  await someoneWaitsOnLock(2);
+  await releaseA();
+
+  const responses = await Promise.all([demoteB, demoteA]);
+  assert.deepEqual(statuses(responses), [200, 403], responses.map((r) => r.body).join(' '));
+  assert.deepEqual(await admins(club.clubId), [a.accountId]);
+});
+
+test('mixed member changes at once never deadlock and leave an admin', async (t) => {
+  t.after(removeCommitted);
+  for (let round = 0; round < 6; round++) {
+    // UUID v7 ids made in this order sort b < c < a, so the newly promoted admins sort before a.
+    const b = await committedStaff('나래');
+    const c = await committedStaff('다온');
+    const a = await committedStaff('가람');
+    const newcomer = await committedStaff('라온');
+    const club = await committedClub(a);
+    await addMember(club.clubId, a, b);
+    await addMember(club.clubId, a, c);
+    const responses = await Promise.all([
+      call('PATCH', memberUrl(club.clubId, b.accountId), a, { role: 'ADMIN' }),
+      call('PATCH', memberUrl(club.clubId, c.accountId), a, { role: 'ADMIN' }),
+      call('PATCH', memberUrl(club.clubId, a.accountId), b, { role: 'MEMBER' }),
+      call('POST', membersUrl(club.clubId), c, { email: newcomer.email }),
+      call('DELETE', memberUrl(club.clubId, b.accountId), c),
+    ]);
+    for (const response of responses) {
+      assert.ok([200, 201, 204, 403, 404, 409].includes(response.statusCode), `round ${round}: ${response.body}`);
+    }
+    assert.ok((await admins(club.clubId)).length >= 1, `round ${round}`);
+  }
+  assert.deepEqual(await clubsWithoutAdmin(made.clubs), []);
 });
 
 test('R6: two clubs asking for one slug at once make one club', async (t) => {

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
 import { accounts, clubMembers, clubRole, showRole, showStaff } from './auth.schema.js';
 
@@ -70,6 +70,17 @@ export class MembershipRepository {
       .innerJoin(accounts, eq(accounts.id, clubMembers.accountId))
       .where(and(eq(clubMembers.clubId, clubId), eq(clubMembers.accountId, accountId)));
     return row;
+  }
+
+  // Member changes in one club run one at a time, behind a transaction-level advisory lock taken
+  // before the admin rows (docs/domain/aggregates.md, 마지막 관리자와 마지막 대표 운영진).
+  // Row locks alone are not enough: under READ COMMITTED a query that waited on an admin row still
+  // misses a member promoted meanwhile, so two requests could lock different admin sets, refuse
+  // an admin they did not see, or deadlock. After this lock the next query sees every earlier change.
+  async lockClubMembers(clubId: string): Promise<void> {
+    await this.transactions
+      .executor()
+      .execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`club_members:${clubId}`}, 0))`);
   }
 
   // The club's admins, locked in account order (R2, docs/domain/aggregates.md 잠금 순서).

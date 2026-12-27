@@ -9,9 +9,10 @@ import { MembershipRepository, type ClubRole, type MemberRow } from './membershi
 // because members, club roles and show staff live together here (docs/architecture/contexts.md,
 // 경계를 정한 곳 1). Each method joins the transaction club opened.
 //
-// Admin actions lock the club's ADMIN rows first and check the acting account against them, so the
-// role is read from the database on every request and cannot change before the action commits.
-// When two admins demote each other at once, the later one finds it is no longer an admin (R2).
+// Admin actions take the club's member lock, then lock its ADMIN rows and check the acting account
+// against them, so the role is read from the database on every request and cannot change before the
+// action commits. When two admins demote each other at once, the later one finds it is no longer an
+// admin (R2). The member lock comes first so every change reads the admin set its predecessor left.
 @Injectable()
 export class ClubMembershipService {
   constructor(
@@ -63,8 +64,8 @@ export class ClubMembershipService {
   // transaction (R4). The account and the records it left stay (UC-02 step 4).
   remove(clubId: string, actorId: string, accountId: string): Promise<void> {
     return this.transactions.run(async () => {
-      // Lock order: the club's admin rows, then the member, then the leads of its shows by show
-      // (docs/domain/aggregates.md, 잠금 순서).
+      // Lock order: the club's member lock and admin rows, then the member, then the leads of its
+      // shows by show (docs/domain/aggregates.md, 잠금 순서).
       const admins = await this.lockAsAdmin(clubId, actorId);
       const current = await this.memberships.lockMember(clubId, accountId, 'update');
       if (!current) throw new AppError('NOT_FOUND');
@@ -79,9 +80,11 @@ export class ClubMembershipService {
     });
   }
 
-  // Locks the club's admins and returns them. An account that is not one of them is refused,
-  // whether it never was an admin or was demoted or removed while this request waited.
+  // Waits for the club's earlier member changes, then locks its admins and returns them. An account
+  // that is not one of them is refused, whether it never was an admin or was demoted or removed
+  // while this request waited.
   private async lockAsAdmin(clubId: string, actorId: string): Promise<string[]> {
+    await this.memberships.lockClubMembers(clubId);
     const admins = await this.memberships.lockAdmins(clubId);
     if (!admins.includes(actorId)) throw new AppError('FORBIDDEN');
     return admins;

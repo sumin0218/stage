@@ -528,6 +528,7 @@ erDiagram
 | 조건부 UPDATE | `outbox_events.status` | R36 |
 | 버전 비교 | `cue_sheets.version` | R14 |
 | DB 시각 비교 | `inventories.booking_opens_at` | R26 |
+| advisory lock | 동아리마다 하나인 구성원 변경 잠금. 관리자 행보다 먼저 얻는다 | R2 |
 | 행 잠금 | 그 동아리의 `club_members` `ADMIN` 행 | R2 |
 | 행 잠금 | 제외할 `club_members` 행(`FOR UPDATE`) | R4 |
 | 행 잠금 | 그 공연의 `show_staff` `LEAD` 행 | R3 |
@@ -555,6 +556,7 @@ erDiagram
 
 - 잠그는 행(관리자·대표 운영진 행, 큐시트 루트, 재고 루트, 유형 행)은 `SELECT ... FOR NO KEY UPDATE`로 잠근다. 다른 테이블에 행을 넣을 때 외래 키 검사는 가리키는 행에 `FOR KEY SHARE` 잠금을 건다. 이 잠금은 `FOR UPDATE`와 부딪히고 `FOR NO KEY UPDATE`와는 부딪히지 않는다.
 - 예: 회수가 일반 예매 유형 행을 잠근 동안에도 일반 예매는 그 행을 가리키는 티켓을 넣고, 마지막 조건부 UPDATE에서만 기다린다. `FOR UPDATE`로 잠그면 티켓을 넣는 순간부터 기다린다.
+- 구성원 추가, 관리자 지정·해제, 제외는 관리자 행을 잠그기 전에 동아리마다 하나인 트랜잭션 단위 advisory lock을 얻는다. 잠금을 기다리는 동안 관리자가 된 행은 그 쿼리의 결과에 들어가지 않기 때문이다([마지막 관리자와 마지막 대표 운영진](../domain/aggregates.md#마지막-관리자와-마지막-대표-운영진)).
 - 구성원 제외만 제외할 `club_members` 행을 `FOR UPDATE`로 잠근다. 그 행을 가리키는 `show_staff`를 넣으려면 외래 키 검사의 `FOR KEY SHARE`가 기다리므로, 공연 역할을 회수하는 동안 새 공연 역할이 생기지 않는다(R4). 제외가 커밋된 뒤에는 그 외래 키가 공연 역할 부여를 막는다.
 - 잠금 순서는 [Aggregate와 비즈니스 규칙](../domain/aggregates.md#잠금-순서)을 따른다. 같은 종류의 행은 식별자 순으로 잠근다.
 - 외래 키는 컨텍스트를 넘어도 둔다([호출 규칙](contexts.md#호출-규칙)). 외래 키를 걸려고 다른 컨텍스트의 테이블 정의를 import하는 것은 허용하지만 그 테이블을 쿼리하지는 않는다.
