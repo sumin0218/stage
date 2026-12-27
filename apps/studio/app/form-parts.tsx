@@ -34,6 +34,46 @@ export function TextArea({ label, hint, error, ...textarea }: TextAreaProps) {
   );
 }
 
+interface Choice {
+  value: string;
+  label: string;
+  hint?: string;
+}
+
+type ChoicesProps = {
+  legend: string;
+  name: string;
+  choices: Choice[];
+  defaultValue?: string;
+  required?: boolean;
+  // A disabled group is not sent with the form.
+  disabled?: boolean;
+  hint?: string;
+  error?: string;
+};
+
+// One of a few options, as radio buttons in a fieldset. Arrow keys move between them.
+export function Choices({ legend, name, choices, defaultValue, required, disabled, hint, error }: ChoicesProps) {
+  const id = useId();
+  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
+  return (
+    <fieldset className="choices" disabled={disabled} aria-describedby={described}>
+      <legend>{legend}</legend>
+      {choices.map((choice) => (
+        <label key={choice.value} className="choice">
+          <input type="radio" name={name} value={choice.value} defaultChecked={choice.value === defaultValue} required={required} />
+          <span className="choice-text">
+            <span className="choice-label">{choice.label}</span>
+            {choice.hint && <span className="choice-hint">{choice.hint}</span>}
+          </span>
+        </label>
+      ))}
+      {hint && <span id={`${id}-hint`} className="field-hint">{hint}</span>}
+      {error && <span id={`${id}-error`} className="field-error">{error}</span>}
+    </fieldset>
+  );
+}
+
 // A success the user stays on the page for. Read out politely, unlike errors.
 export function Done({ state }: { state: FormState }) {
   if (!state.done || state.error) return null;

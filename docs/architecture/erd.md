@@ -521,7 +521,7 @@ erDiagram
 | 수단 | 쓰는 열이나 행 | 규칙 |
 | --- | --- | --- |
 | 조건부 UPDATE | `email_verifications`의 `verified_at`, `expires_at`, `attempt_count` | R5 |
-| 조건부 UPDATE | `shows.status` | R9, R10 |
+| 조건부 UPDATE | `shows`의 `status`, `ticketing_mode` | R9, R10 |
 | 조건부 UPDATE | 일반 예매와 현장 입장 유형 행의 `valid_count` | R23 |
 | 조건부 UPDATE | `invite_links`의 `status`, `expires_at` | R27 |
 | 조건부 UPDATE | `tickets.status`. 검표와 대조는 `show_id`도 조건에 넣는다 | R29, R33, R34 |
@@ -531,6 +531,7 @@ erDiagram
 | advisory lock | 동아리마다 하나인 구성원 변경 잠금. 관리자 행보다 먼저 얻는다 | R2 |
 | 행 잠금 | 그 동아리의 `club_members` `ADMIN` 행 | R2 |
 | 행 잠금 | 제외할 `club_members` 행(`FOR UPDATE`) | R4 |
+| 행 잠금 | 공연을 만드는 계정의 `club_members` 행(`FOR KEY SHARE`) | R4 |
 | 행 잠금 | 그 공연의 `show_staff` `LEAD` 행 | R3 |
 | 행 잠금 | `cue_sheets` 행 | R12, R13, R15, R16, R20, R21 |
 | 행 잠금 | `inventories` 행 | R22 |
@@ -558,6 +559,7 @@ erDiagram
 - 예: 회수가 일반 예매 유형 행을 잠근 동안에도 일반 예매는 그 행을 가리키는 티켓을 넣고, 마지막 조건부 UPDATE에서만 기다린다. `FOR UPDATE`로 잠그면 티켓을 넣는 순간부터 기다린다.
 - 구성원 추가, 관리자 지정·해제, 제외는 관리자 행을 잠그기 전에 동아리마다 하나인 트랜잭션 단위 advisory lock을 얻는다. 잠금을 기다리는 동안 관리자가 된 행은 그 쿼리의 결과에 들어가지 않기 때문이다([마지막 관리자와 마지막 대표 운영진](../domain/aggregates.md#마지막-관리자와-마지막-대표-운영진)).
 - 구성원 제외만 제외할 `club_members` 행을 `FOR UPDATE`로 잠근다. 그 행을 가리키는 `show_staff`를 넣으려면 외래 키 검사의 `FOR KEY SHARE`가 기다리므로, 공연 역할을 회수하는 동안 새 공연 역할이 생기지 않는다(R4). 제외가 커밋된 뒤에는 그 외래 키가 공연 역할 부여를 막는다.
+- 공연 만들기는 만드는 계정의 `club_members` 행을 `FOR KEY SHARE`로 잠근 뒤 구성원인지 본다. 대표 운영진 행을 넣을 때 외래 키 검사가 걸 잠금을 먼저 거는 것이라, 관리자 지정·해제(`FOR NO KEY UPDATE`)와는 부딪히지 않고 제외(`FOR UPDATE`)만 기다린다.
 - 잠금 순서는 [Aggregate와 비즈니스 규칙](../domain/aggregates.md#잠금-순서)을 따른다. 같은 종류의 행은 식별자 순으로 잠근다.
 - 외래 키는 컨텍스트를 넘어도 둔다([호출 규칙](contexts.md#호출-규칙)). 외래 키를 걸려고 다른 컨텍스트의 테이블 정의를 import하는 것은 허용하지만 그 테이블을 쿼리하지는 않는다.
 - 삭제는 기본으로 막는다(NO ACTION). 무대를 지울 때 그 출연을 함께 지우는 `appearances.segment_id`만 CASCADE다.

@@ -1,0 +1,533 @@
+// UC-04 against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db).
+// Most tests run inside one run() that ends by throwing, so nothing is left behind. Races need
+// committed rows and separate transactions: those tests delete what they made.
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { after, test } from 'node:test';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { createApp } from '../../src/app.js';
+import { AuthFacade } from '../../src/auth/auth.facade.js';
+import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
+import { requireDatabaseUrl } from '../../src/config.js';
+import { accounts, accountSessions, clubMembers, clubs, cueSheets, shows, showStaff } from '../../src/database/schema.js';
+import { TransactionService } from '../../src/database/transaction.service.js';
+import { ShowService } from '../../src/show/show.service.js';
+
+requireDatabaseUrl();
+const app = await createApp(undefined, { logger: false });
+await app.init();
+await (app.getHttpAdapter().getInstance() as FastifyInstance).ready();
+const transactions = app.get(TransactionService);
+const db = () => transactions.executor();
+after(() => app.close());
+
+class Rollback extends Error {
+  constructor() {
+    super('rollback');
+  }
+}
+
+async function rolledBack(work: () => Promise<void>) {
+  await assert.rejects(
+    transactions.run(async () => {
+      await work();
+      throw new Rollback();
+    }),
+    Rollback,
+  );
+}
+
+const hex = () => randomBytes(5).toString('hex');
+const passwordHash = await slowHash('correct horse battery');
+
+interface Staff {
+  accountId: string;
+  email: string;
+  name: string;
+  token: string;
+}
+
+// An account with an open session. Sign-up and login are UC-01's tests; here the rows are made directly.
+async function staff(name: string): Promise<Staff> {
+  const email = `uc04-${hex()}@example.com`;
+  const [row] = await db().insert(accounts).values({ email, name, passwordHash }).returning({ id: accounts.id });
+  const token = newSessionToken();
+  await db().insert(accountSessions).values({
+    accountId: row.id,
+    tokenHash: tokenHash(token),
+    expiresAt: sql`statement_timestamp() + interval '30 days'`,
+  });
+  return { accountId: row.id, email, name, token };
+}
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+function call(method: Method, url: string, who: Staff, payload?: object) {
+  return app.inject({ method, url, payload, headers: { authorization: `Bearer ${who.token}` } });
+}
+
+const showsUrl = (clubId: string) => `/studio/clubs/${clubId}/shows`;
+const showUrl = (showId: string) => `/studio/shows/${showId}`;
+
+// A club whose admin is owner, with the other accounts as members. UC-02 has its own tests.
+async function club(owner: Staff, ...members: Staff[]) {
+  const response = await call('POST', '/studio/clubs', owner, { slug: `uc04-${hex()}`, name: '랩인' });
+  assert.equal(response.statusCode, 201, response.body);
+  const { clubId } = response.json() as { clubId: string };
+  for (const member of members) {
+    const added = await call('POST', `/studio/clubs/${clubId}/members`, owner, { email: member.email });
+    assert.equal(added.statusCode, 201, added.body);
+  }
+  return clubId;
+}
+
+interface StudioShow {
+  showId: string;
+  clubId: string;
+  slug: string;
+  name: string;
+  status: string;
+  ticketingMode: string;
+  startsAt: string | null;
+  venueName: string | null;
+  venueGuide: string | null;
+  posterUrl: string | null;
+  theme: string;
+  accentColor: string | null;
+  description: string | null;
+  notice: string | null;
+  publishedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+async function createShow(clubId: string, who: Staff, values: object = {}) {
+  const response = await call('POST', showsUrl(clubId), who, {
+    slug: `show-${hex()}`,
+    name: '정기공연',
+    ticketingMode: 'FREE_GENERAL_ADMISSION',
+    ...values,
+  });
+  assert.equal(response.statusCode, 201, response.body);
+  return response.json() as StudioShow;
+}
+
+async function staffOf(showId: string) {
+  const rows = await db()
+    .select({ accountId: showStaff.accountId, role: showStaff.role })
+    .from(showStaff)
+    .where(eq(showStaff.showId, showId));
+  return rows.map((row) => `${row.accountId}:${row.role}`).sort();
+}
+
+async function grant(showId: string, clubId: string, who: Staff, role: 'LEAD' | 'STAGE_MANAGER' | 'DOOR_STAFF') {
+  await db().insert(showStaff).values({ showId, clubId, accountId: who.accountId, role });
+}
+
+// Publishing is UC-07's; these tests set the state the way it will.
+async function publish(showId: string) {
+  await db()
+    .update(shows)
+    .set({ status: 'PUBLISHED', publishedAt: sql`now()`, startsAt: new Date('2027-03-14T10:00:00Z'), venueName: '학생회관' })
+    .where(eq(shows.id, showId));
+}
+
+function expectProblem(response: { statusCode: number; json: () => unknown; body: string }, status: number, code: string) {
+  assert.equal(response.statusCode, status, response.body);
+  assert.equal((response.json() as { code: string }).code, code);
+  return response.json() as Record<string, unknown>;
+}
+
+test('UC-04: a member makes a draft show with an empty cue sheet and becomes its only lead', async () => {
+  await rolledBack(async () => {
+    const owner = await staff('동아리 관리자');
+    const maker = await staff('공연 기획');
+    const clubId = await club(owner, maker);
+    const slug = `spring-${hex()}`;
+
+    // Any member may make a show, not only an admin (D5).
+    const response = await call('POST', showsUrl(clubId), maker, {
+      slug,
+      name: '  봄 정기공연  ',
+      ticketingMode: 'FREE_GENERAL_ADMISSION',
+      startsAt: '2027-03-14T19:00:00+09:00',
+      venueName: '학생회관 대강당',
+    });
+    assert.equal(response.statusCode, 201, response.body);
+    const show = response.json() as StudioShow;
+    assert.deepEqual(
+      { ...show, showId: '', createdAt: '', updatedAt: '' },
+      {
+        showId: '',
+        clubId,
+        slug,
+        name: '봄 정기공연',
+        status: 'DRAFT',
+        ticketingMode: 'FREE_GENERAL_ADMISSION',
+        startsAt: '2027-03-14T10:00:00.000Z',
+        venueName: '학생회관 대강당',
+        venueGuide: null,
+        posterUrl: null,
+        theme: 'UNDERGROUND',
+        accentColor: null,
+        description: null,
+        notice: null,
+        publishedAt: null,
+        endedAt: null,
+        createdAt: '',
+        updatedAt: '',
+      },
+    );
+
+    const [cueSheet] = await db().select().from(cueSheets).where(eq(cueSheets.showId, show.showId));
+    assert.equal(cueSheet.version, 0);
+    assert.deepEqual(await staffOf(show.showId), [`${maker.accountId}:LEAD`]);
+
+    // The date and venue may wait; a draft needs neither.
+    const bare = await createShow(clubId, maker, { ticketingMode: 'NONE' });
+    assert.equal(bare.startsAt, null);
+    assert.equal(bare.venueName, null);
+
+    // UC-01 step 2: both are on the maker's home, with the role.
+    const me = (await call('GET', '/studio/me', maker)).json() as { shows: { showId: string; roles: string[] }[] };
+    assert.deepEqual(
+      me.shows.map((s) => `${s.showId}:${s.roles.join()}`).sort(),
+      [`${show.showId}:LEAD`, `${bare.showId}:LEAD`].sort(),
+    );
+    // The club admin holds no role in a show it did not make.
+    const ownerMe = (await call('GET', '/studio/me', owner)).json() as { shows: unknown[] };
+    assert.deepEqual(ownerMe.shows, []);
+  });
+});
+
+test('R8: a slug in use in the club is 409 ALREADY_EXISTS on slug; another club may use it', async () => {
+  await rolledBack(async () => {
+    const owner = await staff('가람');
+    const clubId = await club(owner);
+    const otherClubId = await club(owner);
+    const slug = `fall-${hex()}`;
+    await createShow(clubId, owner, { slug });
+
+    const taken = expectProblem(
+      await call('POST', showsUrl(clubId), owner, { slug, name: '겹치는 공연', ticketingMode: 'NONE' }),
+      409,
+      'ALREADY_EXISTS',
+    );
+    assert.equal(taken.field, 'slug');
+    await createShow(otherClubId, owner, { slug });
+  });
+});
+
+test('a malformed show is 400 with each field named', async () => {
+  await rolledBack(async () => {
+    const owner = await staff('가람');
+    const clubId = await club(owner);
+    const cases: [object, string[]][] = [
+      [{ slug: 'Spring Show', name: '공연', ticketingMode: 'NONE' }, ['slug']],
+      [{ slug: 'spring', name: '   ', ticketingMode: 'PAID' }, ['name', 'ticketingMode']],
+      // A time without an offset could mean any zone.
+      [{ slug: 'spring', name: '공연', ticketingMode: 'NONE', startsAt: '2027-03-14T19:00:00' }, ['startsAt']],
+      [{ slug: 'spring', name: '공연', ticketingMode: 'NONE', venueName: '' }, ['venueName']],
+    ];
+    for (const [payload, fields] of cases) {
+      const problem = expectProblem(await call('POST', showsUrl(clubId), owner, payload), 400, 'VALIDATION_FAILED');
+      assert.deepEqual(
+        [...new Set((problem.errors as { field: string }[]).map((error) => error.field))].sort(),
+        fields,
+        JSON.stringify(payload),
+      );
+    }
+    assert.equal((await db().select().from(shows).where(eq(shows.clubId, clubId))).length, 0);
+  });
+});
+
+test('only members make shows in a club; an unknown club is 404', async () => {
+  await rolledBack(async () => {
+    const owner = await staff('가람');
+    const outsider = await staff('나래');
+    const clubId = await club(owner);
+    const payload = { slug: `x-${hex()}`, name: '공연', ticketingMode: 'NONE' };
+    expectProblem(await call('POST', showsUrl(clubId), outsider, payload), 403, 'FORBIDDEN');
+    expectProblem(await call('POST', showsUrl('01890000-0000-7000-8000-000000000000'), owner, payload), 404, 'NOT_FOUND');
+    expectProblem(await call('POST', showsUrl('not-a-uuid'), owner, payload), 400, 'VALIDATION_FAILED');
+    assert.equal((await db().select().from(shows).where(eq(shows.clubId, clubId))).length, 0);
+  });
+});
+
+test('a show is read by its staff only, and the role is read from the database on every request', async () => {
+  await rolledBack(async () => {
+    const lead = await staff('가람');
+    const door = await staff('나래');
+    const elsewhere = await staff('다온');
+    const clubId = await club(lead, door, elsewhere);
+    const show = await createShow(clubId, lead);
+    const other = await createShow(clubId, elsewhere);
+    await grant(show.showId, clubId, door, 'DOOR_STAFF');
+
+    assert.equal((await call('GET', showUrl(show.showId), lead)).statusCode, 200);
+    const read = await call('GET', showUrl(show.showId), door);
+    assert.equal(read.statusCode, 200, read.body);
+    assert.equal((read.json() as StudioShow).slug, show.slug);
+    // A club member, and the lead of another show in the same club, have no role in this show.
+    expectProblem(await call('GET', showUrl(show.showId), elsewhere), 403, 'FORBIDDEN');
+    expectProblem(await call('GET', showUrl(other.showId), door), 403, 'FORBIDDEN');
+    expectProblem(await call('GET', showUrl('01890000-0000-7000-8000-000000000000'), lead), 404, 'NOT_FOUND');
+
+    // Taking the role back blocks the next request; the session is the same.
+    await db().delete(showStaff).where(and(eq(showStaff.showId, show.showId), eq(showStaff.accountId, door.accountId)));
+    expectProblem(await call('GET', showUrl(show.showId), door), 403, 'FORBIDDEN');
+  });
+});
+
+test('the lead changes the sent fields only; other show roles cannot change the show', async () => {
+  await rolledBack(async () => {
+    const lead = await staff('가람');
+    const stage = await staff('나래');
+    const clubId = await club(lead, stage);
+    const show = await createShow(clubId, lead, { startsAt: '2027-03-14T19:00:00+09:00', venueName: '학생회관' });
+    await grant(show.showId, clubId, stage, 'STAGE_MANAGER');
+
+    const changed = await call('PATCH', showUrl(show.showId), lead, {
+      name: '봄 정기공연',
+      ticketingMode: 'NONE',
+      venueGuide: '정문에서 오른쪽 건물 2층',
+      accentColor: '#E5484D',
+    });
+    assert.equal(changed.statusCode, 200, changed.body);
+    const body = changed.json() as StudioShow;
+    assert.equal(body.name, '봄 정기공연');
+    assert.equal(body.ticketingMode, 'NONE');
+    assert.equal(body.venueGuide, '정문에서 오른쪽 건물 2층');
+    assert.equal(body.accentColor, '#E5484D');
+    // Fields not sent stay as they were.
+    assert.equal(body.startsAt, '2027-03-14T10:00:00.000Z');
+    assert.equal(body.venueName, '학생회관');
+    assert.equal(body.status, 'DRAFT');
+    assert.ok(body.updatedAt >= show.updatedAt);
+
+    // null and an empty text clear a value; a draft may lose its date and venue.
+    const cleared = await call('PATCH', showUrl(show.showId), lead, { venueGuide: '', startsAt: null, venueName: null });
+    assert.equal(cleared.statusCode, 200, cleared.body);
+    const clearedBody = cleared.json() as StudioShow;
+    assert.deepEqual([clearedBody.venueGuide, clearedBody.startsAt, clearedBody.venueName], [null, null, null]);
+
+    expectProblem(await call('PATCH', showUrl(show.showId), stage, { name: '무대 담당이 바꾼 이름' }), 403, 'FORBIDDEN');
+    expectProblem(await call('PATCH', showUrl(show.showId), lead, {}), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('PATCH', showUrl(show.showId), lead, { accentColor: '#e5484d' }), 400, 'VALIDATION_FAILED');
+    const [row] = await db().select({ name: shows.name }).from(shows).where(eq(shows.id, show.showId));
+    assert.equal(row.name, '봄 정기공연');
+  });
+});
+
+test('R10: after publishing the mode is locked and the date and venue stay; an ended show is not changed', async () => {
+  await rolledBack(async () => {
+    const lead = await staff('가람');
+    const clubId = await club(lead);
+    const show = await createShow(clubId, lead);
+    await publish(show.showId);
+
+    expectProblem(await call('PATCH', showUrl(show.showId), lead, { ticketingMode: 'NONE' }), 409, 'TICKETING_MODE_LOCKED');
+    expectProblem(
+      await call('PATCH', showUrl(show.showId), lead, { name: '같이 보낸 이름', ticketingMode: 'NONE' }),
+      409,
+      'TICKETING_MODE_LOCKED',
+    );
+    const noDate = expectProblem(await call('PATCH', showUrl(show.showId), lead, { startsAt: null }), 422, 'PUBLISH_REQUIREMENTS_MISSING');
+    assert.deepEqual(noDate.missingFields, ['startsAt']);
+    const noPlace = expectProblem(
+      await call('PATCH', showUrl(show.showId), lead, { venueName: null, startsAt: null }),
+      422,
+      'PUBLISH_REQUIREMENTS_MISSING',
+    );
+    assert.deepEqual(noPlace.missingFields, ['startsAt', 'venueName']);
+    const [kept] = await db().select().from(shows).where(eq(shows.id, show.showId));
+    assert.equal(kept.ticketingMode, 'FREE_GENERAL_ADMISSION');
+    assert.equal(kept.name, '정기공연');
+
+    // Other fields still change, and sending the mode it already has is no change of mode.
+    const renamed = await call('PATCH', showUrl(show.showId), lead, {
+      name: '가을 정기공연',
+      ticketingMode: 'FREE_GENERAL_ADMISSION',
+      venueName: '소극장',
+    });
+    assert.equal(renamed.statusCode, 200, renamed.body);
+    assert.equal((renamed.json() as StudioShow).status, 'PUBLISHED');
+
+    await db().update(shows).set({ status: 'ENDED', endedAt: sql`now()` }).where(eq(shows.id, show.showId));
+    const ended = expectProblem(await call('PATCH', showUrl(show.showId), lead, { name: '끝난 뒤' }), 409, 'INVALID_SHOW_STATUS');
+    assert.equal(ended.showStatus, 'ENDED');
+    // Reading an ended show still works.
+    assert.equal((await call('GET', showUrl(show.showId), lead)).statusCode, 200);
+  });
+});
+
+// The races below commit, so they make their own rows and delete them afterwards.
+const made = { accounts: [] as string[], clubs: [] as string[] };
+
+async function committedStaff(name: string) {
+  const who = await staff(name);
+  made.accounts.push(who.accountId);
+  return who;
+}
+
+async function committedClub(owner: Staff, ...members: Staff[]) {
+  const clubId = await club(owner, ...members);
+  made.clubs.push(clubId);
+  return clubId;
+}
+
+// Registered with t.after in each race test, so it runs before the app closes.
+async function removeCommitted() {
+  const clubIds = made.clubs.splice(0);
+  if (clubIds.length > 0) {
+    const showIds = (await db().select({ id: shows.id }).from(shows).where(inArray(shows.clubId, clubIds))).map((row) => row.id);
+    await db().delete(showStaff).where(inArray(showStaff.clubId, clubIds));
+    if (showIds.length > 0) await db().delete(cueSheets).where(inArray(cueSheets.showId, showIds));
+    await db().delete(shows).where(inArray(shows.clubId, clubIds));
+    await db().delete(clubMembers).where(inArray(clubMembers.clubId, clubIds));
+    await db().delete(clubs).where(inArray(clubs.id, clubIds));
+  }
+  const accountIds = made.accounts.splice(0);
+  if (accountIds.length > 0) {
+    await db().delete(accountSessions).where(inArray(accountSessions.accountId, accountIds));
+    await db().delete(accounts).where(inArray(accounts.id, accountIds));
+  }
+}
+
+const statuses = (responses: { statusCode: number }[]) =>
+  responses.map((response) => response.statusCode).sort((a, b) => a - b);
+
+// R3 from the consistency queries in docs/architecture/erd.md, and the cue sheet root every show is
+// made with, for the clubs this file made.
+async function showsMissingLeadOrCueSheet(clubIds: string[]) {
+  const result = await db().execute<{ id: string }>(sql`
+    SELECT s.id
+    FROM shows AS s
+    WHERE s.club_id IN ${clubIds}
+      AND (NOT EXISTS (SELECT 1 FROM show_staff AS st WHERE st.show_id = s.id AND st.role = 'LEAD')
+        OR NOT EXISTS (SELECT 1 FROM cue_sheets AS c WHERE c.show_id = s.id))`);
+  return result.rows;
+}
+
+// Waits until at least one backend of this database is blocked on a lock.
+async function someoneWaitsOnLock() {
+  for (let i = 0; i < 100; i++) {
+    const result = await db().execute<{ waiting: number }>(sql`
+      SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+    if (result.rows[0].waiting >= 1) return;
+    await sleep(50);
+  }
+  assert.fail('no request waited on a lock');
+}
+
+// Runs work in its own transaction and keeps it open, with its locks, until the returned commit()
+// is called. A test sends requests while it holds them.
+async function hold(work: () => Promise<void>) {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let holding!: () => void;
+  const held = new Promise<void>((resolve) => (holding = resolve));
+  const done = transactions.run(async () => {
+    await work();
+    holding();
+    await released;
+  });
+  await held;
+  return async () => {
+    release();
+    await done;
+  };
+}
+
+test('R8: two shows asking for one slug in a club at once make one show, with one cue sheet and one lead', async (t) => {
+  t.after(removeCommitted);
+  const a = await committedStaff('가람');
+  const b = await committedStaff('나래');
+  const clubId = await committedClub(a, b);
+  const slug = `race-${hex()}`;
+  const responses = await Promise.all([
+    call('POST', showsUrl(clubId), a, { slug, name: '정기공연', ticketingMode: 'NONE' }),
+    call('POST', showsUrl(clubId), b, { slug, name: '정기공연', ticketingMode: 'NONE' }),
+  ]);
+  assert.deepEqual(statuses(responses), [201, 409]);
+  const rows = await db().select({ id: shows.id }).from(shows).where(and(eq(shows.clubId, clubId), eq(shows.slug, slug)));
+  assert.equal(rows.length, 1);
+  assert.equal((await staffOf(rows[0].id)).length, 1);
+  assert.deepEqual(await showsMissingLeadOrCueSheet([clubId]), []);
+});
+
+test('R10: a mode change waiting behind a publish sees the show published and is refused', async (t) => {
+  t.after(removeCommitted);
+  const lead = await committedStaff('가람');
+  const clubId = await committedClub(lead);
+  const show = await createShow(clubId, lead);
+
+  const commit = await hold(() => publish(show.showId));
+  const change = call('PATCH', showUrl(show.showId), lead, { ticketingMode: 'NONE' });
+  await someoneWaitsOnLock();
+  await commit();
+  expectProblem(await change, 409, 'TICKETING_MODE_LOCKED');
+  const [row] = await db().select().from(shows).where(eq(shows.id, show.showId));
+  assert.deepEqual([row.status, row.ticketingMode], ['PUBLISHED', 'FREE_GENERAL_ADMISSION']);
+});
+
+test('R4: a show made while its maker is being removed waits, then is refused', async (t) => {
+  t.after(removeCommitted);
+  const owner = await committedStaff('가람');
+  const maker = await committedStaff('나래');
+  const clubId = await committedClub(owner, maker);
+  const slug = `removed-${hex()}`;
+
+  const commit = await hold(() => app.get(AuthFacade).removeMember(clubId, owner.accountId, maker.accountId));
+  const create = call('POST', showsUrl(clubId), maker, { slug, name: '정기공연', ticketingMode: 'NONE' });
+  await someoneWaitsOnLock();
+  await commit();
+  expectProblem(await create, 403, 'FORBIDDEN');
+  assert.equal((await db().select().from(shows).where(and(eq(shows.clubId, clubId), eq(shows.slug, slug)))).length, 0);
+});
+
+test('R3, R4: removing a member while it makes a show waits, then finds the new show and is refused', async (t) => {
+  t.after(removeCommitted);
+  const owner = await committedStaff('가람');
+  const maker = await committedStaff('나래');
+  const clubId = await committedClub(owner, maker);
+
+  let showId = '';
+  const commit = await hold(async () => {
+    const show = await app.get(ShowService).create(clubId, maker.accountId, {
+      slug: `kept-${hex()}`,
+      name: '정기공연',
+      ticketingMode: 'NONE',
+      startsAt: null,
+      venueName: null,
+    });
+    showId = show.showId;
+  });
+  const remove = call('DELETE', `/studio/clubs/${clubId}/members/${maker.accountId}`, owner);
+  await someoneWaitsOnLock();
+  await commit();
+  const problem = expectProblem(await remove, 409, 'LAST_LEAD');
+  assert.deepEqual(problem.showIds, [showId]);
+  assert.deepEqual(await staffOf(showId), [`${maker.accountId}:LEAD`]);
+});
+
+test('making a show and removing its maker at once: one of them is refused, never both through', async (t) => {
+  t.after(removeCommitted);
+  for (let round = 0; round < 8; round++) {
+    const owner = await committedStaff('가람');
+    const maker = await committedStaff('나래');
+    const clubId = await committedClub(owner, maker);
+    const [create, remove] = await Promise.all([
+      call('POST', showsUrl(clubId), maker, { slug: `round-${hex()}`, name: '정기공연', ticketingMode: 'NONE' }),
+      call('DELETE', `/studio/clubs/${clubId}/members/${maker.accountId}`, owner),
+    ]);
+    const outcome = `${create.statusCode} ${remove.statusCode}`;
+    assert.ok(outcome === '201 409' || outcome === '403 204', `round ${round}: ${outcome} ${create.body} ${remove.body}`);
+    const roles = await db().select().from(showStaff).where(eq(showStaff.accountId, maker.accountId));
+    assert.equal(roles.length, create.statusCode === 201 ? 1 : 0, `round ${round}`);
+  }
+  assert.deepEqual(await showsMissingLeadOrCueSheet(made.clubs), []);
+});
