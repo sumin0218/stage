@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { alertWith, logIn, noSideScroll, signUp, studio } from "./helpers";
+import { alertWith, apiSession, callApi, logIn, noSideScroll, signUp, studio } from "./helpers";
 
 // UC-04 end to end: a member makes a show from the club page, opens it from the home list and
 // changes its basic info. Needs a migrated database and Mailpit (docs/operations/README.md, e2e).
@@ -52,6 +52,20 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await expect(page.getByLabel("공연 이름")).toHaveValue("봄 정기공연 2027");
   await expect(page.getByLabel("일시 (선택)")).toHaveValue("2027-03-14T19:00");
   await expect(page.getByRole("radio", { name: /예매 없는 공연/ })).toBeChecked();
+
+  // The date field holds minutes only. A time set through the API to the millisecond stays as it
+  // was when the lead changes something else.
+  const token = await apiSession(owner);
+  const showPath = new URL(showUrl).pathname.replace(/^\/shows\//, "/studio/shows/");
+  const precise = await callApi("PATCH", showPath, token, { startsAt: "2027-03-14T19:00:45.123+09:00" });
+  expect(precise.status).toBe(200);
+  await page.reload();
+  await expect(page.getByLabel("일시 (선택)")).toHaveValue("2027-03-14T19:00");
+  await page.getByLabel("공연장 (선택)").fill("소극장");
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(facts).toContainText("소극장");
+  const saved = (await (await callApi("GET", showPath, token)).json()) as { startsAt: string; venueName: string };
+  expect(saved).toMatchObject({ startsAt: "2027-03-14T10:00:45.123Z", venueName: "소극장" });
 
   // My show list on the home and on the club page opens it.
   await page.goto(studio);

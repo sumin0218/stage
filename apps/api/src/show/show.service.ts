@@ -54,7 +54,8 @@ export class ShowService {
       if (updated) return updated;
       const reason = refusal(await this.existing(showId), patch);
       if (!reason) throw new Error('a guarded show update changed no row for no reason');
-      throw new AppError(reason);
+      const { code, ...fields } = reason;
+      throw new AppError(code, fields);
     });
   }
 

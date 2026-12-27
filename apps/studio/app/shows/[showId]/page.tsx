@@ -75,6 +75,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
           <h2 id="edit-info">기본 정보 수정</h2>
           <ShowInfoForm
             showId={data.showId}
+            savedStartsAt={data.startsAt}
             published={published}
             initial={{
               name: data.name,

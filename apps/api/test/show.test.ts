@@ -29,13 +29,18 @@ test('R10: a published show keeps its mode, date and venue; an ended show takes 
   const published = { status: 'PUBLISHED', ticketingMode: 'FREE_GENERAL_ADMISSION' } as const;
   const ended = { status: 'ENDED', ticketingMode: 'NONE' } as const;
 
+  const locked = { code: 'TICKETING_MODE_LOCKED' };
+  const endedShow = { code: 'INVALID_SHOW_STATUS', showStatus: 'ENDED' };
   assert.equal(refusal(draft, { ticketingMode: 'NONE', startsAt: null }), undefined);
-  assert.equal(refusal(published, { ticketingMode: 'NONE' }), 'TICKETING_MODE_LOCKED');
+  assert.deepEqual(refusal(published, { ticketingMode: 'NONE' }), locked);
   // Sending the mode it already has is no change.
   assert.equal(refusal(published, { ticketingMode: 'FREE_GENERAL_ADMISSION', name: '새 이름' }), undefined);
-  assert.equal(refusal(published, { startsAt: null }), 'PUBLISH_REQUIREMENTS_MISSING');
-  assert.equal(refusal(published, { venueName: null }), 'PUBLISH_REQUIREMENTS_MISSING');
-  assert.equal(refusal(published, { ticketingMode: 'NONE', venueName: null }), 'TICKETING_MODE_LOCKED');
-  assert.equal(refusal(ended, { name: '새 이름' }), 'INVALID_SHOW_STATUS');
-  assert.equal(refusal(ended, { ticketingMode: 'FREE_GENERAL_ADMISSION' }), 'INVALID_SHOW_STATUS');
+  // missingFields names what the patch clears (docs/architecture/api.md, 오류 코드).
+  const missing = (...missingFields: string[]) => ({ code: 'PUBLISH_REQUIREMENTS_MISSING', missingFields });
+  assert.deepEqual(refusal(published, { startsAt: null }), missing('startsAt'));
+  assert.deepEqual(refusal(published, { venueName: null, startsAt: new Date() }), missing('venueName'));
+  assert.deepEqual(refusal(published, { venueName: null, startsAt: null }), missing('startsAt', 'venueName'));
+  assert.deepEqual(refusal(published, { ticketingMode: 'NONE', venueName: null }), locked);
+  assert.deepEqual(refusal(ended, { name: '새 이름' }), endedShow);
+  assert.deepEqual(refusal(ended, { ticketingMode: 'FREE_GENERAL_ADMISSION' }), endedShow);
 });

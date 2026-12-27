@@ -334,8 +334,14 @@ test('R10: after publishing the mode is locked and the date and venue stay; an e
       409,
       'TICKETING_MODE_LOCKED',
     );
-    expectProblem(await call('PATCH', showUrl(show.showId), lead, { startsAt: null }), 422, 'PUBLISH_REQUIREMENTS_MISSING');
-    expectProblem(await call('PATCH', showUrl(show.showId), lead, { venueName: null }), 422, 'PUBLISH_REQUIREMENTS_MISSING');
+    const noDate = expectProblem(await call('PATCH', showUrl(show.showId), lead, { startsAt: null }), 422, 'PUBLISH_REQUIREMENTS_MISSING');
+    assert.deepEqual(noDate.missingFields, ['startsAt']);
+    const noPlace = expectProblem(
+      await call('PATCH', showUrl(show.showId), lead, { venueName: null, startsAt: null }),
+      422,
+      'PUBLISH_REQUIREMENTS_MISSING',
+    );
+    assert.deepEqual(noPlace.missingFields, ['startsAt', 'venueName']);
     const [kept] = await db().select().from(shows).where(eq(shows.id, show.showId));
     assert.equal(kept.ticketingMode, 'FREE_GENERAL_ADMISSION');
     assert.equal(kept.name, '정기공연');
@@ -350,7 +356,8 @@ test('R10: after publishing the mode is locked and the date and venue stay; an e
     assert.equal((renamed.json() as StudioShow).status, 'PUBLISHED');
 
     await db().update(shows).set({ status: 'ENDED', endedAt: sql`now()` }).where(eq(shows.id, show.showId));
-    expectProblem(await call('PATCH', showUrl(show.showId), lead, { name: '끝난 뒤' }), 409, 'INVALID_SHOW_STATUS');
+    const ended = expectProblem(await call('PATCH', showUrl(show.showId), lead, { name: '끝난 뒤' }), 409, 'INVALID_SHOW_STATUS');
+    assert.equal(ended.showStatus, 'ENDED');
     // Reading an ended show still works.
     assert.equal((await call('GET', showUrl(show.showId), lead)).statusCode, 200);
   });

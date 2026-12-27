@@ -36,7 +36,11 @@ export function updateGuard(patch: ShowPatch): UpdateGuard {
   };
 }
 
-export type Refusal = 'INVALID_SHOW_STATUS' | 'TICKETING_MODE_LOCKED' | 'PUBLISH_REQUIREMENTS_MISSING';
+// The error code and the fields docs/architecture/api.md gives it.
+export type Refusal =
+  | { code: 'INVALID_SHOW_STATUS'; showStatus: ShowStatusName }
+  | { code: 'TICKETING_MODE_LOCKED' }
+  | { code: 'PUBLISH_REQUIREMENTS_MISSING'; missingFields: ('startsAt' | 'venueName')[] };
 
 // Why the guarded UPDATE changed nothing, judged on the show as it is now. A show only moves forward
 // (R9) and a published show keeps its mode, so the reason found now is one the UPDATE also met.
@@ -44,9 +48,13 @@ export function refusal(
   show: { status: ShowStatusName; ticketingMode: TicketingModeName },
   patch: ShowPatch,
 ): Refusal | undefined {
-  if (show.status === 'ENDED') return 'INVALID_SHOW_STATUS';
+  if (show.status === 'ENDED') return { code: 'INVALID_SHOW_STATUS', showStatus: show.status };
   if (show.status === 'DRAFT') return undefined;
-  if (patch.ticketingMode !== undefined && patch.ticketingMode !== show.ticketingMode) return 'TICKETING_MODE_LOCKED';
-  if (patch.startsAt === null || patch.venueName === null) return 'PUBLISH_REQUIREMENTS_MISSING';
+  if (patch.ticketingMode !== undefined && patch.ticketingMode !== show.ticketingMode) {
+    return { code: 'TICKETING_MODE_LOCKED' };
+  }
+  // A published show has both, so the missing ones are those the patch clears.
+  const missingFields = (['startsAt', 'venueName'] as const).filter((field) => patch[field] === null);
+  if (missingFields.length > 0) return { code: 'PUBLISH_REQUIREMENTS_MISSING', missingFields };
   return undefined;
 }

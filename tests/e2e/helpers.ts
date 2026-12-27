@@ -59,6 +59,21 @@ export async function signUp(name: string, label = "staff"): Promise<Account> {
   return { email, name };
 }
 
+// A session of the account's own, for calling the API directly the way the studio server does.
+export async function apiSession(account: Account): Promise<string> {
+  const response = await post("/studio/sessions", { email: account.email, password });
+  expect(response.status).toBe(201);
+  return ((await response.json()) as { sessionToken: string }).sessionToken;
+}
+
+export function callApi(method: "GET" | "PATCH", path: string, token: string, body?: object) {
+  return fetch(`${api}${path}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
 export async function logIn(page: Page, account: Account) {
   await page.goto(`${studio}/login`);
   await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
