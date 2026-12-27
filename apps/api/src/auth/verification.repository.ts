@@ -120,6 +120,24 @@ export class VerificationRepository {
     return row?.expiresAt;
   }
 
+  // Ends a confirmed token so it is used once (R5, UC-30). The UPDATE holds the row until the
+  // transaction ends, so a second use of the same token waits and then finds it ended. Returns the
+  // verified email, or nothing if the token had already ended.
+  async endConfirmed(id: string, purpose: VerificationPurpose): Promise<string | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .update(emailVerifications)
+      .set({ expiresAt: now })
+      .where(and(
+        eq(emailVerifications.id, id),
+        eq(emailVerifications.purpose, purpose),
+        isNotNull(emailVerifications.verifiedAt),
+        gt(emailVerifications.expiresAt, now),
+      ))
+      .returning({ email: emailVerifications.email });
+    return row?.email;
+  }
+
   // A confirmed verification whose token is still valid.
   async findConfirmed(id: string, purpose: VerificationPurpose) {
     const [row] = await this.transactions

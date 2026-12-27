@@ -9,6 +9,7 @@ import { DatabaseService } from '../../src/database/database.service.js';
 import {
   accounts,
   checkIns,
+  clubApplications,
   clubMembers,
   clubs,
   cueSheets,
@@ -104,6 +105,84 @@ describe('club members', () => {
       await tx.insert(clubMembers).values({ clubId, accountId: next.id, role: 'OFFICER' });
       const [other] = await tx.insert(clubs).values({ slug: 'a-other-club', name: 'Other' }).returning();
       await tx.insert(clubMembers).values({ clubId: other.id, accountId: next.id, role: 'PRESIDENT' });
+    }));
+});
+
+describe('club applications', () => {
+  async function seedApplicant(tx: Tx, prefix: string) {
+    const [applicant] = await tx
+      .insert(accounts)
+      .values({ email: `${prefix}-applicant@example.com`, name: 'Applicant', passwordHash: 'not-a-real-hash' })
+      .returning();
+    const [admin] = await tx
+      .insert(accounts)
+      .values({ email: `${prefix}-admin@example.com`, name: 'Admin', passwordHash: 'not-a-real-hash' })
+      .returning();
+    const values = {
+      accountId: applicant.id,
+      slug: `${prefix}-club`,
+      name: 'Club',
+      schoolName: '경희대학교',
+      schoolEmail: `${prefix}@khu.ac.kr`,
+      officialLink: 'https://instagram.com/rapin',
+      note: '회장, 2027년 1학기',
+    };
+    return { applicantId: applicant.id, adminId: admin.id, values };
+  }
+
+  test('one pending application per account and per slug; decided ones free both (R42, R43)', () =>
+    inRollback(async (tx) => {
+      const { adminId, values } = await seedApplicant(tx, 'ca1');
+      const [first] = await tx.insert(clubApplications).values(values).returning();
+      await rejects(tx, 'club_applications_account_id_key', (sp) =>
+        sp.insert(clubApplications).values({ ...values, slug: 'ca1-other' }),
+      );
+      const { values: other } = await seedApplicant(tx, 'ca1b');
+      await rejects(tx, 'club_applications_slug_key', (sp) =>
+        sp.insert(clubApplications).values({ ...other, slug: values.slug }),
+      );
+      await tx
+        .update(clubApplications)
+        .set({ status: 'REJECTED', rejectReason: '확인할 수 없음', decidedByAccountId: adminId, decidedAt: sql`now()` })
+        .where(eq(clubApplications.id, first.id));
+      await tx.insert(clubApplications).values(values);
+    }));
+
+  test('the decision columns match the status (R44)', () =>
+    inRollback(async (tx) => {
+      const { adminId, values } = await seedApplicant(tx, 'ca2');
+      const [row] = await tx.insert(clubApplications).values(values).returning();
+      const decided = { decidedByAccountId: adminId, decidedAt: sql`now()` };
+      const [club] = await tx.insert(clubs).values({ slug: 'ca2-club', name: 'Club' }).returning();
+      for (const [constraint, change] of [
+        ['club_applications_status_check', { status: 'APPROVED' as const }],
+        ['club_applications_status_check', { status: 'APPROVED' as const, decidedByAccountId: adminId }],
+        ['club_applications_status_check', { status: 'REJECTED' as const, rejectReason: '이유' }],
+        ['club_applications_status_check', { status: 'REJECTED' as const, ...decided, rejectReason: '이유', clubId: club.id }],
+        ['club_applications_status_check', { clubId: club.id }],
+        ['club_applications_reject_reason_check', { status: 'REJECTED' as const, ...decided }],
+        ['club_applications_reject_reason_check', { status: 'APPROVED' as const, ...decided, clubId: club.id, rejectReason: '이유' }],
+      ] as const) {
+        await rejects(tx, constraint, (sp) => sp.update(clubApplications).set(change).where(eq(clubApplications.id, row.id)));
+      }
+      await tx.update(clubApplications).set({ status: 'APPROVED', ...decided, clubId: club.id }).where(eq(clubApplications.id, row.id));
+      const { values: second } = await seedApplicant(tx, 'ca2b');
+      const [other] = await tx.insert(clubApplications).values(second).returning();
+      await rejects(tx, 'club_applications_club_id_key', (sp) =>
+        sp.update(clubApplications).set({ status: 'APPROVED', ...decided, clubId: club.id }).where(eq(clubApplications.id, other.id)),
+      );
+    }));
+
+  test('school emails are lowercase .ac.kr addresses and links are https', () =>
+    inRollback(async (tx) => {
+      const { values } = await seedApplicant(tx, 'ca3');
+      for (const schoolEmail of ['ca3@gmail.com', 'CA3@khu.ac.kr', 'ca3@ac.kr', '@khu.ac.kr']) {
+        await rejects(tx, 'club_applications_school_email_check', (sp) => sp.insert(clubApplications).values({ ...values, schoolEmail }));
+      }
+      await rejects(tx, 'club_applications_official_link_check', (sp) =>
+        sp.insert(clubApplications).values({ ...values, officialLink: 'http://instagram.com/rapin' }),
+      );
+      await rejects(tx, 'club_applications_slug_check', (sp) => sp.insert(clubApplications).values({ ...values, slug: 'Rap-In' }));
     }));
 });
 

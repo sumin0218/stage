@@ -1,14 +1,24 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
+import { AccountRepository, type AccountSummary } from './account.repository.js';
 import { showRole } from './auth.schema.js';
 import { ClubMembershipService } from './club-membership.service.js';
 import { allowsShow, type ShowAccess } from './domain/show-roles.js';
+import { EmailVerificationService } from './email-verification.service.js';
 import { MembershipRepository, type ClubRole, type MemberRow, type ShowRole } from './membership.repository.js';
+import { StageAdminRepository } from './stage-admin.repository.js';
 
 export type { ClubRole, ShowRole } from './membership.repository.js';
 export type { ShowAccess } from './domain/show-roles.js';
 export { isOfficer } from './domain/club-roles.js';
 export type ClubMember = MemberRow;
+export type { AccountSummary } from './account.repository.js';
+
+export interface ClubLeadership {
+  clubId: string;
+  memberCount: number;
+  president: { accountId: string; name: string } | null;
+}
 
 export interface Memberships {
   clubs: { clubId: string; role: ClubRole }[];
@@ -24,7 +34,41 @@ export class AuthFacade {
   constructor(
     @Inject(MembershipRepository) private readonly memberships: MembershipRepository,
     @Inject(ClubMembershipService) private readonly clubMembers: ClubMembershipService,
+    @Inject(StageAdminRepository) private readonly stageAdmins: StageAdminRepository,
+    @Inject(EmailVerificationService) private readonly verifications: EmailVerificationService,
+    @Inject(AccountRepository) private readonly accounts: AccountRepository,
   ) {}
+
+  // D14: read from the database on every admin request, like club and show roles.
+  isStageAdmin(accountId: string): Promise<boolean> {
+    return this.stageAdmins.isAdmin(accountId);
+  }
+
+  // Every admin route calls this before it looks at its target. Throws FORBIDDEN.
+  async requireStageAdmin(accountId: string): Promise<void> {
+    if (!(await this.stageAdmins.isAdmin(accountId))) throw new AppError('FORBIDDEN');
+  }
+
+  // UC-30: ends the school verification token in the caller's transaction and returns its email (R5).
+  // Throws VERIFICATION_EXPIRED.
+  useSchoolVerification(verificationToken: string): Promise<string> {
+    return this.verifications.useSchoolToken(verificationToken);
+  }
+
+  // Names and emails for the admin views and the decision mail.
+  accountsOf(accountIds: readonly string[]): Promise<AccountSummary[]> {
+    return this.accounts.summaries(accountIds);
+  }
+
+  // Member counts and presidents for the admin club list (UC-30).
+  async leadershipOf(clubIds: readonly string[]): Promise<ClubLeadership[]> {
+    const rows = await this.memberships.leadership(clubIds);
+    return rows.map(({ clubId, memberCount, presidentId, presidentName }) => ({
+      clubId,
+      memberCount,
+      president: presidentId && presidentName ? { accountId: presidentId, name: presidentName } : null,
+    }));
+  }
 
   // The clubs an account belongs to and the shows where it holds a role (UC-01 step 2).
   async membershipsOf(accountId: string): Promise<Memberships> {
@@ -74,7 +118,7 @@ export class AuthFacade {
     if (!allowsShow(held, clubRole, required)) throw new AppError('FORBIDDEN');
   }
 
-  // UC-02 step 1: the account that made the club is its first president (D8).
+  // UC-30 step 4: the approved applicant is the new club's first president (D13).
   addFirstPresident(clubId: string, accountId: string): Promise<void> {
     return this.clubMembers.addFirstPresident(clubId, accountId);
   }

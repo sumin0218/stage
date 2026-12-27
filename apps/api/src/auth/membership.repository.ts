@@ -72,6 +72,23 @@ export class MembershipRepository {
       .where(eq(clubMembers.clubId, clubId));
   }
 
+  // For the admin club list: how many members each club has and who its president is.
+  async leadership(clubIds: readonly string[]) {
+    if (clubIds.length === 0) return [];
+    return this.transactions
+      .executor()
+      .select({
+        clubId: clubMembers.clubId,
+        memberCount: sql<number>`count(*)::int`,
+        presidentId: sql<string | null>`(array_agg(${clubMembers.accountId}) FILTER (WHERE ${clubMembers.role} = 'PRESIDENT'))[1]`,
+        presidentName: sql<string | null>`(array_agg(${accounts.name}) FILTER (WHERE ${clubMembers.role} = 'PRESIDENT'))[1]`,
+      })
+      .from(clubMembers)
+      .innerJoin(accounts, eq(accounts.id, clubMembers.accountId))
+      .where(inArray(clubMembers.clubId, [...clubIds]))
+      .groupBy(clubMembers.clubId);
+  }
+
   async member(clubId: string, accountId: string): Promise<MemberRow | undefined> {
     const [row] = await this.transactions
       .executor()

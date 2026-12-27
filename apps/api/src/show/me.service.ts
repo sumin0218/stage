@@ -9,6 +9,7 @@ import { ShowRepository, type ShowStatus } from './show.repository.js';
 
 export interface Me {
   account: { accountId: string; email: string; name: string };
+  isStageAdmin: boolean;
   clubs: { clubId: string; slug: string; name: string; role: ClubRole }[];
   shows: {
     showId: string;
@@ -39,7 +40,10 @@ export class MeService {
 
   of(account: SignedInAccount): Promise<Me> {
     return this.transactions.run(async () => {
-      const memberships = await this.auth.membershipsOf(account.accountId);
+      const [memberships, isStageAdmin] = await Promise.all([
+        this.auth.membershipsOf(account.accountId),
+        this.auth.isStageAdmin(account.accountId),
+      ]);
       const officerClubIds = memberships.clubs.filter((club) => isOfficer(club.role)).map((club) => club.clubId);
       const rolesByShow = new Map<string, ShowRole[]>(memberships.shows.map((show) => [show.showId, show.roles]));
       for (const showId of await this.shows.idsInClubs(officerClubIds)) {
@@ -60,6 +64,7 @@ export class MeService {
       const { accountId, email, name } = account;
       return {
         account: { accountId, email, name },
+        isStageAdmin,
         clubs: myClubs.sort(compareByName),
         shows: myShows.sort(compareMyShows),
       };

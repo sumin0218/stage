@@ -38,6 +38,7 @@ const operations = Object.entries(spec.paths).flatMap(([path, item]) =>
 );
 const publicOperations = operations.filter(({ path }) => path.startsWith('/public/'));
 const studioOperations = operations.filter(({ path }) => path.startsWith('/studio/'));
+const adminOperations = operations.filter(({ path }) => path.startsWith('/admin/'));
 
 // 관객 응답에 나오면 안 되는 필드 이름. 운영 전용 정보, 예상 길이와 전환 시간, 실제 기록,
 // 이메일과 계정, 재고 수량, 진행 이력, 통계, 공개 동의 여부와 저장 키다.
@@ -150,6 +151,29 @@ test('studio operations require a session and declare roles', () => {
     const declared = op['x-stage-roles'] ?? [];
     assert.ok(declared.length > 0, `${key} declares x-stage-roles`);
     for (const role of declared) assert.ok(roles.has(role), `${key}: unknown role ${role}`);
+  }
+});
+
+// D14: only a STAGE admin opens the admin API, and the studio API never asks for one.
+test('admin operations require a session and the STAGE admin role only', () => {
+  assert.ok(adminOperations.length > 0);
+  for (const { key, op } of adminOperations) {
+    assert.deepEqual(op.security, [{ staffSession: [] }], key);
+    assert.deepEqual(op['x-stage-roles'], ['STAGE_ADMIN'], key);
+  }
+  for (const { key, op } of studioOperations) assert.ok(!op['x-stage-roles']?.includes('STAGE_ADMIN'), key);
+});
+
+test('every path belongs to the attendee, studio or admin API', () => {
+  const others = operations.filter(({ path }) => !/^\/(public|studio|admin)\//.test(path) && !['/actuator/health', '/readyz'].includes(path));
+  assert.deepEqual(others.map(({ key }) => key), []);
+});
+
+// Club responses carry neither the school email nor the application note (ADR 0008).
+test('club and member responses leave out the school email and the application note', () => {
+  for (const { key, path, op } of studioOperations.filter(({ path }) => path.startsWith('/studio/clubs/'))) {
+    const { fields } = responseShape(op);
+    assert.ok(!fields.has('schoolEmail') && !fields.has('note'), key + ' ' + path);
   }
 });
 

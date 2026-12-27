@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
 import { clubs } from './club.schema.js';
 
@@ -40,8 +40,18 @@ export class ClubRepository {
     return row;
   }
 
-  // Returns nothing if the slug is taken. clubs_slug_key decides, so two clubs asking for one slug
-  // at once get one club (R6).
+  async slugTaken(slug: string): Promise<boolean> {
+    const rows = await this.transactions.executor().select({ id: clubs.id }).from(clubs).where(eq(clubs.slug, slug));
+    return rows.length > 0;
+  }
+
+  // Every club, for STAGE admins (UC-30).
+  all(): Promise<ClubRow[]> {
+    return this.transactions.executor().select(columns).from(clubs).orderBy(asc(clubs.slug));
+  }
+
+  // Returns nothing if the slug is taken. clubs_slug_key decides, so two approvals for one slug at
+  // once make one club (R6, R43).
   async create(values: { slug: string; name: string; description: string | null }): Promise<ClubRow | undefined> {
     const [row] = await this.transactions
       .executor()

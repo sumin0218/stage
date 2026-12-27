@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { describeError } from '../common/describe-error.js';
 import { TransactionService } from '../database/transaction.service.js';
-import { composeEmailVerification, type Composed } from './domain/mails.js';
+import { composeClubApplicationDecided, composeEmailVerification, type Composed } from './domain/mails.js';
 import { afterFailure } from './domain/retry.js';
 import { MAIL_SENDER, MailSendError, type MailSender } from './mail-sender.js';
 import { OutboxRepository, type ClaimedEvent, type OutboxEventKind } from './outbox.repository.js';
@@ -10,6 +10,7 @@ import { OutboxRepository, type ClaimedEvent, type OutboxEventKind } from './out
 // TICKET_ISSUED is added with the ticket mail (#40).
 const composers: Partial<Record<OutboxEventKind, (payload: unknown, now: number) => Composed>> = {
   EMAIL_VERIFICATION: composeEmailVerification,
+  CLUB_APPLICATION_DECIDED: composeClubApplicationDecided,
 };
 const handledKinds = Object.keys(composers) as OutboxEventKind[];
 

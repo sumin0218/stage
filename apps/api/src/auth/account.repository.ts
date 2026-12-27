@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
 import { accounts } from './auth.schema.js';
 
@@ -27,6 +27,11 @@ export class AccountRepository {
   async findByEmail(email: string): Promise<AccountSummary | undefined> {
     const [row] = await this.transactions.executor().select(summary).from(accounts).where(eq(accounts.email, email));
     return row;
+  }
+
+  async summaries(accountIds: readonly string[]): Promise<AccountSummary[]> {
+    if (accountIds.length === 0) return [];
+    return this.transactions.executor().select(summary).from(accounts).where(inArray(accounts.id, [...accountIds]));
   }
 
   async findForLogin(email: string): Promise<(AccountSummary & { passwordHash: string }) | undefined> {
