@@ -12,7 +12,12 @@ import { commonFailure, text, unexpected, type FormState } from "../../../../lib
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
+// Arguments bound to an action come back from the browser, so the role and the account are checked
+// here before they go into a path: the role is taken from this list, never from the value sent.
 const participantRoles: readonly ParticipantRole[] = ["STAFF", "ARTIST"];
+const asRole = (value: unknown) => participantRoles.find((role) => role === value);
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const asAccountId = (value: string) => (uuid.test(value) ? value : undefined);
 const showPath = (showId: string) => `/studio/shows/${encodeURIComponent(showId)}`;
 const rolePath = (showId: string, accountId: string, role: ParticipantRole) =>
   `${showPath(showId)}/participants/${encodeURIComponent(accountId)}/roles/${role}`;
@@ -46,8 +51,8 @@ function participantFailure(showId: string, result: Failure): FormState {
 // Giving a role the member holds already changes nothing, so a second click is harmless.
 export async function grantRole(showId: string, _previous: FormState, form: FormData): Promise<FormState> {
   const token = await requireToken();
-  const accountId = text(form, "accountId");
-  const role = participantRoles.find((value) => value === text(form, "role"));
+  const accountId = asAccountId(text(form, "accountId"));
+  const role = asRole(text(form, "role"));
   if (!accountId || !role) {
     return {
       error: "입력한 내용을 확인해 주세요.",
@@ -63,7 +68,10 @@ export async function grantRole(showId: string, _previous: FormState, form: Form
 // Taking back a role the account no longer holds changes nothing either.
 export async function removeRole(showId: string, accountId: string, role: ParticipantRole): Promise<FormState> {
   const token = await requireToken();
-  const result = await callApi("DELETE", rolePath(showId, accountId, role), { token });
+  const checkedRole = asRole(role);
+  const checkedAccountId = asAccountId(accountId);
+  if (!checkedRole || !checkedAccountId) return unexpected();
+  const result = await callApi("DELETE", rolePath(showId, checkedAccountId, checkedRole), { token });
   if (!result.ok) return participantFailure(showId, result);
   redraw(showId);
   return {};
@@ -72,7 +80,7 @@ export async function removeRole(showId: string, accountId: string, role: Partic
 // The old lead loses only the lead role; its staff and artist roles stay.
 export async function changeLead(showId: string, _previous: FormState, form: FormData): Promise<FormState> {
   const token = await requireToken();
-  const accountId = text(form, "accountId");
+  const accountId = asAccountId(text(form, "accountId"));
   if (!accountId) return { error: "입력한 내용을 확인해 주세요.", fields: { accountId: "새 공연 대표를 골라 주세요." } };
   const result = await callApi<ShowParticipant[]>("PUT", `${showPath(showId)}/lead`, { token, body: { accountId } });
   if (!result.ok) {
