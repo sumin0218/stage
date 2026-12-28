@@ -101,7 +101,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
         </div>
       </article>
 
-      <p className="panel-actions">
+      <p className="panel-actions panel-actions-even">
         <Link href={`${showHref}/preview`} className="button button-quiet">공연 페이지 미리보기</Link>
         {officer && <Link href={`${showHref}/participants`} className="button button-quiet">공연 참여자 관리</Link>}
       </p>

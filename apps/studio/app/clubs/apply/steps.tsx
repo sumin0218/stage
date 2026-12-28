@@ -123,7 +123,7 @@ export function ApplicationStep({ email }: { email: string }) {
             defaultValue={state.values?.slug} error={state.fields?.slug}
           />
           <TextArea
-            label="소개 (선택)" name="description" maxLength={1000} rows={3}
+            label="소개" optional name="description" maxLength={1000} rows={3}
             defaultValue={state.values?.description} error={state.fields?.description}
           />
           <Field
