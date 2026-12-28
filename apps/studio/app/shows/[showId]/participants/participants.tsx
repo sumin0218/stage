@@ -43,6 +43,7 @@ function ParticipantRow({ showId, participant, self }: { showId: string; partici
   return (
     <li className="member">
       <div className="member-top">
+        <span className="person-initial" aria-hidden="true">{Array.from(participant.name)[0]}</span>
         <span className="member-name">{participant.name}{self && " (나)"}</span>
         <span className="tags">
           <span className="sr-only">공연 역할: </span>

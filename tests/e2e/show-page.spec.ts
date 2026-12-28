@@ -74,6 +74,7 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
 
   // With the date and venue set, publishing asks once more and says what it fixes.
   await page.goto(showUrl);
+  await page.locator("summary#edit-info").click();
   const info = page.getByRole("region", { name: "기본 정보 수정" });
   await info.getByLabel("일시 (선택)").fill("2027-07-10T18:30");
   await info.getByLabel("공연장 (선택)").fill("학생회관 소극장");
@@ -89,6 +90,7 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await expect(page.locator(".show-detail .sticker")).toHaveText("공개");
   await expect(page.getByText("에 공개했어요.", { exact: false })).toBeVisible();
   await expect(page.getByRole("region", { name: "공개" })).toHaveCount(0);
+  if (await page.locator("details:not([open]) > #edit-info").count()) await page.locator("#edit-info").click();
   await expect(info.getByRole("radio", { name: /티켓 없는 공연/ })).toBeDisabled();
   await expect(pageForm).toContainText("공개한 공연이에요. 저장하면 관객 화면에 바로 반영돼요.");
   await noSideScroll(page);

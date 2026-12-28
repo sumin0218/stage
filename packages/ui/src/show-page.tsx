@@ -74,6 +74,23 @@ export function ShowPageView({ page, formatTime, formatClock }: {
         </div>
       </article>
 
+      {page.performers.length > 0 && (
+        <section className="page-section" aria-labelledby="show-page-performers">
+          <h2 id="show-page-performers" className="section-title">출연자</h2>
+          <ul className="performers">
+            {page.performers.map((performer) => (
+              <li key={performer.artistId} className="performer">
+                {performer.photoUrl && <img className="performer-photo" src={performer.photoUrl} alt="" />}
+                <div>
+                  <span className="performer-name">{performer.name}</span>
+                  {performer.bio && <p className="page-text">{performer.bio}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {page.description && (
         <section className="page-section" aria-labelledby="show-page-description">
           <h2 id="show-page-description" className="section-title">공연 소개</h2>
@@ -110,23 +127,6 @@ export function ShowPageView({ page, formatTime, formatClock }: {
               </li>
             ))}
           </ol>
-        </section>
-      )}
-
-      {page.performers.length > 0 && (
-        <section className="page-section" aria-labelledby="show-page-performers">
-          <h2 id="show-page-performers" className="section-title">출연자</h2>
-          <ul className="performers">
-            {page.performers.map((performer) => (
-              <li key={performer.artistId} className="performer">
-                {performer.photoUrl && <img className="performer-photo" src={performer.photoUrl} alt="" />}
-                <div>
-                  <span className="performer-name">{performer.name}</span>
-                  {performer.bio && <p className="page-text">{performer.bio}</p>}
-                </div>
-              </li>
-            ))}
-          </ul>
         </section>
       )}
 

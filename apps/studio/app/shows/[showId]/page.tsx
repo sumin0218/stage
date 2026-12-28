@@ -1,4 +1,4 @@
-import { ShowScene, showLook } from "@stage/ui";
+import { showLook } from "@stage/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { callApi, type Me, type StudioShow } from "../../../lib/api";
@@ -64,13 +64,22 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
           ...(club ? [{ href: `/clubs/${encodeURIComponent(club.clubId)}`, label: club.name }] : []),
         ]}
       />
+      {canEdit && data.status !== "ENDED" && (
+        <nav className="work-links" aria-label="공연 관리">
+          <a href="#show-name">개요</a>
+          <a href="#edit-info">기본 정보</a>
+          <a href="#edit-page">공연 페이지</a>
+          {!published && <a href="#publish">공개</a>}
+        </nav>
+      )}
       <article className={`show-card show-detail tone-${look.tone}`} aria-labelledby="show-name">
         <div className="show-card-head">
           <h1 id="show-name">{data.name}</h1>
           <StatusSticker status={data.status} />
         </div>
         <div className="show-card-body">
-          <ShowScene scene={look.scene} />
+          {/* eslint-disable-next-line @next/next/no-img-element -- external poster URLs from the show API */}
+          {data.posterUrl && <img className="show-poster" src={data.posterUrl} alt={data.name + " 포스터"} />}
           <dl className="facts">
             <div className="fact-wide">
               <dt>일시</dt>
@@ -108,18 +117,20 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
 
       {canEdit && data.status !== "ENDED" ? (
         <section className="sheet" aria-labelledby="edit-info">
-          <h2 id="edit-info" className="sheet-title">기본 정보 수정</h2>
-          <ShowInfoForm
-            showId={data.showId}
-            savedStartsAt={data.startsAt}
-            published={published}
-            initial={{
-              name: data.name,
-              startsAt: toLocalInput(data.startsAt),
-              venueName: data.venueName ?? "",
-              ticketingMode: data.ticketingMode,
-            }}
-          />
+          <details>
+            <summary id="edit-info">기본 정보 수정</summary>
+            <ShowInfoForm
+              showId={data.showId}
+              savedStartsAt={data.startsAt}
+              published={published}
+              initial={{
+                name: data.name,
+                startsAt: toLocalInput(data.startsAt),
+                venueName: data.venueName ?? "",
+                ticketingMode: data.ticketingMode,
+              }}
+            />
+          </details>
         </section>
       ) : (
         <p className="empty">
