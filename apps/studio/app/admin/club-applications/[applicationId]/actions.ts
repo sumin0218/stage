@@ -25,7 +25,7 @@ function decisionFailure(applicationId: string, result: Failure): FormState {
       return { error: "다른 STAGE 관리자가 먼저 결정했어요. 결정된 내용을 확인해 주세요." };
     case "ALREADY_EXISTS":
       return {
-        error: "그 사이 같은 주소 이름의 동아리가 생겨 승인할 수 없어요. 이유를 적어 반려하면 신청자가 다른 이름으로 다시 신청해요.",
+        error: "그 사이 같은 주소의 동아리가 생겨 승인할 수 없어요. 이유를 적어 반려하면 신청자가 다른 주소로 다시 신청해요.",
       };
   }
   return commonFailure(result, { reason: "반려 이유를 500자까지 적어 주세요." }) ?? unexpected();

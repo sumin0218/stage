@@ -29,7 +29,7 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   const schoolEmail = uniqueSchoolEmail("school");
 
   await logIn(page, applicant);
-  await expect(page.getByText("아직 속한 동아리가 없어요.", { exact: false })).toBeVisible();
+  await expect(page.getByText("아직 가입한 동아리가 없어요.", { exact: false })).toBeVisible();
   // D14: only a STAGE admin sees the way to /admin, and anyone else finds no such page.
   await expect(page.getByRole("link", { name: "STAGE 관리 열기" })).toHaveCount(0);
   expect((await page.goto(`${studio}/admin`))?.status()).toBe(404);
@@ -49,7 +49,7 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   // Step 1. Capitals are taken as the same lowercase slug.
   await expect(page.getByRole("heading", { name: "신청 내용" })).toBeVisible();
   await page.getByLabel("동아리 이름").fill(name);
-  await page.getByLabel("주소 이름").fill(slug.toUpperCase());
+  await page.getByLabel("동아리 주소").fill(slug.toUpperCase());
   await page.getByLabel("소개 (선택)").fill("e2e로 신청한 동아리");
   await page.getByLabel("학교 이름").fill("스테이지대학교");
   await page.getByLabel("공식 SNS 링크").fill("https://instagram.com/stage_e2e");
@@ -58,7 +58,7 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   await page.getByRole("button", { name: "등록 신청" }).click();
 
   // R42: the pending application takes the place of the form.
-  await expect(page.getByRole("heading", { name: "신청을 확인하고 있어요" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "신청을 받았어요" })).toBeVisible();
   await expect(page.locator("dl.facts")).toContainText(slug);
   await expect(page.locator("dl.facts")).toContainText(schoolEmail);
   await expect(page.getByLabel("학교 메일")).toHaveCount(0);
@@ -140,16 +140,16 @@ test("UC-30: a rejection shows its reason, and the applicant applies again with 
   await page.getByLabel("인증 코드").fill(await mailedCode(schoolEmail));
   await page.getByRole("button", { name: "인증 코드 확인" }).click();
   await page.getByLabel("동아리 이름").fill(name);
-  await page.getByLabel("주소 이름").fill(taken);
+  await page.getByLabel("동아리 주소").fill(taken);
   await page.getByLabel("학교 이름").fill("스테이지대학교");
   await page.getByLabel("공식 SNS 링크").fill("https://instagram.com/stage_e2e");
   await page.getByLabel("신청 메모").fill("회장 직책이 보이는 게시물을 올렸어요.");
   await page.getByRole("button", { name: "등록 신청" }).click();
-  await expect(alertWith(page, "이미 쓰이고 있는 주소 이름이에요.")).toBeVisible();
+  await expect(alertWith(page, "이미 쓰이고 있는 동아리 주소예요.")).toBeVisible();
   await expect(page.getByLabel("동아리 이름")).toHaveValue(name);
 
-  await page.getByLabel("주소 이름").fill(`e2e-${hex()}`);
+  await page.getByLabel("동아리 주소").fill(`e2e-${hex()}`);
   await page.getByRole("button", { name: "등록 신청" }).click();
-  await expect(page.getByRole("heading", { name: "신청을 확인하고 있어요" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "신청을 받았어요" })).toBeVisible();
   await noSideScroll(page);
 });

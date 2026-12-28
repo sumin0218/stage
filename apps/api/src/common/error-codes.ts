@@ -33,8 +33,8 @@ export const errorCatalog = {
 
   // 공연과 큐시트
   INVALID_SHOW_STATUS: { status: 409, title: '지금 공연 상태에서는 할 수 없습니다.' },
-  PUBLISH_REQUIREMENTS_MISSING: { status: 422, title: '게시하려면 일시와 공연장이 필요합니다.' },
-  TICKETING_MODE_LOCKED: { status: 409, title: '게시한 뒤에는 예매 방식을 바꿀 수 없습니다.' },
+  PUBLISH_REQUIREMENTS_MISSING: { status: 422, title: '공개하려면 일시와 공연장이 필요합니다.' },
+  TICKETING_MODE_LOCKED: { status: 409, title: '공개한 뒤에는 예매 방식을 바꿀 수 없습니다.' },
   TICKETING_DISABLED: { status: 409, title: '예매가 없는 공연입니다.' },
   CUE_SHEET_VERSION_CONFLICT: { status: 409, title: '다른 사람이 먼저 큐시트를 저장했습니다.' },
   SEGMENT_ORDER_LOCKED: { status: 409, title: '공연을 시작한 뒤에는 무대 순서를 바꾸거나 시작한 무대를 지울 수 없습니다.' },

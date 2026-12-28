@@ -47,7 +47,7 @@ export interface paths {
         };
         /**
          * 공연 페이지
-         * @description 게시되었거나 종료된 공연만 연다. 작성 중인 공연은 404다(UC-22).
+         * @description 공개되었거나 종료된 공연만 연다. 작성 중인 공연은 404다(UC-22).
          */
         get: operations["getShowPage"];
         put?: never;
@@ -494,8 +494,8 @@ export interface paths {
         put: operations["grantShowRole"];
         post?: never;
         /**
-         * 스태프나 아티스트 역할 회수
-         * @description 없는 역할이면 그대로 둔다. 회수한 다음 요청부터 그 역할의 운영 경로가 막힌다(UC-05).
+         * 스태프나 아티스트 역할 해제
+         * @description 없는 역할이면 그대로 둔다. 해제한 다음 요청부터 그 역할의 운영 경로가 막힌다(UC-05).
          */
         delete: operations["removeShowRole"];
         options?: never;
@@ -519,7 +519,7 @@ export interface paths {
         /**
          * 동아리 등록 신청
          * @description 학교 메일 인증 토큰과 함께 신청을 대기 상태로 넣는다. 인증 토큰은 한 번만 쓴다(R5).
-         *     대기 중인 신청이 있는 계정(R42)과, 동아리나 다른 대기 중 신청이 쓰는 주소 이름(R43)은 받지 않는다(UC-30).
+         *     대기 중인 신청이 있는 계정(R42)과, 동아리나 다른 대기 중 신청이 쓰는 주소(R43)는 받지 않는다(UC-30).
          */
         post: operations["createClubApplication"];
         delete?: never;
@@ -558,7 +558,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 가입 링크로 들어오기
+         * 가입 링크로 가입하기
          * @description 켜진 가입 링크로 그 동아리의 부원이 된다. 이미 구성원이면 역할을 바꾸지 않고 지금 역할을 200으로 준다.
          *     방출된 계정도 켜진 링크로 다시 들어온다. 구성원 변경 잠금을 얻은 뒤 링크가 켜져 있는지 본다(UC-29, R40).
          */
@@ -622,7 +622,7 @@ export interface paths {
         post?: never;
         /**
          * 부원 방출
-         * @description 임원진이 부원만 방출한다. 그 계정의 이 동아리 공연 역할도 함께 회수하고, 기록은 지우지 않는다(UC-02, R4, R39).
+         * @description 임원진이 부원만 방출한다. 그 계정의 이 동아리 공연 역할도 함께 해제하고, 기록은 지우지 않는다(UC-02, R4, R39).
          */
         delete: operations["removeMember"];
         options?: never;
@@ -769,7 +769,7 @@ export interface paths {
         /**
          * 동아리 등록 승인
          * @description 한 트랜잭션에서 동아리를 만들고 신청자를 대표로 넣고 결정을 적고 결과 메일을 남긴다(D13, R44).
-         *     그 사이 같은 주소 이름의 동아리가 생겼으면 ALREADY_EXISTS다. 이유를 적어 반려한다.
+         *     그 사이 같은 주소의 동아리가 생겼으면 ALREADY_EXISTS다. 이유를 적어 반려한다.
          */
         post: operations["approveClubApplication"];
         delete?: never;
@@ -855,7 +855,7 @@ export interface paths {
         head?: never;
         /**
          * 공연 정보와 공연 페이지 설정 수정
-         * @description 보낸 필드만 바꾼다. 게시한 뒤에는 예매 방식을 바꾸지 않고(R10) 일시와 공연장을 비우지 않는다. 종료된 공연은 고치지 않는다.
+         * @description 보낸 필드만 바꾼다. 공개한 뒤에는 예매 방식을 바꾸지 않고(R10) 일시와 공연장을 비우지 않는다. 종료된 공연은 고치지 않는다.
          */
         patch: operations["updateShow"];
         trace?: never;
@@ -890,7 +890,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 게시
+         * 공개
          * @description 공연 페이지와 출연자 페이지를 연다. 예매 방식이 고정된다(UC-07, R9, R10).
          */
         post: operations["publishShow"];
@@ -1285,7 +1285,7 @@ export interface paths {
         };
         /**
          * 통계
-         * @description 발급·취소·입장 수, 노쇼율, 유형별 잔량, 출연자별 유입이다. 예매 없는 공연은 방문 유입만 준다(UC-12).
+         * @description 발급·취소·입장 수, 노쇼율, 유형별 잔량, 출연자별 유입이다. 티켓 없는 공연은 방문 유입만 준다(UC-12).
          */
         get: operations["getStats"];
         put?: never;
@@ -1378,7 +1378,7 @@ export interface components {
             artistId?: string;
             /** @description TARGET_IS_LEAD. 그 계정이 공연 대표인 공연 */
             showIds?: string[];
-            /** @description PUBLISH_REQUIREMENTS_MISSING. 게시에 필요한데 비어 있는 필드 */
+            /** @description PUBLISH_REQUIREMENTS_MISSING. 공개에 필요한데 비어 있는 필드 */
             missingFields?: ("startsAt" | "venueName")[];
             /**
              * Format: date-time
@@ -1428,7 +1428,7 @@ export interface components {
          */
         ShowRole: "LEAD" | "STAFF" | "ARTIST";
         /**
-         * @description 임원진이 주고 회수하는 공연 역할. 공연 대표는 공연 대표 바꾸기로만 바뀐다
+         * @description 임원진이 주고 해제하는 공연 역할. 공연 대표는 공연 대표 바꾸기로만 바뀐다
          * @enum {string}
          */
         ParticipantRole: "STAFF" | "ARTIST";
@@ -1442,7 +1442,7 @@ export interface components {
          * @enum {string}
          */
         BookingStatus: "NOT_OPEN" | "OPEN" | "SOLD_OUT" | "CLOSED";
-        /** @description 주소 이름 */
+        /** @description 주소 */
         Slug: string;
         /** Format: email */
         Email: string;
@@ -1486,17 +1486,17 @@ export interface components {
             status: components["schemas"]["ShowStatus"];
             /**
              * Format: date-time
-             * @description 공연 시작 시각. 게시한 공연에는 늘 있다
+             * @description 공연 시작 시각. 공개한 공연에는 늘 있다
              */
             startsAt: string | null;
-            /** @description 공연장. 게시한 공연에는 늘 있다 */
+            /** @description 공연장. 공개한 공연에는 늘 있다 */
             venueName: string | null;
             /** Format: uri */
             posterUrl: string | null;
             theme: components["schemas"]["ShowTheme"];
             accentColor: (string & components["schemas"]["AccentColor"]) | null;
             ticketingMode: components["schemas"]["TicketingMode"];
-            /** @description 예매 없는 공연이면 null */
+            /** @description 티켓 없는 공연이면 null */
             booking: components["schemas"]["BookingInfo"] | null;
         };
         /** @description 셋리스트의 무대 */
@@ -2293,13 +2293,13 @@ export interface components {
             artistId: string;
             name: string;
             visitCount: number;
-            /** @description 예매 유입. 예매 없는 공연은 null */
+            /** @description 예매 유입. 티켓 없는 공연은 null */
             bookingCount: number | null;
         };
         Stats: {
             /** Format: uuid */
             showId: string;
-            /** @description 예매 없는 공연이면 null */
+            /** @description 티켓 없는 공연이면 null */
             ticketing: components["schemas"]["TicketStats"] | null;
             /** @description 출연자별 유입. 순위를 매기지 않고 이름 순이다 */
             referrals: components["schemas"]["ReferralStat"][];
@@ -4144,7 +4144,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 게시한 공연 */
+            /** @description 공개한 공연 */
             200: {
                 headers: {
                     [name: string]: unknown;

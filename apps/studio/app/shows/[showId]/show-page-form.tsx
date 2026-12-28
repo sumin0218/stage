@@ -42,7 +42,7 @@ export function ShowPageForm({ showId, initial, published }: { showId: string; i
     <form action={action} className="stage-form">
       <Notice state={state} />
       <Done state={state} />
-      {published && <p className="form-note">게시한 공연이에요. 저장하면 관객 화면에 바로 반영돼요.</p>}
+      {published && <p className="form-note">공개한 공연이에요. 저장하면 관객 화면에 바로 반영돼요.</p>}
       <Choices legend="테마" name="theme" choices={themeChoices} required defaultValue={value("theme")} error={state.fields?.theme} />
       <Choices
         legend="포인트 컬러" name="accentColor" choices={accentChoices} columns={2} defaultValue={value("accentColor")}

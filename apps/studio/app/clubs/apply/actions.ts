@@ -124,8 +124,8 @@ export async function submitApplication(_previous: FormState, form: FormData): P
       redirect(`${applyPath}?expired=1`);
     case "ALREADY_EXISTS":
       return {
-        error: "이미 쓰이고 있는 주소 이름이에요.",
-        fields: { slug: "다른 주소 이름을 정해 주세요." },
+        error: "이미 쓰이고 있는 동아리 주소예요.",
+        fields: { slug: "다른 주소를 정해 주세요." },
         values,
       };
   }

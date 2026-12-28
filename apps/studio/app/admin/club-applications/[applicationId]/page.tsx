@@ -49,7 +49,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ ap
         <h2 id="application" className="section-title">신청 내용</h2>
         <dl className="facts">
           <div>
-            <dt>주소 이름</dt>
+            <dt>동아리 주소</dt>
             <dd className="email">{application.slug}</dd>
           </div>
           <div>

@@ -10,7 +10,7 @@ export function JoinForm({ token }: { token: string }) {
   return (
     <form action={action} className="stage-form">
       <Notice state={state} />
-      <Submit pending={pending} idle="들어오기" busy="들어오는 중" />
+      <Submit pending={pending} idle="가입하기" busy="가입하는 중" />
     </form>
   );
 }

@@ -59,7 +59,7 @@ function ParticipantRow({ showId, participant, self }: { showId: string; partici
           <div className="member-actions">
             {removable.map((role) => (
               <button key={role} type="button" className="link-button" onClick={() => setConfirming(role)}>
-                {showRoles[role]} 회수
+                {showRoles[role]} 해제
               </button>
             ))}
           </div>
@@ -80,12 +80,12 @@ function RemoveConfirm({ showId, participant, role, onCancel }: {
     <div className="confirm">
       <Notice state={state} />
       <p className="form-note">
-        {participant.name}님의 {showRoles[role]} 역할을 회수할까요? 회수하면 다음 요청부터 {roleScope[role]} 할 수 없어요.
+        {participant.name}님의 {showRoles[role]} 역할을 해제할까요? 해제하면 다음 요청부터 {roleScope[role]} 할 수 없어요.
       </p>
       <div className="member-actions">
         <form action={action}>
           <button type="submit" className="button button-danger" disabled={pending} autoFocus>
-            {pending ? "회수하는 중" : "회수하기"}
+            {pending ? "해제하는 중" : "해제하기"}
           </button>
         </form>
         <button type="button" className="link-button" onClick={onCancel} disabled={pending}>취소</button>

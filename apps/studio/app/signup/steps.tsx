@@ -42,7 +42,7 @@ export function EmailStep() {
   return (
     <>
       <ColorCard tone={stepList[0].tone} title="계정 만들기" mascot="envelope">
-        <p className="form-note">동아리 구성원을 위한 계정이에요. 관객은 계정 없이 예매할 수 있어요.</p>
+        <p className="form-note">동아리에서 공연을 준비하는 사람을 위한 계정이에요. 관객은 계정 없이 예매할 수 있어요.</p>
         <form action={action} className="stage-form">
           <Notice state={state} />
           <Field
@@ -109,7 +109,7 @@ export function AccountStep({ email }: { email: string }) {
         <form action={action} className="stage-form">
           <Notice state={state} />
           <Field
-            label="이름" name="name" autoComplete="name" required maxLength={50} hint="동아리 구성원에게 보이는 이름이에요."
+            label="이름" name="name" autoComplete="name" required maxLength={50} hint="동아리 구성원 목록에 나오는 이름이에요."
             defaultValue={state.values?.name} error={state.fields?.name}
           />
           <Field
