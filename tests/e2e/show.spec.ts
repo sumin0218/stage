@@ -44,10 +44,12 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await expect(facts).toContainText(showSlug);
   await noSideScroll(page);
 
-  // The lead changes the basic info; the form keeps the saved values.
+  // The lead changes the basic info; the form keeps the saved values. The show page has its own
+  // form below (UC-07), so the save button is the one of this section.
+  const saveInfo = page.getByRole("region", { name: "기본 정보 수정" }).getByRole("button", { name: "저장" });
   await page.getByLabel("공연 이름").fill("봄 정기공연 2027");
   await page.getByRole("radio", { name: /예매 없는 공연/ }).check();
-  await page.getByRole("button", { name: "저장" }).click();
+  await saveInfo.click();
   await expect(page.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "봄 정기공연 2027" })).toBeVisible();
   await expect(facts).toContainText("예매 없는 공연");
@@ -64,7 +66,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await page.reload();
   await expect(page.getByLabel("일시 (선택)")).toHaveValue("2027-03-14T19:00");
   await page.getByLabel("공연장 (선택)").fill("소극장");
-  await page.getByRole("button", { name: "저장" }).click();
+  await saveInfo.click();
   await expect(facts).toContainText("소극장");
   const saved = (await (await callApi("GET", showPath, token)).json()) as { startsAt: string; venueName: string };
   expect(saved).toMatchObject({ startsAt: "2027-03-14T10:00:45.123Z", venueName: "소극장" });
@@ -119,7 +121,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await officerCard.getByRole("link", { name: "봄 정기공연 2027" }).click();
   await expect(officerPage).toHaveURL(showUrl);
   await officerPage.getByLabel("공연 이름").fill("봄 정기공연 2027 앙코르");
-  await officerPage.getByRole("button", { name: "저장" }).click();
+  await officerPage.getByRole("region", { name: "기본 정보 수정" }).getByRole("button", { name: "저장" }).click();
   await expect(officerPage.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
   await expect(officerPage.getByRole("heading", { name: "봄 정기공연 2027 앙코르" })).toBeVisible();
   await noSideScroll(officerPage);

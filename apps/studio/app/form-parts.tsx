@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import type { FormState } from "../lib/messages";
 
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; name: string; hint?: string; error?: string };
@@ -89,7 +89,7 @@ export function CodeField({ label, name, error }: { label: string; name: string;
 
 interface Choice {
   value: string;
-  label: string;
+  label: ReactNode;
   hint?: string;
 }
 
@@ -101,16 +101,18 @@ type ChoicesProps = {
   required?: boolean;
   // A disabled group is not sent with the form.
   disabled?: boolean;
+  // Short choices, such as colors, two to a row.
+  columns?: 1 | 2;
   hint?: string;
   error?: string;
 };
 
 // One of a few options, as radio buttons in a fieldset. Arrow keys move between them.
-export function Choices({ legend, name, choices, defaultValue, required, disabled, hint, error }: ChoicesProps) {
+export function Choices({ legend, name, choices, defaultValue, required, disabled, columns = 1, hint, error }: ChoicesProps) {
   const id = useId();
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
   return (
-    <fieldset className="choices" disabled={disabled} aria-describedby={described}>
+    <fieldset className={columns === 2 ? "choices choices-two" : "choices"} disabled={disabled} aria-describedby={described}>
       <legend>{legend}</legend>
       {choices.map((choice) => (
         <label key={choice.value} className="choice">

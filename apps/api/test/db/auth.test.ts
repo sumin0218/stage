@@ -375,7 +375,7 @@ test('/studio/me lists clubs by name, the shows where the account has a role and
       .values([
         {
           clubId: drama.id, slug: 'spring', name: '봄 정기공연', ticketingMode: 'FREE_GENERAL_ADMISSION',
-          startsAt: new Date('2027-04-01T10:00:00Z'), venueName: '학생회관 소극장',
+          startsAt: new Date('2027-04-01T10:00:00Z'), venueName: '학생회관 소극장', accentColor: '#FFB5D6',
         },
         { clubId: band.id, slug: 'winter', name: '겨울 공연', ticketingMode: 'NONE' },
         { clubId: drama.id, slug: 'other', name: '역할 없는 공연', ticketingMode: 'NONE' },
@@ -399,16 +399,16 @@ test('/studio/me lists clubs by name, the shows where the account has a role and
       {
         showId: spring.id, clubId: drama.id, clubSlug: `drama-${tag}`, slug: 'spring', name: '봄 정기공연',
         status: 'DRAFT', startsAt: '2027-04-01T10:00:00.000Z', ticketingMode: 'FREE_GENERAL_ADMISSION',
-        venueName: '학생회관 소극장', roles: ['LEAD', 'ARTIST'],
+        venueName: '학생회관 소극장', accentColor: '#FFB5D6', roles: ['LEAD', 'ARTIST'],
       },
       {
         showId: winter.id, clubId: band.id, clubSlug: `band-${tag}`, slug: 'winter', name: '겨울 공연',
-        status: 'DRAFT', startsAt: null, ticketingMode: 'NONE', venueName: null, roles: ['STAFF'],
+        status: 'DRAFT', startsAt: null, ticketingMode: 'NONE', venueName: null, accentColor: null, roles: ['STAFF'],
       },
       // An officer opens every show of its club, so a show without a show role is listed with none.
       {
         showId: other.id, clubId: drama.id, clubSlug: `drama-${tag}`, slug: 'other', name: '역할 없는 공연',
-        status: 'DRAFT', startsAt: null, ticketingMode: 'NONE', venueName: null, roles: [],
+        status: 'DRAFT', startsAt: null, ticketingMode: 'NONE', venueName: null, accentColor: null, roles: [],
       },
     ]);
     // In a club where it is a member, a show without a show role is not its show.

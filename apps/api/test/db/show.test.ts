@@ -133,7 +133,8 @@ async function grant(showId: string, clubId: string, who: Staff, role: 'LEAD' | 
   await db().insert(showParticipants).values({ showId, clubId, accountId: who.accountId, role });
 }
 
-// Publishing is UC-07's; these tests set the state the way it will.
+// Sets the state publishing leaves without the route, so a race can hold it in an open transaction.
+// The route itself is UC-07's, in test/db/show-page.test.ts.
 async function publish(showId: string) {
   await db()
     .update(shows)

@@ -1,8 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
+import type { SetlistRow } from './domain/show-page.js';
 import type { ShowPatch, TicketingModeName, UpdateGuard } from './domain/show-update.js';
-import { cueSheets, shows, showStatus } from './show.schema.js';
+import { appearances, cueSheets, segments, shows, showStatus } from './show.schema.js';
 
 export type ShowStatus = (typeof showStatus.enumValues)[number];
 
@@ -15,13 +16,13 @@ export interface ShowSummary {
   startsAt: Date | null;
   ticketingMode: TicketingModeName;
   venueName: string | null;
+  accentColor: string | null;
 }
 
 export interface ShowRow extends ShowSummary {
   venueGuide: string | null;
   posterKey: string | null;
   theme: 'UNDERGROUND';
-  accentColor: string | null;
   description: string | null;
   notice: string | null;
   publishedAt: Date | null;
@@ -76,6 +77,7 @@ export class ShowRepository {
         startsAt: shows.startsAt,
         ticketingMode: shows.ticketingMode,
         venueName: shows.venueName,
+        accentColor: shows.accentColor,
       })
       .from(shows)
       .where(inArray(shows.id, [...showIds]));
@@ -112,6 +114,44 @@ export class ShowRepository {
   // The cue sheet root is made with the show, at version 0 (docs/architecture/erd.md).
   async createCueSheet(showId: string): Promise<void> {
     await this.transactions.executor().insert(cueSheets).values({ showId });
+  }
+
+  // R9: a draft with a date and a venue becomes published, once. Returns nothing otherwise. A publish
+  // waiting behind a change that clears the date sees the row as it is after that change, and a
+  // change waiting behind the publish sees it published (READ COMMITTED checks WHERE again).
+  async publish(showId: string): Promise<ShowRow | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .update(shows)
+      .set({ status: 'PUBLISHED', publishedAt: sql`now()`, updatedAt: sql`now()` })
+      .where(and(eq(shows.id, showId), eq(shows.status, 'DRAFT'), isNotNull(shows.startsAt), isNotNull(shows.venueName)))
+      .returning(columns);
+    return row;
+  }
+
+  // The segments of the show in order and who appears in them, for the show page. Staff-only fields
+  // are not read.
+  async setlist(showId: string): Promise<{ segments: SetlistRow[]; appearances: { segmentId: string; artistId: string }[] }> {
+    const rows = await this.transactions
+      .executor()
+      .select({
+        segmentId: segments.id,
+        position: segments.position,
+        title: segments.title,
+        status: segments.status,
+        expectedDuration: segments.expectedDuration,
+        changeoverDuration: segments.changeoverDuration,
+      })
+      .from(segments)
+      .where(eq(segments.showId, showId))
+      .orderBy(asc(segments.position));
+    if (rows.length === 0) return { segments: [], appearances: [] };
+    const cast = await this.transactions
+      .executor()
+      .select({ segmentId: appearances.segmentId, artistId: appearances.artistId })
+      .from(appearances)
+      .where(inArray(appearances.segmentId, rows.map((row) => row.segmentId)));
+    return { segments: rows, appearances: cast };
   }
 
   // Changes the sent fields if the show meets the guard and has not ended. Returns nothing otherwise.

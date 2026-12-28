@@ -1,0 +1,106 @@
+import { randomBytes } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import { apiSession, callApi, logIn, noSideScroll, registerClub, signUp, stageAdmin, studio } from "./helpers";
+
+// UC-07 end to end: the president sets the page of a draft (theme, accent, introduction, venue guide,
+// notice), previews it, finds publishing blocked until the date and venue are set (R9), then
+// publishes after a confirmation; the ticketing mode is fixed from then on (R10). An artist of the
+// show previews the draft too. Needs a migrated database, the built API and Mailpit
+// (docs/operations/README.md, e2e).
+
+test("UC-07: set the show page, preview it, and publish once the date and venue are set", async ({ page, browser }) => {
+  const admin = await stageAdmin();
+  const owner = await signUp("페이지 대표", "page-owner");
+  const artist = await signUp("무대 아티스트", "page-artist");
+  const clubId = await registerClub(owner, admin.token, { name: "E2E 페이지 동아리", slug: `e2e-${randomBytes(4).toString("hex")}` });
+  const token = await apiSession(owner);
+  const added = await callApi("POST", `/studio/clubs/${clubId}/members`, token, { email: artist.email });
+  expect(added.status).toBe(201);
+  const made = await callApi("POST", `/studio/clubs/${clubId}/shows`, token, {
+    slug: `page-${randomBytes(4).toString("hex")}`,
+    name: "여름 정기공연",
+    ticketingMode: "FREE_GENERAL_ADMISSION",
+  });
+  expect(made.status).toBe(201);
+  const { showId } = (await made.json()) as { showId: string };
+  const { accountId } = (await added.json()) as { accountId: string };
+  expect((await callApi("PUT", `/studio/shows/${showId}/participants/${accountId}/roles/ARTIST`, token)).status).toBe(204);
+  const showUrl = `${studio}/shows/${showId}`;
+
+  // The page settings: a pink accent, an introduction, a venue guide and a notice.
+  await logIn(page, owner);
+  await page.goto(showUrl);
+  const pageForm = page.getByRole("region", { name: "공연 페이지 꾸미기" });
+  await expect(pageForm.getByRole("radio", { name: "언더그라운드" })).toBeChecked();
+  await expect(pageForm.getByRole("radio", { name: "자동" })).toBeChecked();
+  await pageForm.getByRole("radio", { name: "분홍" }).check();
+  await pageForm.getByLabel("공연 소개 (선택)").fill("여름밤을 여는 무대\n세 팀이 함께해요.");
+  await pageForm.getByLabel("공연장 안내 (선택)").fill("정문에서 오른쪽 건물 2층");
+  await pageForm.getByLabel("유의사항 (선택)").fill("음식물은 가지고 들어올 수 없어요.");
+  await noSideScroll(page);
+  await pageForm.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "공연 페이지를 저장했어요." })).toBeVisible();
+  await expect(page.locator("article.show-detail")).toHaveClass(/tone-pink/);
+  await expect(pageForm.getByRole("radio", { name: "분홍" })).toBeChecked();
+
+  // A draft without a date and a venue is not published yet.
+  const publish = page.getByRole("region", { name: "게시" });
+  await expect(publish).toContainText("게시하려면 일시와 공연장이 필요해요.");
+  await expect(publish.getByRole("button", { name: "게시하기" })).toHaveCount(0);
+
+  // The preview is the audience page of the draft.
+  await page.getByRole("link", { name: "공연 페이지 미리보기" }).click();
+  await expect(page.getByRole("heading", { name: "여름 정기공연", level: 1 })).toBeVisible();
+  await expect(page.getByRole("note")).toContainText("게시하기 전이라 이 공연의 참여자와 임원진만 볼 수 있어요.");
+  const audience = page.locator(".show-page");
+  await expect(audience.locator("dl.facts")).toContainText("미정");
+  await expect(audience.locator("dl.facts")).toContainText("오픈 전");
+  await expect(page.getByRole("region", { name: "공연 소개" })).toContainText("세 팀이 함께해요.");
+  await expect(page.getByRole("region", { name: "공연장 안내" })).toContainText("정문에서 오른쪽 건물 2층");
+  await expect(page.getByRole("region", { name: "유의사항" })).toContainText("음식물은 가지고 들어올 수 없어요.");
+  // No segments yet, so no setlist or performers; nothing names the club's members.
+  await expect(page.getByRole("region", { name: "셋리스트" })).toHaveCount(0);
+  await expect(audience).not.toContainText(artist.email);
+  await noSideScroll(page);
+  const previewUrl = page.url();
+
+  // An artist of the show previews the draft as well.
+  const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const artistPage = await other.newPage();
+  await logIn(artistPage, artist);
+  await artistPage.goto(previewUrl);
+  await expect(artistPage.getByRole("heading", { name: "여름 정기공연", level: 1 })).toBeVisible();
+  await other.close();
+
+  // With the date and venue set, publishing asks once more and says what it fixes.
+  await page.goto(showUrl);
+  const info = page.getByRole("region", { name: "기본 정보 수정" });
+  await info.getByLabel("일시 (선택)").fill("2027-07-10T18:30");
+  await info.getByLabel("공연장 (선택)").fill("학생회관 소극장");
+  await info.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
+  await publish.getByRole("button", { name: "게시하기" }).click();
+  await expect(publish).toContainText("예매 방식(무료 자유석 공연)은 바꿀 수 없고");
+  await expect(publish).toContainText("예매는 티켓 배정을 마치고 예매 오픈 시각이 되어야 열려요.");
+  await publish.getByRole("button", { name: "취소" }).click();
+  await publish.getByRole("button", { name: "게시하기" }).click();
+  await publish.getByRole("button", { name: "게시 확정" }).click();
+
+  await expect(page.locator(".show-detail .sticker")).toHaveText("게시");
+  await expect(page.getByText("에 게시했어요.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("region", { name: "게시" })).toHaveCount(0);
+  await expect(info.getByRole("radio", { name: /예매 없는 공연/ })).toBeDisabled();
+  await expect(pageForm).toContainText("게시한 공연이에요. 저장하면 관객 화면에 바로 반영돼요.");
+  await noSideScroll(page);
+
+  // The home card takes the accent and the new state; publishing again through the API is refused.
+  await page.goto(studio);
+  const card = page.getByRole("listitem").filter({ hasText: "여름 정기공연" });
+  await expect(card).toHaveClass(/tone-pink/);
+  await expect(card).toContainText("게시");
+  const again = await callApi("POST", `/studio/shows/${showId}/publish`, token);
+  expect(again.status).toBe(409);
+  expect(((await again.json()) as { code: string }).code).toBe("INVALID_SHOW_STATUS");
+  await page.goto(previewUrl);
+  await expect(page.getByRole("note")).toContainText("게시한 공연이라 관객도 이 페이지를 봐요.");
+});

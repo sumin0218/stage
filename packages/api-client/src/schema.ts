@@ -1715,6 +1715,8 @@ export interface components {
             startsAt: string | null;
             ticketingMode: components["schemas"]["TicketingMode"];
             venueName: string | null;
+            /** @description 포인트 컬러. 공연 카드의 색을 정한다 */
+            accentColor: (string & components["schemas"]["AccentColor"]) | null;
             /** @description 이 공연에서 받은 공연 역할. 임원진인 동아리의 공연에서 역할이 없으면 비어 있다 */
             roles: components["schemas"]["ShowRole"][];
         };

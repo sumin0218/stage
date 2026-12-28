@@ -9,14 +9,17 @@ import { isOfficer } from "../../../lib/roles";
 import { LogoutButton } from "../../logout-button";
 import { Crumbs, Shell } from "../../shell";
 import { StatusSticker } from "../../show-card";
+import { PublishPanel } from "./publish-panel";
 import { ShowInfoForm } from "./show-info-form";
+import { ShowPageForm } from "./show-page-form";
 
 export const metadata = { title: "공연 | STAGE Studio" };
 export const dynamic = "force-dynamic";
 
 // UC-04: a show's basic info for its participants and the officers of its club, and the form to change
-// it for its lead and those officers. UC-05: officers go from here to the show participants. The page reads the roles from /studio/me, and the API checks them
-// again on every request.
+// it for its lead and those officers. UC-05: officers go from here to the show participants. UC-07:
+// everyone who opens the show previews its page; the lead and the officers set the page and publish.
+// The page reads the roles from /studio/me, and the API checks them again on every request.
 export default async function ShowPage({ params }: { params: Promise<{ showId: string }> }) {
   const { showId } = await params;
   const token = await requireToken();
@@ -49,7 +52,9 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
   const officer = isOfficer(club?.role);
   const canEdit = roles.includes("LEAD") || officer;
   const published = data.status !== "DRAFT";
-  const look = showLook(data.showId);
+  const look = showLook(data.showId, data.accentColor);
+  const showHref = `/shows/${encodeURIComponent(data.showId)}`;
+  const missing = (["startsAt", "venueName"] as const).filter((field) => data[field] === null);
 
   return (
     <Shell actions={<LogoutButton />} width="form">
@@ -96,13 +101,10 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
         </div>
       </article>
 
-      {officer && (
-        <p className="panel-actions">
-          <Link href={`/shows/${encodeURIComponent(data.showId)}/participants`} className="button button-quiet">
-            공연 참여자 관리
-          </Link>
-        </p>
-      )}
+      <p className="panel-actions">
+        <Link href={`${showHref}/preview`} className="button button-quiet">공연 페이지 미리보기</Link>
+        {officer && <Link href={`${showHref}/participants`} className="button button-quiet">공연 참여자 관리</Link>}
+      </p>
 
       {canEdit && data.status !== "ENDED" ? (
         <section className="sheet" aria-labelledby="edit-info">
@@ -121,8 +123,41 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
         </section>
       ) : (
         <p className="empty">
-          {data.status === "ENDED" ? "종료된 공연은 고칠 수 없어요." : "공연 정보 수정은 공연 대표와 임원진이 해요."}
+          {data.status === "ENDED" ? "종료된 공연은 고칠 수 없어요." : "공연 정보 수정과 게시는 공연 대표와 임원진이 해요."}
         </p>
+      )}
+
+      {canEdit && data.status !== "ENDED" && (
+        <section className="sheet" aria-labelledby="edit-page">
+          <h2 id="edit-page" className="sheet-title">공연 페이지 꾸미기</h2>
+          <ShowPageForm
+            showId={data.showId}
+            published={published}
+            initial={{
+              theme: data.theme,
+              accentColor: data.accentColor ?? "",
+              description: data.description ?? "",
+              venueGuide: data.venueGuide ?? "",
+              notice: data.notice ?? "",
+            }}
+          />
+        </section>
+      )}
+
+      {canEdit && data.status === "DRAFT" && (
+        <section className="sheet" aria-labelledby="publish">
+          <h2 id="publish" className="sheet-title">게시</h2>
+          <p className="form-note">게시하기 전에는 이 공연의 참여자와 임원진만 공연 페이지를 미리 볼 수 있어요.</p>
+          <PublishPanel
+            showId={data.showId}
+            missing={missing}
+            modeName={ticketingModes[data.ticketingMode].name}
+            free={data.ticketingMode === "FREE_GENERAL_ADMISSION"}
+          />
+        </section>
+      )}
+      {data.status === "PUBLISHED" && data.publishedAt && (
+        <p className="lead-sub">{formatShowTime(data.publishedAt)}에 게시했어요.</p>
       )}
     </Shell>
   );
