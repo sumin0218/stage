@@ -3,10 +3,11 @@ import { AuthFacade } from '../auth/auth.facade.js';
 import { ClubFacade } from '../club/club.facade.js';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
+import { publishRefusal } from './domain/show-page.js';
 import { refusal, updateGuard, type ShowPatch } from './domain/show-update.js';
 import { ShowRepository, type NewShow, type ShowRow } from './show.repository.js';
 
-// UC-04: making a show and changing its info. Show roles and the club role in the show's club are
+// UC-04: making a show and changing its info. UC-07: publishing it. Show roles and the club role in the show's club are
 // read from the database on every request through the auth facade; a role in another show or club
 // does not count (docs/architecture/api.md, 공연별 권한).
 //
@@ -58,6 +59,22 @@ export class ShowService {
       if (updated) return updated;
       const reason = refusal(await this.existing(showId), patch);
       if (!reason) throw new Error('a guarded show update changed no row for no reason');
+      const { code, ...fields } = reason;
+      throw new AppError(code, fields);
+    });
+  }
+
+  // LEAD or OFFICER. Publishing opens the show page and the performer pages and fixes the ticketing
+  // mode (R10). A free general admission show is published even before its tickets are allocated;
+  // booking then stays closed (UC-07).
+  publish(showId: string, accountId: string): Promise<ShowRow> {
+    return this.transactions.run(async () => {
+      const show = await this.existing(showId);
+      await this.auth.requireShowAccess(show, accountId, ['LEAD', 'OFFICER']);
+      const published = await this.shows.publish(showId);
+      if (published) return published;
+      const reason = publishRefusal(await this.existing(showId));
+      if (!reason) throw new Error('a guarded publish changed no row for no reason');
       const { code, ...fields } = reason;
       throw new AppError(code, fields);
     });

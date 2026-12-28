@@ -21,6 +21,7 @@ export interface Me {
     startsAt: Date | null;
     ticketingMode: TicketingModeName;
     venueName: string | null;
+    accentColor: string | null;
     roles: ShowRole[];
   }[];
 }

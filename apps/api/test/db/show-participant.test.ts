@@ -272,7 +272,16 @@ const showRoutes = Object.entries(spec.paths)
 test('Q7: show routes refuse accounts without a role in this show, other shows\' participants and other clubs\' officers', async () => {
   const names = showRoutes.map(({ op }) => op.operationId);
   // The routes built so far; the list grows with each show route.
-  for (const id of ['getShow', 'updateShow', 'listShowParticipants', 'changeShowLead', 'grantShowRole', 'removeShowRole']) {
+  for (const id of [
+    'getShow',
+    'updateShow',
+    'previewShowPage',
+    'publishShow',
+    'listShowParticipants',
+    'changeShowLead',
+    'grantShowRole',
+    'removeShowRole',
+  ]) {
     assert.ok(names.includes(id), `${id} is served`);
   }
   await rolledBack(async () => {

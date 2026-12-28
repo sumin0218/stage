@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.7.0
+  version: 0.8.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 큐시트 버전, 실시간 진행 화면의 규칙은 docs/architecture/api.md에 있다.
@@ -3349,7 +3349,7 @@ components:
           $ref: '#/components/schemas/ClubRole'
     MyShow:
       type: object
-      required: [showId, clubId, clubSlug, slug, name, status, startsAt, ticketingMode, venueName, roles]
+      required: [showId, clubId, clubSlug, slug, name, status, startsAt, ticketingMode, venueName, accentColor, roles]
       properties:
         showId:
           type: string
@@ -3374,6 +3374,12 @@ components:
         venueName:
           type: string
           nullable: true
+        accentColor:
+          type: string
+          nullable: true
+          description: 포인트 컬러. 공연 카드의 색을 정한다
+          allOf:
+            - $ref: '#/components/schemas/AccentColor'
         roles:
           type: array
           description: 이 공연에서 받은 공연 역할. 임원진인 동아리의 공연에서 역할이 없으면 비어 있다

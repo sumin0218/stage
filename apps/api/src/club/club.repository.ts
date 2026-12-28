@@ -1,12 +1,22 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
-import { clubs } from './club.schema.js';
+import { artists, clubs } from './club.schema.js';
 
 export interface ClubSummary {
   clubId: string;
   slug: string;
   name: string;
+}
+
+// An artist as audiences see it: the photo and the bio only with public consent, and never the consent
+// itself (docs/architecture/contexts.md, 관객 응답에서 빼는 필드).
+export interface PublicArtist {
+  artistId: string;
+  slug: string;
+  name: string;
+  photoKey: string | null;
+  bio: string | null;
 }
 
 export interface ClubRow extends ClubSummary {
@@ -33,6 +43,31 @@ export class ClubRepository {
       .select({ clubId: clubs.id, slug: clubs.slug, name: clubs.name })
       .from(clubs)
       .where(inArray(clubs.id, [...clubIds]));
+  }
+
+  // Artists of this club among the given ids. Ids of other clubs and unknown ids are left out.
+  async publicArtists(clubId: string, artistIds: readonly string[]): Promise<PublicArtist[]> {
+    if (artistIds.length === 0) return [];
+    const rows = await this.transactions
+      .executor()
+      .select({
+        artistId: artists.id,
+        slug: artists.slug,
+        name: artists.name,
+        photoKey: artists.photoKey,
+        photoPublicConsent: artists.photoPublicConsent,
+        bio: artists.bio,
+        bioPublicConsent: artists.bioPublicConsent,
+      })
+      .from(artists)
+      .where(and(eq(artists.clubId, clubId), inArray(artists.id, [...artistIds])));
+    return rows.map(({ artistId, slug, name, photoKey, photoPublicConsent, bio, bioPublicConsent }) => ({
+      artistId,
+      slug,
+      name,
+      photoKey: photoPublicConsent ? photoKey : null,
+      bio: bioPublicConsent ? bio : null,
+    }));
   }
 
   async find(clubId: string): Promise<ClubRow | undefined> {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CurrentAccount, type SignedInAccount } from '../common/current-account.js';
 import { slugField, ZodPipe } from '../common/validation.js';
 import { MeService } from './me.service.js';
+import { ShowPageService, type ShowPage } from './show-page.service.js';
 import type { ShowRow } from './show.repository.js';
 import { ShowService } from './show.service.js';
 
@@ -38,14 +39,16 @@ const showUpdateRequest = z
   .refine((patch) => Object.values(patch).some((value) => value !== undefined), '바꿀 값을 하나 이상 보내 주세요.');
 const uuid = new ZodPipe(z.uuid());
 
-// GET /studio/me (UC-01) and shows (UC-04). Roles: PRESIDENT for making a show, SHOW_PARTICIPANT or
-// OFFICER for reading it, LEAD or OFFICER for changing it (openapi.yaml x-stage-roles). The session guard has already
+// GET /studio/me (UC-01), shows (UC-04) and the show page (UC-07). Roles: PRESIDENT for making a show,
+// SHOW_PARTICIPANT or OFFICER for reading it and its page, LEAD or OFFICER for changing and publishing
+// it (openapi.yaml x-stage-roles). The session guard has already
 // checked the session; the service checks the role in the database.
 @Controller('studio')
 export class ShowStudioController {
   constructor(
     @Inject(MeService) private readonly me: MeService,
     @Inject(ShowService) private readonly shows: ShowService,
+    @Inject(ShowPageService) private readonly pages: ShowPageService,
   ) {}
 
   @Get('me')
@@ -81,6 +84,17 @@ export class ShowStudioController {
   ) {
     return showResponse(await this.shows.update(showId, account.accountId, body));
   }
+
+  @Get('shows/:showId/preview')
+  async previewShowPage(@CurrentAccount() account: SignedInAccount, @Param('showId', uuid) showId: string) {
+    return showPageResponse(await this.pages.preview(showId, account.accountId));
+  }
+
+  @Post('shows/:showId/publish')
+  @HttpCode(200)
+  async publishShow(@CurrentAccount() account: SignedInAccount, @Param('showId', uuid) showId: string) {
+    return showResponse(await this.shows.publish(showId, account.accountId));
+  }
 }
 
 // StudioShow, field by field. The poster address is built from poster_key once posters are uploaded
@@ -105,6 +119,45 @@ function showResponse(show: ShowRow) {
     endedAt: iso(show.endedAt),
     createdAt: show.createdAt.toISOString(),
     updatedAt: show.updatedAt.toISOString(),
+  };
+}
+
+// ShowPage, field by field, so that nothing staff-only reaches it by accident: no private memo, staff
+// note, contact, length or actual time (docs/architecture/contexts.md, 관객 응답에서 빼는 필드). Poster
+// and photo addresses come with uploads (#29).
+function showPageResponse({ show, club, booking, setlist, performers }: ShowPage) {
+  return {
+    showId: show.showId,
+    clubSlug: club.slug,
+    clubName: club.name,
+    slug: show.slug,
+    name: show.name,
+    status: show.status,
+    startsAt: iso(show.startsAt),
+    venueName: show.venueName,
+    posterUrl: null,
+    theme: show.theme,
+    accentColor: show.accentColor,
+    ticketingMode: show.ticketingMode,
+    booking: booking && { status: booking.status, opensAt: iso(booking.opensAt) },
+    venueGuide: show.venueGuide,
+    description: show.description,
+    notice: show.notice,
+    performers: performers.map((artist) => ({
+      artistId: artist.artistId,
+      slug: artist.slug,
+      name: artist.name,
+      photoUrl: null,
+      bio: artist.bio,
+    })),
+    setlist: setlist.map((segment) => ({
+      segmentId: segment.segmentId,
+      position: segment.position,
+      title: segment.title,
+      artists: segment.artists.map(({ artistId, slug, name }) => ({ artistId, slug, name })),
+      status: segment.status,
+      plannedStartAt: iso(segment.plannedStartAt),
+    })),
   };
 }
 
