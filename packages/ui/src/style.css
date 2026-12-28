@@ -1061,12 +1061,14 @@ select:focus-visible {
   margin: 0;
 }
 
+/* A white box, like a field: its text is black wherever it sits, also straight on the page. */
 .facts > div {
   min-width: 0;
   padding: 9px 12px;
   border: var(--stroke) solid var(--ink);
   border-radius: var(--radius-small);
   background: var(--field);
+  color: var(--ink);
 }
 
 .facts .fact-wide {
