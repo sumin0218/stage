@@ -43,8 +43,8 @@ export function SchoolEmailStep({ expired }: { expired?: boolean }) {
   return (
     <ColorCard tone={stepList[0].tone} title="동아리 등록 신청" mascot="envelope">
       <p className="form-note">
-        STAGE 관리자가 학교 메일과 공식 SNS로 실제 동아리인지, 신청한 분이 대표인지 확인한 뒤 등록해요. 승인되면 신청한
-        계정이 동아리 대표가 돼요.
+        STAGE 관리자가 학교 메일과 공식 SNS로 동아리와 대표를 확인한 뒤 등록해요. 승인되면 신청한 분이 동아리 대표가
+        돼요.
       </p>
       <form action={action} className="stage-form">
         <Notice state={shown} />
@@ -117,9 +117,9 @@ export function ApplicationStep({ email }: { email: string }) {
             defaultValue={state.values?.name} error={state.fields?.name}
           />
           <Field
-            label="주소 이름" name="slug" required maxLength={60} autoCapitalize="none" spellCheck={false}
+            label="동아리 주소" name="slug" required maxLength={60} autoCapitalize="none" spellCheck={false}
             pattern="\s*[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*\s*"
-            hint="공연 주소에 들어가는 영문 이름이에요. 영문 소문자, 숫자, 하이픈(-)으로 60자까지. 예: rap-in"
+            hint="공연 페이지 주소에 들어가는 영문 이름이에요. 영문 소문자, 숫자, 하이픈(-)으로 60자까지. 예: rap-in"
             defaultValue={state.values?.slug} error={state.fields?.slug}
           />
           <TextArea
@@ -133,7 +133,7 @@ export function ApplicationStep({ email }: { email: string }) {
           <Field
             label="공식 SNS 링크" name="officialLink" type="url" required maxLength={500}
             autoCapitalize="none" spellCheck={false} placeholder="https://instagram.com/..."
-            hint="동아리 공식 인스타그램이나 홈페이지 주소예요. 신청한 분의 직책이 보이는 곳이면 확인이 빨라요."
+            hint="동아리 공식 인스타그램이나 홈페이지 주소예요. 신청한 분이 대표로 나와 있는 곳이면 더 빨리 확인할 수 있어요."
             defaultValue={state.values?.officialLink} error={state.fields?.officialLink}
           />
           <TextArea

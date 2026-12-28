@@ -73,10 +73,10 @@ test("UC-29: join a club through a link after making an account, and a link turn
   await newcomer.getByRole("button", { name: "계정 만들기" }).click();
 
   await expect(newcomer).toHaveURL(first);
-  await expect(newcomer.getByRole("heading", { name: "E2E 가입 동아리에 들어올까요?" })).toBeVisible();
+  await expect(newcomer.getByRole("heading", { name: "E2E 가입 동아리에 가입할까요?" })).toBeVisible();
   // The way back is read once and is gone.
   expect((await newcomerContext.cookies(studio)).some((cookie) => cookie.name === "stage_return_to")).toBe(false);
-  await newcomer.getByRole("button", { name: "들어오기" }).click();
+  await newcomer.getByRole("button", { name: "가입하기" }).click();
   await expect(newcomer).toHaveURL(clubUrl);
   await expect(newcomer.getByRole("heading", { name: "E2E 가입 동아리", level: 1 })).toBeVisible();
   await expect(newcomer.getByRole("heading", { name: "구성원 3명" })).toBeVisible();

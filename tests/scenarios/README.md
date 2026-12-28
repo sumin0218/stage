@@ -19,9 +19,9 @@
 | 부원을 방출하는 사이 그 부원이 공연 대표나 스태프가 된다. | 한쪽만 반영되고 방출된 계정에 공연 역할이 남지 않는다. | R3, R4 | `apps/api/test/db/show-participant.test.ts` |
 | 같은 요청 키로 현장 발급을 다시 보낸다. | 현장 입장 티켓이 한 장만 생긴다. | R31 | 예정 |
 | 두 STAGE 관리자가 같은 신청을 동시에 승인하고 반려한다. | 결정이 하나만 남고, 승인이면 동아리와 대표가 하나씩 생긴다. 결과 메일도 하나다. | R2, R44 | `apps/api/test/db/club-application.test.ts` |
-| 두 계정이 같은 주소 이름으로 동시에 동아리 등록을 신청한다. | 대기 중인 신청이 하나만 남는다. | R43 | `apps/api/test/db/club-application.test.ts` |
+| 두 계정이 같은 동아리 주소로 동시에 동아리 등록을 신청한다. | 대기 중인 신청이 하나만 남는다. | R43 | `apps/api/test/db/club-application.test.ts` |
 | 한 계정이 동아리 등록 신청을 동시에 두 번 보낸다. | 대기 중인 신청이 하나만 남는다. | R42 | `apps/api/test/db/club-application.test.ts` |
-| 신청을 승인하는 사이 다른 계정이 같은 주소 이름으로 신청한다. | 늦은 신청은 주소 이름이 쓰이고 있다는 오류를 받는다. | R43 | `apps/api/test/db/club-application.test.ts` |
+| 신청을 승인하는 사이 다른 계정이 같은 동아리 주소로 신청한다. | 늦은 신청은 동아리 주소가 쓰이고 있다는 오류를 받는다. | R43 | `apps/api/test/db/club-application.test.ts` |
 | 두 임원진이 동시에 가입 링크를 만든다. | 켜진 가입 링크가 하나만 남고, 다른 링크로는 들어올 수 없다. | R40 | `apps/api/test/db/join-link.test.ts` |
 | 가입 링크를 끄는 사이 그 링크로 들어온다. | 먼저 잠금을 얻은 쪽만 반영된다. | R40 | `apps/api/test/db/join-link.test.ts` |
 

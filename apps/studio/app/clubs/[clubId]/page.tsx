@@ -39,7 +39,7 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
           <h1>동아리</h1>
           <p className="lead">
             {club.problem.code === "FORBIDDEN"
-              ? "이 동아리의 구성원만 볼 수 있어요. 동아리 임원진에게 부원으로 추가해 달라고 요청하세요."
+              ? "이 동아리의 구성원만 볼 수 있어요. 동아리 임원진에게 가입 링크를 받거나 부원 추가를 요청하세요."
               : "지금은 동아리를 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요."}
           </p>
         </div>
@@ -71,7 +71,7 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
               ? "아직 공연이 없어요. 공연을 만들 때 공연 대표를 정하고, 정하지 않으면 내가 맡아요."
               : officer
                 ? "아직 이 동아리 공연이 없어요. 공연은 대표가 만들어요."
-                : "이 동아리에서 역할을 받은 공연이 없어요. 공연은 대표가 만들고, 공연 역할은 임원진이 줘요."}
+                : "이 동아리에서 역할을 받은 공연이 없어요. 공연은 대표가 만들고, 공연에서 맡을 역할은 임원진이 정해요."}
           </p>
         ) : (
           <ShowCards shows={myShows} clubs={me.ok ? me.data.clubs : []} />

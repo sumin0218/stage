@@ -25,10 +25,10 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await page.getByRole("link", { name: "공연 만들기" }).click();
   await expect(page.getByRole("heading", { name: "공연 만들기" })).toBeVisible();
   await page.getByLabel("공연 이름").fill("봄 정기공연");
-  await page.getByLabel("주소 이름").fill(showSlug.toUpperCase());
+  await page.getByLabel("공연 주소").fill(showSlug.toUpperCase());
   await page.getByLabel("일시 (선택)").fill("2027-03-14T19:00");
   await page.getByLabel("공연장 (선택)").fill("학생회관 대강당");
-  await page.getByRole("radio", { name: /무료 자유석 공연/ }).check();
+  await page.getByRole("radio", { name: /무료 티켓 공연/ }).check();
   await noSideScroll(page);
   await page.getByRole("button", { name: "공연 만들기" }).click();
 
@@ -40,7 +40,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await expect(page.getByText("공연 대표", { exact: true })).toBeVisible();
   await expect(facts).toContainText("2027년 3월 14일");
   await expect(facts).toContainText("학생회관 대강당");
-  await expect(facts).toContainText("무료 자유석 공연");
+  await expect(facts).toContainText("무료 티켓 공연");
   await expect(facts).toContainText(showSlug);
   await noSideScroll(page);
 
@@ -48,14 +48,14 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   // form below (UC-07), so the save button is the one of this section.
   const saveInfo = page.getByRole("region", { name: "기본 정보 수정" }).getByRole("button", { name: "저장" });
   await page.getByLabel("공연 이름").fill("봄 정기공연 2027");
-  await page.getByRole("radio", { name: /예매 없는 공연/ }).check();
+  await page.getByRole("radio", { name: /티켓 없는 공연/ }).check();
   await saveInfo.click();
   await expect(page.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "봄 정기공연 2027" })).toBeVisible();
-  await expect(facts).toContainText("예매 없는 공연");
+  await expect(facts).toContainText("티켓 없는 공연");
   await expect(page.getByLabel("공연 이름")).toHaveValue("봄 정기공연 2027");
   await expect(page.getByLabel("일시 (선택)")).toHaveValue("2027-03-14T19:00");
-  await expect(page.getByRole("radio", { name: /예매 없는 공연/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /티켓 없는 공연/ })).toBeChecked();
 
   // The date field holds minutes only. A time set through the API to the millisecond stays as it
   // was when the lead changes something else.
@@ -94,12 +94,12 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   // R8: the same slug in the same club is refused, and what was typed stays.
   await page.getByRole("link", { name: "공연 만들기" }).click();
   await page.getByLabel("공연 이름").fill("겹치는 공연");
-  await page.getByLabel("주소 이름").fill(showSlug);
-  await page.getByRole("radio", { name: /예매 없는 공연/ }).check();
+  await page.getByLabel("공연 주소").fill(showSlug);
+  await page.getByRole("radio", { name: /티켓 없는 공연/ }).check();
   await page.getByRole("button", { name: "공연 만들기" }).click();
-  await expect(alertWith(page, "이 동아리에 같은 주소 이름의 공연이 있어요.")).toBeVisible();
+  await expect(alertWith(page, "이 동아리에 같은 주소의 공연이 있어요.")).toBeVisible();
   await expect(page.getByLabel("공연 이름")).toHaveValue("겹치는 공연");
-  await expect(page.getByRole("radio", { name: /예매 없는 공연/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /티켓 없는 공연/ })).toBeChecked();
 
   // An officer of the club holds no show role, yet finds the show on its home and changes it.
   // A member does not make shows (D9).

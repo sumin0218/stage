@@ -42,8 +42,8 @@ export async function createShow(clubId: string, _previous: FormState, form: For
   switch (result.problem.code) {
     case "ALREADY_EXISTS":
       return {
-        error: "이 동아리에 같은 주소 이름의 공연이 있어요.",
-        fields: { slug: "다른 주소 이름을 정해 주세요." },
+        error: "이 동아리에 같은 주소의 공연이 있어요.",
+        fields: { slug: "다른 주소를 정해 주세요." },
         values,
       };
     case "FORBIDDEN":

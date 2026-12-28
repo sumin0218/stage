@@ -26,8 +26,8 @@ test("UC-05: name the lead, give and take back show roles, and change the lead",
   await logIn(page, owner);
   await page.goto(`${studio}/clubs/${clubId}/shows/new`);
   await page.getByLabel("공연 이름").fill("가을 정기공연");
-  await page.getByLabel("주소 이름").fill(`fall-${randomBytes(4).toString("hex")}`);
-  await page.getByRole("radio", { name: /예매 없는 공연/ }).check();
+  await page.getByLabel("공연 주소").fill(`fall-${randomBytes(4).toString("hex")}`);
+  await page.getByRole("radio", { name: /티켓 없는 공연/ }).check();
   await expect(page.getByLabel("공연 대표", { exact: true })).toHaveValue(/.+/);
   await page.getByLabel("공연 대표", { exact: true }).selectOption(option(lead));
   await noSideScroll(page);
@@ -64,12 +64,12 @@ test("UC-05: name the lead, give and take back show roles, and change the lead",
   await expect(staffPage.getByRole("link", { name: "공연 참여자 관리" })).toHaveCount(0);
 
   // Taking both roles back, one at a time, after a confirmation.
-  await row(staff.name).getByRole("button", { name: "스태프 회수" }).click();
-  await expect(row(staff.name)).toContainText("무대 스태프님의 스태프 역할을 회수할까요?");
-  await row(staff.name).getByRole("button", { name: "회수하기" }).click();
+  await row(staff.name).getByRole("button", { name: "스태프 해제" }).click();
+  await expect(row(staff.name)).toContainText("무대 스태프님의 스태프 역할을 해제할까요?");
+  await row(staff.name).getByRole("button", { name: "해제하기" }).click();
   await expect(row(staff.name).locator(".tag")).toHaveText(["아티스트"]);
-  await row(staff.name).getByRole("button", { name: "아티스트 회수" }).click();
-  await row(staff.name).getByRole("button", { name: "회수하기" }).click();
+  await row(staff.name).getByRole("button", { name: "아티스트 해제" }).click();
+  await row(staff.name).getByRole("button", { name: "해제하기" }).click();
   await expect(row(staff.name)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "참여자 1명" })).toBeVisible();
 

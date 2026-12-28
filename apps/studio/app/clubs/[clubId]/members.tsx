@@ -101,7 +101,7 @@ function MemberRow({ clubId, member, self, viewerRole }: {
           ) : confirming === "expel" ? (
             <div className="confirm">
               <p className="form-note">
-                {member.name}님을 동아리에서 방출할까요? 이 동아리 공연에서 맡은 공연 역할도 함께 회수돼요. 계정과 남긴
+                {member.name}님을 동아리에서 방출할까요? 이 동아리 공연에서 맡은 공연 역할도 함께 해제돼요. 계정과 남긴
                 기록은 그대로예요.
               </p>
               <div className="member-actions">

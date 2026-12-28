@@ -24,7 +24,7 @@ export interface ShowPatch {
 export interface UpdateGuard {
   // Set when the mode is sent: the show must be a draft or already have this mode (R10).
   ticketingMode?: TicketingModeName;
-  // The show must be a draft: a published show keeps its date and venue (게시 조건).
+  // The show must be a draft: a published show keeps its date and venue (공개 조건).
   draftOnly: boolean;
 }
 

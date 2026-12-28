@@ -11,8 +11,8 @@ export const metadata = { title: "공연 페이지 미리보기 | STAGE Studio" 
 export const dynamic = "force-dynamic";
 
 const notes = {
-  DRAFT: "게시하기 전이라 이 공연의 참여자와 임원진만 볼 수 있어요.",
-  PUBLISHED: "게시한 공연이라 관객도 이 페이지를 봐요.",
+  DRAFT: "공개하기 전이라 이 공연의 참여자와 임원진만 볼 수 있어요.",
+  PUBLISHED: "공개한 공연이라 관객도 이 페이지를 봐요.",
   ENDED: "종료된 공연의 페이지예요.",
 };
 

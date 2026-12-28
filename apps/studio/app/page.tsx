@@ -20,7 +20,7 @@ export default async function Home() {
     <StageCover
       studio={true}
       online={await isApiReady(process.env.STAGE_API_URL)}
-      message="공연을 준비하고 운영하려면 로그인하세요."
+      message="동아리 공연의 정보와 참여자를 관리하고, 관객이 볼 공연 페이지를 만들어요."
     >
       <nav className="cover-actions" aria-label="계정">
         <Link href="/login" className="button">로그인</Link>
@@ -49,7 +49,7 @@ function Dashboard({ me }: { me: Me }) {
         </h2>
         {me.shows.length === 0 ? (
           <p className="empty">
-            역할을 받은 공연이 없어요. 공연은 동아리 대표가 만들고, 공연 역할은 임원진이 줘요.
+            역할을 받은 공연이 없어요. 공연은 동아리 대표가 만들고, 공연에서 맡을 역할은 임원진이 정해요.
           </p>
         ) : (
           <ShowCards shows={me.shows} clubs={me.clubs} />
@@ -60,7 +60,7 @@ function Dashboard({ me }: { me: Me }) {
         <h2 id="my-clubs" className="section-title">내 동아리</h2>
         {me.clubs.length === 0 ? (
           <p className="empty">
-            아직 속한 동아리가 없어요. 동아리 임원진에게 이 이메일로 추가해 달라고 요청하세요. 동아리 대표라면 동아리 등록을 신청할 수 있어요.
+            아직 가입한 동아리가 없어요. 동아리 임원진에게 가입 링크를 받거나, 이 이메일로 부원 추가를 요청하세요. 동아리 대표라면 동아리 등록을 신청할 수 있어요.
           </p>
         ) : (
           <ul className="club-cards">

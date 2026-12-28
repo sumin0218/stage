@@ -91,7 +91,7 @@ erDiagram
   club_applications {
     uuid id PK
     uuid account_id FK "신청자"
-    text slug "주소 이름"
+    text slug "주소"
     text name
     text description
     text school_name
@@ -125,7 +125,7 @@ erDiagram
   }
   clubs {
     uuid id PK
-    text slug UK "주소 이름"
+    text slug UK "주소"
     text name
     text description
     timestamptz created_at
@@ -178,20 +178,20 @@ erDiagram
 | `account_sessions` | UNIQUE(`token_hash`), CHECK(`expires_at > created_at`) | — |
 | `stage_admins` | 기본 키(`account_id`) | — |
 | `club_applications` | 부분 UNIQUE(`account_id`) WHERE `status = 'PENDING'` | R42 |
-| `club_applications` | 부분 UNIQUE(`slug`) WHERE `status = 'PENDING'`, CHECK(주소 이름 형식) | R43 |
+| `club_applications` | 부분 UNIQUE(`slug`) WHERE `status = 'PENDING'`, CHECK(주소 형식) | R43 |
 | `club_applications` | CHECK(상태와 결정 열), CHECK(반려이면 이유가 있다), UNIQUE(`club_id`) | R44 |
 | `club_applications` | CHECK(`school_email = lower(school_email)`), CHECK(`school_email LIKE '%_@%_.ac.kr'`), CHECK(`official_link LIKE 'https://%'`) | — |
 | `email_verifications` | CHECK(`attempt_count >= 0`), CHECK(`email = lower(email)`) | R5 |
-| `clubs` | UNIQUE(`slug`), CHECK(주소 이름 형식) | R6 |
+| `clubs` | UNIQUE(`slug`), CHECK(주소 형식) | R6 |
 | `club_members` | 기본 키(`club_id`, `account_id`). `show_participants`와 `artists`의 외래 키가 가리킨다 | R4, R41 |
 | `club_members` | 부분 UNIQUE(`club_id`) WHERE `role = 'PRESIDENT'` | R2 |
 | `club_join_links` | UNIQUE(`token_hash`), 부분 UNIQUE(`club_id`) WHERE `disabled_at IS NULL` | R40 |
 | `show_participants` | 외래 키 (`club_id`, `account_id`) → `club_members`, (`show_id`, `club_id`) → `shows`(`id`, `club_id`) | R4 |
 | `show_participants` | 부분 UNIQUE(`show_id`) WHERE `role = 'LEAD'` | R3 |
-| `artists` | UNIQUE(`club_id`, `slug`), CHECK(주소 이름 형식) | R6 |
+| `artists` | UNIQUE(`club_id`, `slug`), CHECK(주소 형식) | R6 |
 | `artists` | 외래 키 (`club_id`, `account_id`) → `club_members` ON DELETE SET NULL (`account_id`), UNIQUE(`club_id`, `account_id`) | R41 |
 
-- 주소 이름은 `^[a-z0-9]+(-[a-z0-9]+)*$` 형식에 60자 이하다. 소문자만 받으므로 대소문자만 다른 주소 이름이 생기지 않는다. 동아리, 아티스트, 공연이 같은 형식을 쓴다.
+- 주소는 `^[a-z0-9]+(-[a-z0-9]+)*$` 형식에 60자 이하다. 소문자만 받으므로 대소문자만 다른 주소가 생기지 않는다. 동아리, 아티스트, 공연이 같은 형식을 쓴다.
 - 대표와 공연 대표가 한 명 이상인지는 제약조건으로 나타낼 수 없다. 신청 승인과 공연 만들기가 대표 행과 공연 대표 행을 함께 넣고, 넘기기와 바꾸기가 한 트랜잭션에서 행을 옮긴다. 한 명을 넘지 않는 것은 부분 UNIQUE가 막는다(R2, R3). 둘 다 [정합성 점검 쿼리](#정합성-점검-쿼리)로 본다.
 - 공연 참여자 한 행은 역할 하나다. 한 계정이 한 공연에서 스태프와 아티스트를 함께 맡으면 행이 둘이다(UC-05, D10).
 - `show_participants.club_id`는 공연을 연 동아리다. (`show_id`, `club_id`) 외래 키가 이 값을 공연과 맞추고, (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받는다. 공연 역할을 남긴 채 방출하면 이 외래 키가 막는다(R4).
@@ -205,7 +205,7 @@ erDiagram
 - STAGE 관리자는 `stage_admins`에 행이 있는 계정이다. 서버에서 실행하는 명령(`admin:grant`, `admin:revoke`)이 행을 넣고 지운다. API에는 이 테이블을 바꾸는 경로가 없다(D14).
 - 동아리 등록 신청의 상태와 결정 열은 CHECK로 맞춘다. `PENDING`이면 `decided_by_account_id`, `decided_at`, `club_id`, `reject_reason`이 모두 비어 있다. `APPROVED`이면 `decided_by_account_id`, `decided_at`, `club_id`가 있고 `reject_reason`이 없다. `REJECTED`이면 `decided_by_account_id`, `decided_at`, `reject_reason`이 있고 `club_id`가 없다(R44).
 - 결정은 신청 행을 `FOR NO KEY UPDATE`로 잠근 뒤 `status = 'PENDING'`인지 보고, 조건부 UPDATE(`WHERE id = $1 AND status = 'PENDING'`)로 적는다. 승인은 같은 트랜잭션에서 `clubs`와 대표 `club_members` 행을 먼저 넣은 뒤 신청 행에 `club_id`를 적는다. 외래 키가 바로 검사되기 때문이다.
-- 신청은 행을 넣은 뒤 같은 `slug`의 `clubs` 행이 있는지 읽는다. 넣을 때 부분 UNIQUE 검사가 진행 중인 승인을 기다리므로, 그 뒤의 읽기는 승인으로 생긴 동아리를 본다(R43). 대기 중이 아닌 신청끼리는 주소 이름이 겹쳐도 된다. 반려된 신청의 주소 이름으로 다시 신청할 수 있기 때문이다.
+- 신청은 행을 넣은 뒤 같은 `slug`의 `clubs` 행이 있는지 읽는다. 넣을 때 부분 UNIQUE 검사가 진행 중인 승인을 기다리므로, 그 뒤의 읽기는 승인으로 생긴 동아리를 본다(R43). 대기 중이 아닌 신청끼리는 주소가 겹쳐도 된다. 반려된 신청의 주소로 다시 신청할 수 있기 때문이다.
 - 이미 있는 동아리에는 신청 행이 없다. 이 동아리들은 승인된 것으로 본다(D13).
 - 학교 메일은 신청을 넣을 때 목적 `SCHOOL`의 인증 토큰으로 확인한 주소다. 학교 메일과 신청 메모는 신청자 본인과 STAGE 관리자에게만 보인다.
 - 인덱스: `club_applications(status, created_at)`, `club_applications(account_id)`, `account_sessions(account_id)`, `club_members(account_id)`, `show_participants(account_id)`, `show_participants(club_id, account_id)`, `email_verifications(email)`. `artists(club_id, account_id)`는 UNIQUE가 인덱스를 만든다.
@@ -230,8 +230,8 @@ erDiagram
     text name
     show_status status
     ticketing_mode ticketing_mode
-    timestamptz starts_at "게시할 때 필요"
-    text venue_name "게시할 때 필요"
+    timestamptz starts_at "공개할 때 필요"
+    text venue_name "공개할 때 필요"
     text venue_guide "장소와 교통편 안내"
     text poster_key "S3 객체 키"
     show_theme theme
@@ -297,9 +297,9 @@ erDiagram
 
 | 테이블 | 제약조건 | 규칙 |
 | --- | --- | --- |
-| `shows` | UNIQUE(`club_id`, `slug`), CHECK(주소 이름 형식) | R8 |
+| `shows` | UNIQUE(`club_id`, `slug`), CHECK(주소 형식) | R8 |
 | `shows` | UNIQUE(`id`, `club_id`). `show_participants`의 복합 외래 키가 가리킨다 | R4 |
-| `shows` | CHECK(`status = 'DRAFT'` 이거나 `starts_at`과 `venue_name`이 있다) | 게시 조건 |
+| `shows` | CHECK(`status = 'DRAFT'` 이거나 `starts_at`과 `venue_name`이 있다) | 공개 조건 |
 | `shows` | CHECK((`status = 'DRAFT'`) = (`published_at IS NULL`)), CHECK((`status = 'ENDED'`) = (`ended_at IS NOT NULL`)) | R9 |
 | `shows` | CHECK(`accent_color ~ '^#[0-9A-F]{6}$'`) | — |
 | `cue_sheets` | CHECK(`version >= 0`) | R14 |
@@ -427,7 +427,7 @@ erDiagram
 | `tickets` | CHECK((`ticket_type IN ('PERFORMER_INVITE', 'GUEST_INVITE')`) = (`invite_link_id IS NOT NULL`)), CHECK((`status = 'CANCELED'`) = (`canceled_at IS NOT NULL`)) | R27, R29 |
 | `idempotency_keys` | 기본 키(`show_id`, `key`), 외래 키 (`ticket_id`, `show_id`) → `tickets`(`id`, `show_id`) | R31 |
 
-- 재고 루트와 네 유형 행은 무료 자유석 공연의 첫 티켓 배정 설정(UC-08)에서 함께 만든다. 예매 없는 공연에는 재고가 없다.
+- 재고 루트와 네 유형 행은 무료 티켓 공연의 첫 티켓 배정 설정(UC-08)에서 함께 만든다. 티켓 없는 공연에는 재고가 없다.
 - 배정량 합이 정원을 넘지 않는지(R22)는 재고 루트를, 초대 한도 합이 출연자 초대 배정량을 넘지 않는지(R24)는 유형 행을 잠근 뒤 코드가 확인한다. 여러 행에 걸친 합이라 CHECK로 쓸 수 없다.
 - 티켓은 자기 유형 행을 외래 키로 가리킨다. 유형 행이 없는 공연이나 유형으로는 발급할 수 없다.
 - 잔량과 확보분은 저장하지 않는다. 확보분은 `status = 'ACTIVE' AND expires_at > statement_timestamp()`인 초대 링크 수이고, 잔량은 `allocation - valid_count - 확보분`이다.
@@ -616,7 +616,7 @@ erDiagram
 
 | 제약조건 | 막는 것 |
 | --- | --- |
-| `shows`의 게시 조건과 상태·시각 CHECK | 일시나 공연장 없이 게시된 공연, 상태와 맞지 않는 게시·종료 시각 |
+| `shows`의 공개 조건과 상태·시각 CHECK | 일시나 공연장 없이 공개된 공연, 상태와 맞지 않는 공개·종료 시각 |
 | `segments`의 상태·시각 CHECK | 시작 기록이 없는 공연 중 무대, 종료가 시작보다 이른 완료 무대 |
 | `tickets`의 유형별 CHECK | 인증 이메일이 없어 R28을 비켜 가는 예매 티켓, 이메일이 있는 현장 입장 티켓, 초대 링크가 없는 초대권 |
 | `invite_links`의 유형 CHECK | 출연자가 없는 출연자 초대 링크, 일반 예매 유형의 초대 링크 |
@@ -630,7 +630,7 @@ erDiagram
 
 - 잠그는 행(큐시트 루트, 재고 루트, 유형 행)은 `SELECT ... FOR NO KEY UPDATE`로 잠근다. 다른 테이블에 행을 넣을 때 외래 키 검사는 가리키는 행에 `FOR KEY SHARE` 잠금을 건다. 이 잠금은 `FOR UPDATE`와 부딪히고 `FOR NO KEY UPDATE`와는 부딪히지 않는다.
 - 예: 회수가 일반 예매 유형 행을 잠근 동안에도 일반 예매는 그 행을 가리키는 티켓을 넣고, 마지막 조건부 UPDATE에서만 기다린다. `FOR UPDATE`로 잠그면 티켓을 넣는 순간부터 기다린다.
-- 역할과 구성원을 바꾸는 요청(구성원 추가, 가입 링크 만들기·끄기·들어오기, 임원진 지정·해제, 대표 넘기기, 방출, 공연 만들기, 공연 대표 바꾸기, 공연 참여자 지정·회수)은 동아리마다 하나인 트랜잭션 단위 advisory lock을 먼저 얻고 역할을 읽는다. 잠금을 기다리는 동안 역할이 바뀐 행은 그 전에 시작한 쿼리의 결과에 반영되지 않기 때문이다([동아리 역할과 공연 역할 변경](../domain/aggregates.md#동아리-역할과-공연-역할-변경)).
+- 역할과 구성원을 바꾸는 요청(구성원 추가, 가입 링크 만들기·끄기·가입, 임원진 지정·해제, 대표 넘기기, 방출, 공연 만들기, 공연 대표 바꾸기, 공연 참여자 지정·해제)은 동아리마다 하나인 트랜잭션 단위 advisory lock을 먼저 얻고 역할을 읽는다. 잠금을 기다리는 동안 역할이 바뀐 행은 그 전에 시작한 쿼리의 결과에 반영되지 않기 때문이다([동아리 역할과 공연 역할 변경](../domain/aggregates.md#동아리-역할과-공연-역할-변경)).
 - 대표 넘기기는 대표 행을 `OFFICER`로 바꾼 뒤 대상 행을 `PRESIDENT`로 바꾼다. 부분 UNIQUE 인덱스는 행을 바꿀 때마다 바로 검사하므로, 순서를 거꾸로 하면 대표가 둘이 되는 순간 거부된다. 공연 대표 바꾸기도 이전 `LEAD` 행을 지운 뒤 새 행을 넣는다.
 - 방출은 그 계정의 `show_participants`를 지운 뒤 `club_members` 행을 지운다. 공연 참여자를 남긴 채 지우면 외래 키가 막는다(R4). 같은 삭제가 `artists.account_id`를 비운다(R41).
 - 아티스트에 계정을 연결할 때는 그 `club_members` 행을 `FOR KEY SHARE`로 잠근 뒤 구성원인지 본다. 외래 키 검사가 걸 잠금을 먼저 거는 것이라 역할 변경(`FOR NO KEY UPDATE`)과는 부딪히지 않고 방출의 삭제만 기다린다.
@@ -663,7 +663,7 @@ erDiagram
 
 | 테이블 | 복제 | 새 공연의 값 |
 | --- | --- | --- |
-| `shows` | 복사한다 | 새 식별자와 주소 이름, `DRAFT`. `starts_at`, `published_at`, `ended_at`은 비운다 |
+| `shows` | 복사한다 | 새 식별자와 주소, `DRAFT`. `starts_at`, `published_at`, `ended_at`은 비운다 |
 | `cue_sheets` | 복사한다 | `version`은 0 |
 | `segments` | 복사한다 | 새 무대 ID, `SCHEDULED`. 실제 시작·종료 기록은 비우고 `performer_ready`는 거짓 |
 | `appearances` | 복사한다 | 새 무대 ID를 가리킨다 |
@@ -753,12 +753,12 @@ R11의 쿼리는 순번이 겹치지 않고 1 이상이라는 제약조건 위�
 | 대상 | 위치 |
 | --- | --- |
 | 테이블과 열거형 | 그 데이터를 가진 컨텍스트 폴더의 `{컨텍스트}.schema.ts`. 예매·티켓은 `src/ticketing/ticketing.schema.ts`다. `src/database/schema.ts`가 모아 내보낸다 |
-| 공통 열과 CHECK | `src/database/columns.ts`. 식별자, 시각, 주소 이름 형식, 소문자 이메일 |
+| 공통 열과 CHECK | `src/database/columns.ts`. 식별자, 시각, 주소 형식, 소문자 이메일 |
 | 생성한 마이그레이션 | `drizzle/0000_initial_schema.sql`, `drizzle/0002_account_sessions.sql` |
 | 직접 쓴 마이그레이션 | `drizzle/0001_deferrable_position_and_live_log_guard.sql`. `segments_show_id_position_key`(DEFERRABLE INITIALLY DEFERRED)와 진행 이력 트리거 |
 | 제약조건 테스트 | `test/db/constraints.test.ts`. 트랜잭션마다 롤백한다 |
 
-- 그림에 적지 않은 NULL 허용은 이렇게 정했다. 조건이 붙은 열(게시할 때 필요, 출연자 초대만, 현장 발급은 없음, 초대권의 `invite_link_id`, 진행 이력의 종류별 열), 선택 입력(소개, 장소 안내, 유의사항, 포스터, 사진, 포인트 컬러, 출연자 준비를 뺀 운영 전용 정보), 나중에 채우거나 비우는 열(`verified_at`, `published_at`, `started_at`, `ended_at`, `used_at`, `revoked_at`, `canceled_at`, `processed_at`, `booking_opens_at`, `last_error_code`, `payload`)과 요청 키의 `ticket_id`는 NULL을 허용한다. 나머지는 NOT NULL이다.
+- 그림에 적지 않은 NULL 허용은 이렇게 정했다. 조건이 붙은 열(공개할 때 필요, 출연자 초대만, 현장 발급은 없음, 초대권의 `invite_link_id`, 진행 이력의 종류별 열), 선택 입력(소개, 장소 안내, 유의사항, 포스터, 사진, 포인트 컬러, 출연자 준비를 뺀 운영 전용 정보), 나중에 채우거나 비우는 열(`verified_at`, `published_at`, `started_at`, `ended_at`, `used_at`, `revoked_at`, `canceled_at`, `processed_at`, `booking_opens_at`, `last_error_code`, `payload`)과 요청 키의 `ticket_id`는 NULL을 허용한다. 나머지는 NOT NULL이다.
 - 상태 열의 기본값은 첫 상태(`DRAFT`, `SCHEDULED`, `ACTIVE`, `ISSUED`, `PENDING`)다. 횟수, 큐시트 버전, 배정량, 유효 티켓 수, 전환 시간은 0, 공개 동의와 출연자 준비는 거짓, 테마는 `UNDERGROUND`다. 예매 방식, 정원, 초대 한도, 예상 길이에는 기본값이 없다.
 - 행을 만든 시각(`created_at`, `issued_at`, `checked_in_at`, `recorded_at`)과 `next_attempt_at`의 기본값은 `now()`다. `updated_at`은 Drizzle이 UPDATE할 때 `now()`로 바꾼다.
 - UUID v7 식별자는 Drizzle이 넣으므로 SQL로 직접 넣는 행은 식별자를 함께 넣는다. 유입 테이블의 UUID v4는 DB 기본값 `gen_random_uuid()`다.
@@ -773,7 +773,7 @@ R11의 쿼리는 순번이 겹치지 않고 1 이상이라는 제약조건 위�
 | 식별자 형식([공유하는 식별자](contexts.md#공유하는-식별자)) | API가 만드는 UUID v7. 유입만 UUID v4 | 관객 API와 관객 기기에 남는 ID가 다른 공연의 수나 발급 순서를 드러내지 않는다. 넣기 전에 ID를 알아 같은 트랜잭션의 발송 대기 이벤트에 담는다. UUID v4보다 인덱스에 차례로 쌓인다 |
 | DB 이름과 테이블 단·복수형([표기 규칙](../domain/glossary.md#표기-규칙)) | snake_case. 테이블은 복수형 | 테이블이 행의 모음이라는 뜻이 드러나고 `user`, `order` 같은 예약어와 겹치지 않는다. 코드는 Drizzle의 `casing` 설정으로 camelCase를 쓴다 |
 | 시간 단위 | 시각은 `timestamptz`, 길이는 초 단위 정수 | 무대 길이와 전환 시간을 초까지 적는다. `interval`은 JavaScript 값으로 옮기기 번거롭다 |
-| 큐시트 루트와 재고 루트를 공연 행에 합칠지([Aggregate 목록](../domain/aggregates.md#aggregate-목록)) | 합치지 않고 `cue_sheets`, `inventories`로 둔다 | 재고는 예매·티켓의 데이터라서 공연 행에 두면 예매·티켓이 공연의 테이블을 쓴다. 진행 명령이 공연 내내 잠그는 행을 공연 페이지 수정과 나눈다. 예매 없는 공연에는 재고 행이 없다 |
+| 큐시트 루트와 재고 루트를 공연 행에 합칠지([Aggregate 목록](../domain/aggregates.md#aggregate-목록)) | 합치지 않고 `cue_sheets`, `inventories`로 둔다 | 재고는 예매·티켓의 데이터라서 공연 행에 두면 예매·티켓이 공연의 테이블을 쓴다. 진행 명령이 공연 내내 잠그는 행을 공연 페이지 수정과 나눈다. 티켓 없는 공연에는 재고 행이 없다 |
 | 요청 키 보관 기간([같은 요청 재전송](../domain/aggregates.md#같은-요청-재전송)) | 공연이 끝날 때까지 지우지 않는다. 끝난 뒤에는 관객 정보와 함께 정리한다 | 취소한 뒤 늦게 도착한 재전송도 막아야 한다. 키 행에는 이메일이 없고 성공한 요청 한 건에 한 행만 생긴다. 공연이 끝나면 발급이 없으므로 더 쓰이지 않는다 |
 | 진행 이력을 DB에서도 막을지([다시 볼 것](../domain/aggregates.md#다시-볼-것)) | 막는다. 수정·삭제·TRUNCATE를 거부하는 트리거를 둔다 | 지금은 API와 마이그레이션이 DB 계정 하나를 쓴다. 트리거는 계정 구성과 관계없이 동작하고 DB 테스트로 확인할 수 있다. 배포 단계에서 계정을 나누면 권한 회수도 더한다 |
 | 운영 전용 정보의 필드 이름([용어 사전](../domain/glossary.md#공연과-큐시트)) | `micCount`, `soundFileName`, `lightingRequest`, `changeoverNote`, `staffNote`, `rehearsalPosition`, `performerReady` | 무대 행의 열로 둔다. 관객 API는 셋리스트 열만 고른다 |

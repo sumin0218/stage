@@ -85,7 +85,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
               <dd>{ticketingModes[data.ticketingMode].name}</dd>
             </div>
             <div className="fact-wide">
-              <dt>주소 이름</dt>
+              <dt>공연 주소</dt>
               <dd className="email">{data.slug}</dd>
             </div>
           </dl>
@@ -123,7 +123,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
         </section>
       ) : (
         <p className="empty">
-          {data.status === "ENDED" ? "종료된 공연은 고칠 수 없어요." : "공연 정보 수정과 게시는 공연 대표와 임원진이 해요."}
+          {data.status === "ENDED" ? "종료된 공연은 고칠 수 없어요." : "공연 정보 수정과 공개는 공연 대표와 임원진이 해요."}
         </p>
       )}
 
@@ -146,8 +146,8 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
 
       {canEdit && data.status === "DRAFT" && (
         <section className="sheet" aria-labelledby="publish">
-          <h2 id="publish" className="sheet-title">게시</h2>
-          <p className="form-note">게시하기 전에는 이 공연의 참여자와 임원진만 공연 페이지를 미리 볼 수 있어요.</p>
+          <h2 id="publish" className="sheet-title">공개</h2>
+          <p className="form-note">공개하기 전에는 이 공연의 참여자와 임원진만 공연 페이지를 미리 볼 수 있어요.</p>
           <PublishPanel
             showId={data.showId}
             missing={missing}
@@ -157,7 +157,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
         </section>
       )}
       {data.status === "PUBLISHED" && data.publishedAt && (
-        <p className="lead-sub">{formatShowTime(data.publishedAt)}에 게시했어요.</p>
+        <p className="lead-sub">{formatShowTime(data.publishedAt)}에 공개했어요.</p>
       )}
     </Shell>
   );

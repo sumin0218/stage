@@ -44,14 +44,14 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await expect(pageForm.getByRole("radio", { name: "분홍" })).toBeChecked();
 
   // A draft without a date and a venue is not published yet.
-  const publish = page.getByRole("region", { name: "게시" });
-  await expect(publish).toContainText("게시하려면 일시와 공연장이 필요해요.");
-  await expect(publish.getByRole("button", { name: "게시하기" })).toHaveCount(0);
+  const publish = page.getByRole("region", { name: "공개" });
+  await expect(publish).toContainText("공개하려면 일시와 공연장이 필요해요.");
+  await expect(publish.getByRole("button", { name: "공개하기" })).toHaveCount(0);
 
   // The preview is the audience page of the draft.
   await page.getByRole("link", { name: "공연 페이지 미리보기" }).click();
   await expect(page.getByRole("heading", { name: "여름 정기공연", level: 1 })).toBeVisible();
-  await expect(page.getByRole("note")).toContainText("게시하기 전이라 이 공연의 참여자와 임원진만 볼 수 있어요.");
+  await expect(page.getByRole("note")).toContainText("공개하기 전이라 이 공연의 참여자와 임원진만 볼 수 있어요.");
   const audience = page.locator(".show-page");
   await expect(audience.locator("dl.facts")).toContainText("미정");
   await expect(audience.locator("dl.facts")).toContainText("오픈 전");
@@ -79,28 +79,28 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await info.getByLabel("공연장 (선택)").fill("학생회관 소극장");
   await info.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
-  await publish.getByRole("button", { name: "게시하기" }).click();
-  await expect(publish).toContainText("예매 방식(무료 자유석 공연)은 바꿀 수 없고");
+  await publish.getByRole("button", { name: "공개하기" }).click();
+  await expect(publish).toContainText("예매 방식(무료 티켓 공연)은 바꿀 수 없고");
   await expect(publish).toContainText("예매는 티켓 배정을 마치고 예매 오픈 시각이 되어야 열려요.");
   await publish.getByRole("button", { name: "취소" }).click();
-  await publish.getByRole("button", { name: "게시하기" }).click();
-  await publish.getByRole("button", { name: "게시 확정" }).click();
+  await publish.getByRole("button", { name: "공개하기" }).click();
+  await publish.getByRole("button", { name: "공개 확정" }).click();
 
-  await expect(page.locator(".show-detail .sticker")).toHaveText("게시");
-  await expect(page.getByText("에 게시했어요.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("region", { name: "게시" })).toHaveCount(0);
-  await expect(info.getByRole("radio", { name: /예매 없는 공연/ })).toBeDisabled();
-  await expect(pageForm).toContainText("게시한 공연이에요. 저장하면 관객 화면에 바로 반영돼요.");
+  await expect(page.locator(".show-detail .sticker")).toHaveText("공개");
+  await expect(page.getByText("에 공개했어요.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("region", { name: "공개" })).toHaveCount(0);
+  await expect(info.getByRole("radio", { name: /티켓 없는 공연/ })).toBeDisabled();
+  await expect(pageForm).toContainText("공개한 공연이에요. 저장하면 관객 화면에 바로 반영돼요.");
   await noSideScroll(page);
 
   // The home card takes the accent and the new state; publishing again through the API is refused.
   await page.goto(studio);
   const card = page.getByRole("listitem").filter({ hasText: "여름 정기공연" });
   await expect(card).toHaveClass(/tone-pink/);
-  await expect(card).toContainText("게시");
+  await expect(card).toContainText("공개");
   const again = await callApi("POST", `/studio/shows/${showId}/publish`, token);
   expect(again.status).toBe(409);
   expect(((await again.json()) as { code: string }).code).toBe("INVALID_SHOW_STATUS");
   await page.goto(previewUrl);
-  await expect(page.getByRole("note")).toContainText("게시한 공연이라 관객도 이 페이지를 봐요.");
+  await expect(page.getByRole("note")).toContainText("공개한 공연이라 관객도 이 페이지를 봐요.");
 });

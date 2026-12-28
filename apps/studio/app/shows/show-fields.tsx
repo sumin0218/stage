@@ -44,18 +44,18 @@ export function ShowFields({
       {children}
       <Field
         label={published ? "일시" : "일시 (선택)"} name="startsAt" type="datetime-local" required={published}
-        hint={published ? "한국 시간이에요. 게시한 공연은 일시를 비울 수 없어요." : "한국 시간이에요. 게시하기 전까지 비워 둘 수 있어요."}
+        hint={published ? "한국 시간이에요. 공개한 공연은 일시를 비울 수 없어요." : "한국 시간이에요. 공개하기 전까지 비워 둘 수 있어요."}
         defaultValue={value("startsAt")} error={state.fields?.startsAt}
       />
       <Field
         label={published ? "공연장" : "공연장 (선택)"} name="venueName" required={published} maxLength={100}
-        hint={published ? "게시한 공연은 공연장을 비울 수 없어요." : "게시하기 전까지 비워 둘 수 있어요."}
+        hint={published ? "공개한 공연은 공연장을 비울 수 없어요." : "공개하기 전까지 비워 둘 수 있어요."}
         defaultValue={value("venueName")} error={state.fields?.venueName}
       />
       <Choices
         legend="예매 방식" name="ticketingMode" choices={modeChoices} required disabled={published}
         defaultValue={value("ticketingMode")} error={state.fields?.ticketingMode}
-        hint={published ? "게시한 뒤에는 예매 방식을 바꿀 수 없어요." : "게시한 뒤에는 바꿀 수 없어요."}
+        hint={published ? "공개한 뒤에는 예매 방식을 바꿀 수 없어요." : "공개한 뒤에는 바꿀 수 없어요."}
       />
     </>
   );

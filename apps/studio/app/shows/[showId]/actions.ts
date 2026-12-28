@@ -47,11 +47,11 @@ export async function updateShow(showId: string, _previous: FormState, form: For
   switch (result.problem.code) {
     case "TICKETING_MODE_LOCKED":
       revalidatePath(pagePath);
-      return { error: "게시한 뒤에는 예매 방식을 바꿀 수 없어요. 그 사이 공연이 게시되었을 수 있어요.", values };
+      return { error: "공개한 뒤에는 예매 방식을 바꿀 수 없어요. 그 사이 공연이 공개되었을 수 있어요.", values };
     case "PUBLISH_REQUIREMENTS_MISSING": {
       const missing = result.problem.missingFields ?? [];
       return {
-        error: "게시한 공연은 일시와 공연장을 비울 수 없어요.",
+        error: "공개한 공연은 일시와 공연장을 비울 수 없어요.",
         fields: {
           ...(missing.includes("startsAt") ? { startsAt: "일시를 정해 주세요." } : {}),
           ...(missing.includes("venueName") ? { venueName: "공연장을 적어 주세요." } : {}),
@@ -141,7 +141,7 @@ export async function publishShow(showId: string): Promise<FormState> {
   if (result.ok) {
     revalidatePath(pagePath);
     revalidatePath("/");
-    return { done: "공연을 게시했어요." };
+    return { done: "공연을 공개했어요." };
   }
   leaveIfSignedOut(result);
   switch (result.problem.code) {
@@ -151,14 +151,14 @@ export async function publishShow(showId: string): Promise<FormState> {
       const date = missing.includes("startsAt");
       const venue = missing.includes("venueName");
       const what = date && !venue ? "일시를" : venue && !date ? "공연장을" : "일시와 공연장을";
-      return { error: `게시하려면 ${what} 먼저 정해 주세요.` };
+      return { error: `공개하려면 ${what} 먼저 정해 주세요.` };
     }
     case "INVALID_SHOW_STATUS":
       revalidatePath(pagePath);
-      return { error: "이미 게시했거나 종료된 공연이에요." };
+      return { error: "이미 공개했거나 종료된 공연이에요." };
     case "FORBIDDEN":
       revalidatePath(pagePath);
-      return { error: "공연 대표와 임원진만 게시할 수 있어요. 그 사이 역할이 바뀌었을 수 있어요." };
+      return { error: "공연 대표와 임원진만 공개할 수 있어요. 그 사이 역할이 바뀌었을 수 있어요." };
     case "NOT_FOUND":
       return { error: "공연을 찾을 수 없어요." };
     default:

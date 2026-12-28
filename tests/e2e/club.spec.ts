@@ -88,7 +88,7 @@ test("UC-02: add a member, hand over the president and expel the former presiden
 
   // The expelled account keeps signing in but no longer sees the club.
   await page.goto(studio);
-  await expect(page.getByText("아직 속한 동아리가 없어요.", { exact: false })).toBeVisible();
+  await expect(page.getByText("아직 가입한 동아리가 없어요.", { exact: false })).toBeVisible();
   await page.goto(clubUrl);
   await expect(page.getByText("이 동아리의 구성원만 볼 수 있어요.", { exact: false })).toBeVisible();
 });

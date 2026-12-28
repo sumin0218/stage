@@ -80,7 +80,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
 
 function PendingCard({ application }: { application: MyClubApplication }) {
   return (
-    <ColorCard tone="yellow" title="신청을 확인하고 있어요" mascot="ticket">
+    <ColorCard tone="yellow" title="신청을 받았어요" mascot="ticket">
       <p className="form-note">
         STAGE 관리자가 학교 메일과 공식 SNS를 확인한 뒤 승인하거나 반려해요. 결과는 계정 이메일로 알려 드려요. 결정이
         나기 전에는 새로 신청할 수 없어요.
@@ -91,7 +91,7 @@ function PendingCard({ application }: { application: MyClubApplication }) {
           <dd>{application.name}</dd>
         </div>
         <div>
-          <dt>주소 이름</dt>
+          <dt>동아리 주소</dt>
           <dd className="email">{application.slug}</dd>
         </div>
         <div>

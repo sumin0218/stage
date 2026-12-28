@@ -14,9 +14,9 @@ export function ShowCreateForm({ clubId, leads }: { clubId: string; leads: { val
       <Notice state={state} />
       <ShowFields state={state}>
         <Field
-          label="주소 이름" name="slug" required maxLength={60} autoCapitalize="none" spellCheck={false}
+          label="공연 주소" name="slug" required maxLength={60} autoCapitalize="none" spellCheck={false}
           pattern="\s*[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*\s*"
-          hint="공연 주소에 들어가는 영문 이름이에요. 동아리 안에서 겹치지 않게 영문 소문자, 숫자, 하이픈(-)으로 60자까지. 예: spring-2027"
+          hint="공연 페이지 주소에 들어가는 영문 이름이에요. 동아리 안에서 겹치지 않게 영문 소문자, 숫자, 하이픈(-)으로 60자까지. 예: spring-2027"
           defaultValue={state.values?.slug} error={state.fields?.slug}
         />
         <SelectField
