@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useId, useState, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import type { FormState } from "../lib/messages";
 
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; name: string; hint?: string; error?: string };
@@ -28,6 +28,30 @@ export function TextArea({ label, hint, error, ...textarea }: TextAreaProps) {
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <textarea id={id} aria-invalid={error ? true : undefined} aria-describedby={described} {...textarea} />
+      {hint && <span id={`${id}-hint`} className="field-hint">{hint}</span>}
+      {error && <span id={`${id}-error`} className="field-error">{error}</span>}
+    </div>
+  );
+}
+
+type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
+  label: string;
+  name: string;
+  options: { value: string; label: string }[];
+  hint?: string;
+  error?: string;
+};
+
+// One of many options, such as a member of the club, as a native select.
+export function SelectField({ label, hint, error, options, ...select }: SelectProps) {
+  const id = useId();
+  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} aria-invalid={error ? true : undefined} aria-describedby={described} {...select}>
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
       {hint && <span id={`${id}-hint`} className="field-hint">{hint}</span>}
       {error && <span id={`${id}-error`} className="field-error">{error}</span>}
     </div>

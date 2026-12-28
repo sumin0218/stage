@@ -14,8 +14,8 @@ import { ShowInfoForm } from "./show-info-form";
 export const metadata = { title: "공연 | STAGE Studio" };
 export const dynamic = "force-dynamic";
 
-// UC-04: a show's basic info for its staff and the officers of its club, and the form to change it
-// for its lead and those officers. The page reads the roles from /studio/me, and the API checks them
+// UC-04: a show's basic info for its participants and the officers of its club, and the form to change
+// it for its lead and those officers. UC-05: officers go from here to the show participants. The page reads the roles from /studio/me, and the API checks them
 // again on every request.
 export default async function ShowPage({ params }: { params: Promise<{ showId: string }> }) {
   const { showId } = await params;
@@ -95,6 +95,14 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
           </div>
         </div>
       </article>
+
+      {officer && (
+        <p className="panel-actions">
+          <Link href={`/shows/${encodeURIComponent(data.showId)}/participants`} className="button button-quiet">
+            공연 참여자 관리
+          </Link>
+        </p>
+      )}
 
       {canEdit && data.status !== "ENDED" ? (
         <section className="sheet" aria-labelledby="edit-info">

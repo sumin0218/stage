@@ -36,10 +36,10 @@ function memberFailure(clubId: string, result: Failure): FormState {
     case "TARGET_NOT_OFFICER":
       revalidatePath(clubPath(clubId));
       return { error: "대표는 임원진에게만 넘길 수 있어요. 그 사이 임원진에서 해제되었을 수 있어요." };
-    case "LAST_LEAD": {
+    case "TARGET_IS_LEAD": {
       const count = result.problem.showIds?.length ?? 0;
       return {
-        error: `이 부원이 공연 대표인 공연이 ${count}개 있어요. 공연마다 다른 공연 대표를 먼저 정해 주세요.`,
+        error: `이 부원이 공연 대표인 공연이 ${count}개 있어요. 대표가 그 공연들의 공연 대표를 먼저 바꿔야 해요.`,
       };
     }
     default:

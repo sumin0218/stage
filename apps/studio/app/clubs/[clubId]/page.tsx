@@ -68,7 +68,7 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
         {myShows.length === 0 ? (
           <p className="empty">
             {president
-              ? "아직 공연이 없어요. 공연을 만들면 이 공연의 공연 대표가 돼요."
+              ? "아직 공연이 없어요. 공연을 만들 때 공연 대표를 정하고, 정하지 않으면 내가 맡아요."
               : officer
                 ? "아직 이 동아리 공연이 없어요. 공연은 대표가 만들어요."
                 : "이 동아리에서 역할을 받은 공연이 없어요. 공연은 대표가 만들고, 공연 역할은 임원진이 줘요."}

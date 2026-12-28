@@ -13,6 +13,8 @@ export type ClubMember = Schemas["ClubMember"];
 export type ClubRole = Schemas["ClubRole"];
 export type StudioShow = Schemas["StudioShow"];
 export type ShowRole = Schemas["ShowRole"];
+export type ParticipantRole = Schemas["ParticipantRole"];
+export type ShowParticipant = Schemas["ShowParticipant"];
 export type ShowStatus = Schemas["ShowStatus"];
 export type TicketingMode = Schemas["TicketingMode"];
 export type MyClubApplication = Schemas["MyClubApplication"];
@@ -28,7 +30,7 @@ export type ApiResult<T> =
   | { ok: true; status: number; data: T }
   | { ok: false; status: number; problem: StudioProblem; retryAfter?: number };
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 const baseUrl = () => process.env.STAGE_API_URL ?? "http://127.0.0.1:8080";
 
