@@ -438,15 +438,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/studio/shows/{showId}/staff": {
+    "/studio/shows/{showId}/participants": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 공연 스태프 목록 */
-        get: operations["listShowStaff"];
+        /**
+         * 공연 참여자 목록
+         * @description 공연 대표를 먼저, 그다음 본명 순으로 담는다. 한 계정의 공연 역할은 LEAD, STAFF, ARTIST 순이다(UC-05).
+         */
+        get: operations["listShowParticipants"];
         put?: never;
         post?: never;
         delete?: never;
@@ -455,7 +458,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/studio/shows/{showId}/staff/{accountId}/roles/{role}": {
+    "/studio/shows/{showId}/lead": {
         parameters: {
             query?: never;
             header?: never;
@@ -464,12 +467,36 @@ export interface paths {
         };
         get?: never;
         /**
-         * 공연 역할 주기
-         * @description 이미 있는 역할이면 그대로 둔다(UC-05).
+         * 공연 대표 바꾸기
+         * @description 대표만 바꾼다. 이전 공연 대표는 공연 대표 역할만 잃고 스태프와 아티스트 역할은 남는다.
+         *     이미 공연 대표인 계정이면 그대로 둔다(UC-05, R3, R38).
+         */
+        put: operations["changeShowLead"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/participants/{accountId}/roles/{role}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 스태프나 아티스트 역할 주기
+         * @description 그 동아리 구성원에게만 준다. 이미 있는 역할이면 그대로 둔다(UC-05, R4, D10).
          */
         put: operations["grantShowRole"];
         post?: never;
-        /** 공연 역할 회수 */
+        /**
+         * 스태프나 아티스트 역할 회수
+         * @description 없는 역할이면 그대로 둔다. 회수한 다음 요청부터 그 역할의 운영 경로가 막힌다(UC-05).
+         */
         delete: operations["removeShowRole"];
         options?: never;
         head?: never;
@@ -802,7 +829,8 @@ export interface paths {
         put?: never;
         /**
          * 공연 만들기
-         * @description 대표만 만든다. 작성 중인 공연과 빈 큐시트를 만들고, 만든 대표를 공연 대표로 둔다(UC-04, D9).
+         * @description 대표만 만든다. 작성 중인 공연과 빈 큐시트를 만들고 leadAccountId의 구성원을 공연 대표로 둔다.
+         *     leadAccountId를 보내지 않으면 만든 대표가 공연 대표다(UC-04, D9).
          */
         post: operations["createShow"];
         delete?: never;
@@ -905,7 +933,8 @@ export interface paths {
          * 큐시트 저장
          * @description 요청자가 본 큐시트 버전과 무대 전체를 보낸다. 배열 순서가 순번이고, segmentId가 없는 무대는 새 무대,
          *     보내지 않은 기존 무대는 삭제다. 버전이 최신이면 반영하고 하나 올린다(UC-06, R13, R14).
-         *     시작했거나 생략한 무대가 있으면 기존 무대의 앞뒤를 바꾸지 못한다(LIVE_REORDER_REQUIRED).
+         *     시작했거나 생략한 무대가 있으면 무대의 앞뒤를 바꾸지 못한다(SEGMENT_ORDER_LOCKED, D11).
+         *     스태프는 운영 전용 정보만 바꾼다. 무대를 더하거나 지우거나 순서, 제목, 출연, 예상 길이, 전환 시간을 바꾸면 FORBIDDEN이다.
          */
         put: operations["saveCueSheet"];
         post?: never;
@@ -990,26 +1019,6 @@ export interface paths {
          * @description 다음 무대를 생략으로 바꾼다. 이미 생략이면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14, D7, R15).
          */
         post: operations["skipSegment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/studio/shows/{showId}/segments/{segmentId}/reorder": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 공연 중 순서 변경
-         * @description 시작하지 않은 무대를 옮기고 큐시트 버전을 올리며 진행 이력에 남긴다(UC-15, R13, R14, R19).
-         */
-        post: operations["reorderSegment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1194,7 +1203,7 @@ export interface paths {
         put?: never;
         /**
          * 입구 만들기
-         * @description 공연 대표가 공연 전에 입구를 나눠 둔다. 입장 담당은 입구를 고르기만 한다.
+         * @description 공연 대표가 공연 전에 입구를 나눠 둔다. 스태프는 입구를 고르기만 한다.
          */
         post: operations["createGate"];
         delete?: never;
@@ -1323,7 +1332,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "LAST_LEAD" | "ARTIST_IN_USE" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "LIVE_REORDER_REQUIRED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1367,7 +1376,7 @@ export interface components {
              * @description INVITE_QUOTA_EXCEEDED. 한도를 넘은 출연자
              */
             artistId?: string;
-            /** @description LAST_LEAD. 그 계정이 마지막 공연 대표인 공연 */
+            /** @description TARGET_IS_LEAD. 그 계정이 공연 대표인 공연 */
             showIds?: string[];
             /** @description PUBLISH_REQUIREMENTS_MISSING. 게시에 필요한데 비어 있는 필드 */
             missingFields?: ("startsAt" | "venueName")[];
@@ -1392,7 +1401,7 @@ export interface components {
         /** @enum {string} */
         SegmentStatus: "SCHEDULED" | "LIVE" | "DONE" | "SKIPPED";
         /** @enum {string} */
-        LiveLogKind: "START" | "END" | "SKIP" | "REORDER" | "CORRECTION";
+        LiveLogKind: "START" | "END" | "SKIP" | "CORRECTION";
         /** @enum {string} */
         TicketType: "GENERAL" | "PERFORMER_INVITE" | "GUEST_INVITE" | "WALK_IN";
         /**
@@ -1413,8 +1422,16 @@ export interface components {
          * @enum {string}
          */
         ClubRole: "PRESIDENT" | "OFFICER" | "MEMBER";
-        /** @enum {string} */
-        ShowRole: "LEAD" | "STAGE_MANAGER" | "DOOR_STAFF";
+        /**
+         * @description LEAD 공연 대표, STAFF 스태프, ARTIST 아티스트. 공연마다 공연 대표는 한 명이고, 스태프와 아티스트는 한 계정이 함께 받을 수 있다(R3, D10)
+         * @enum {string}
+         */
+        ShowRole: "LEAD" | "STAFF" | "ARTIST";
+        /**
+         * @description 임원진이 주고 회수하는 공연 역할. 공연 대표는 공연 대표 바꾸기로만 바뀐다
+         * @enum {string}
+         */
+        ParticipantRole: "STAFF" | "ARTIST";
         /**
          * @description PENDING 대기, APPROVED 승인, REJECTED 반려. 대기에서 한 번만 바뀐다(R44)
          * @enum {string}
@@ -1715,10 +1732,19 @@ export interface components {
             accountId: string;
             name: string;
         };
-        ShowStaffMember: {
+        ShowLeadRequest: {
+            /**
+             * Format: uuid
+             * @description 새 공연 대표. 그 동아리 구성원이다
+             */
+            accountId: string;
+        };
+        /** @description 공연 역할을 하나 이상 받은 구성원 */
+        ShowParticipant: {
             /** Format: uuid */
             accountId: string;
             email: components["schemas"]["Email"];
+            /** @description 본명 */
             name: string;
             roles: components["schemas"]["ShowRole"][];
         };
@@ -1883,6 +1909,11 @@ export interface components {
             /** Format: date-time */
             startsAt?: string;
             venueName?: string;
+            /**
+             * Format: uuid
+             * @description 공연 대표로 정할 그 동아리 구성원. 보내지 않으면 만든 대표다
+             */
+            leadAccountId?: string;
         };
         /** @description 보낸 필드만 바꾼다. null은 값을 비운다 */
         ShowUpdateRequest: {
@@ -2009,18 +2040,6 @@ export interface components {
              */
             currentSegmentId: string | null;
         };
-        SegmentReorderRequest: {
-            /** @description 요청자가 본 큐시트 버전 */
-            cueSheetVersion: number;
-            /** @description 옮길 순번 */
-            position: number;
-        };
-        ReorderDetail: {
-            /** Format: uuid */
-            segmentId: string;
-            fromPosition: number;
-            toPosition: number;
-        };
         LiveLog: {
             /** Format: uuid */
             logId: string;
@@ -2040,9 +2059,6 @@ export interface components {
             effectiveAt: string | null;
             /** Format: uuid */
             correctsLogId: string | null;
-            /** @description REORDER 뒤 큐시트 버전 */
-            cueSheetVersion: number | null;
-            detail: components["schemas"]["ReorderDetail"] | null;
             actor: components["schemas"]["StaffRef"];
             /** Format: date-time */
             recordedAt: string;
@@ -2373,7 +2389,7 @@ export interface components {
         ClubSlug: components["schemas"]["Slug"];
         ShowSlug: components["schemas"]["Slug"];
         ArtistSlug: components["schemas"]["Slug"];
-        ShowRolePath: components["schemas"]["ShowRole"];
+        ParticipantRolePath: components["schemas"]["ParticipantRole"];
         /** @description 요청 키. 버튼을 누를 때 만든 UUID v4를 다시 보낼 때도 그대로 쓴다 */
         IdempotencyKey: string;
     };
@@ -3138,7 +3154,7 @@ export interface operations {
             };
         };
     };
-    listShowStaff: {
+    listShowParticipants: {
         parameters: {
             query?: never;
             header?: never;
@@ -3155,12 +3171,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShowStaffMember"][];
+                    "application/json": components["schemas"]["ShowParticipant"][];
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    changeShowLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowLeadRequest"];
+            };
+        };
+        responses: {
+            /** @description 바꾼 뒤의 공연 참여자 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowParticipant"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description NOT_CLUB_MEMBER */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
         };
     };
     grantShowRole: {
@@ -3170,7 +3225,7 @@ export interface operations {
             path: {
                 showId: components["parameters"]["ShowId"];
                 accountId: components["parameters"]["AccountId"];
-                role: components["parameters"]["ShowRolePath"];
+                role: components["parameters"]["ParticipantRolePath"];
             };
             cookie?: never;
         };
@@ -3183,6 +3238,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -3204,7 +3260,7 @@ export interface operations {
             path: {
                 showId: components["parameters"]["ShowId"];
                 accountId: components["parameters"]["AccountId"];
-                role: components["parameters"]["ShowRolePath"];
+                role: components["parameters"]["ParticipantRolePath"];
             };
             cookie?: never;
         };
@@ -3217,18 +3273,10 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description LAST_LEAD */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
         };
     };
     listMyClubApplications: {
@@ -3497,7 +3545,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description TARGET_IS_PRESIDENT, TARGET_IS_OFFICER, LAST_LEAD */
+            /** @description TARGET_IS_PRESIDENT, TARGET_IS_OFFICER, TARGET_IS_LEAD */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3974,6 +4022,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
+            /** @description NOT_CLUB_MEMBER */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
         };
     };
     getShow: {
@@ -4204,7 +4261,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description CUE_SHEET_VERSION_CONFLICT(cueSheet), SEGMENT_ORDER_LOCKED, LIVE_REORDER_REQUIRED, INVALID_SHOW_STATUS */
+            /** @description CUE_SHEET_VERSION_CONFLICT(cueSheet), SEGMENT_ORDER_LOCKED, INVALID_SHOW_STATUS */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4349,46 +4406,6 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description NOT_NEXT_SEGMENT(live), INVALID_SHOW_STATUS */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-        };
-    };
-    reorderSegment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-                segmentId: components["parameters"]["SegmentId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SegmentReorderRequest"];
-            };
-        };
-        responses: {
-            /** @description 최신 진행 상태 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioLiveStatus"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description CUE_SHEET_VERSION_CONFLICT(live), SEGMENT_ORDER_LOCKED, INVALID_SHOW_STATUS */
             409: {
                 headers: {
                     [name: string]: unknown;

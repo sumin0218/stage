@@ -20,7 +20,7 @@ import {
   inviteLinks,
   liveLogs,
   segments,
-  showStaff,
+  showParticipants,
   shows,
   ticketAllocations,
   tickets,
@@ -354,13 +354,35 @@ describe('show and live progress', () => {
     inRollback(async (tx) => {
       const a = await seedShow(tx, 'a');
       const b = await seedShow(tx, 'b');
-      await tx.insert(showStaff).values({ showId: a.showId, accountId: a.leadId, clubId: a.clubId, role: 'LEAD' });
+      await tx.insert(showParticipants).values({ showId: a.showId, accountId: a.leadId, clubId: a.clubId, role: 'LEAD' });
 
-      await rejects(tx, 'show_staff_club_id_account_id_fkey', (sp) =>
-        sp.insert(showStaff).values({ showId: a.showId, accountId: b.leadId, clubId: a.clubId, role: 'DOOR_STAFF' }),
+      await rejects(tx, 'show_participants_club_id_account_id_fkey', (sp) =>
+        sp.insert(showParticipants).values({ showId: a.showId, accountId: b.leadId, clubId: a.clubId, role: 'STAFF' }),
       );
-      await rejects(tx, 'show_staff_show_id_club_id_fkey', (sp) =>
-        sp.insert(showStaff).values({ showId: a.showId, accountId: b.leadId, clubId: b.clubId, role: 'DOOR_STAFF' }),
+      await rejects(tx, 'show_participants_show_id_club_id_fkey', (sp) =>
+        sp.insert(showParticipants).values({ showId: a.showId, accountId: b.leadId, clubId: b.clubId, role: 'STAFF' }),
+      );
+    }));
+
+  test('a show has at most one lead; the lead may also be an artist (R3, D10)', () =>
+    inRollback(async (tx) => {
+      const a = await seedShow(tx, 'a');
+      const b = await seedShow(tx, 'b');
+      const [other] = await tx
+        .insert(accounts)
+        .values({ email: 'a-other@example.com', name: 'Other', passwordHash: 'not-a-real-hash' })
+        .returning();
+      await tx.insert(clubMembers).values({ clubId: a.clubId, accountId: other.id, role: 'MEMBER' });
+      await tx.insert(showParticipants).values([
+        { showId: a.showId, accountId: a.leadId, clubId: a.clubId, role: 'LEAD' },
+        { showId: a.showId, accountId: a.leadId, clubId: a.clubId, role: 'ARTIST' },
+        { showId: a.showId, accountId: other.id, clubId: a.clubId, role: 'STAFF' },
+        { showId: a.showId, accountId: other.id, clubId: a.clubId, role: 'ARTIST' },
+        { showId: b.showId, accountId: b.leadId, clubId: b.clubId, role: 'LEAD' },
+      ]);
+
+      await rejects(tx, 'show_participants_show_id_key', (sp) =>
+        sp.insert(showParticipants).values({ showId: a.showId, accountId: other.id, clubId: a.clubId, role: 'LEAD' }),
       );
     }));
 

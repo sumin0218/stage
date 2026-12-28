@@ -6,7 +6,8 @@ import { shows } from '../show/show.schema.js';
 
 // PRESIDENT 대표, OFFICER 임원진, MEMBER 부원 (D8, ADR 0007).
 export const clubRole = pgEnum('club_role', ['PRESIDENT', 'OFFICER', 'MEMBER']);
-export const showRole = pgEnum('show_role', ['LEAD', 'STAGE_MANAGER', 'DOOR_STAFF']);
+// LEAD 공연 대표, STAFF 스태프, ARTIST 아티스트 (D10, ADR 0007).
+export const showRole = pgEnum('show_role', ['LEAD', 'STAFF', 'ARTIST']);
 // ACCOUNT makes an account (UC-01), SCHOOL proves a school email for a club application (UC-30),
 // ATTENDEE books and opens tickets (UC-24–UC-26).
 export const verificationPurpose = pgEnum('verification_purpose', ['ACCOUNT', 'SCHOOL', 'ATTENDEE']);
@@ -122,10 +123,10 @@ export const clubJoinLinks = pgTable(
   ],
 );
 
-// One row per role. club_id is the club that runs the show: the two composite keys
+// Show participants, one row per role. club_id is the club that runs the show: the two composite keys
 // accept only members of that club and block removing a member who still holds a role (R4).
-export const showStaff = pgTable(
-  'show_staff',
+export const showParticipants = pgTable(
+  'show_participants',
   {
     showId: uuid().notNull(),
     accountId: uuid().notNull(),
@@ -134,18 +135,22 @@ export const showStaff = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    primaryKey({ name: 'show_staff_pkey', columns: [t.showId, t.accountId, t.role] }),
+    primaryKey({ name: 'show_participants_pkey', columns: [t.showId, t.accountId, t.role] }),
     foreignKey({
-      name: 'show_staff_club_id_account_id_fkey',
+      name: 'show_participants_club_id_account_id_fkey',
       columns: [t.clubId, t.accountId],
       foreignColumns: [clubMembers.clubId, clubMembers.accountId],
     }),
     foreignKey({
-      name: 'show_staff_show_id_club_id_fkey',
+      name: 'show_participants_show_id_club_id_fkey',
       columns: [t.showId, t.clubId],
       foreignColumns: [shows.id, shows.clubId],
     }),
-    index('show_staff_account_id_idx').on(t.accountId),
-    index('show_staff_club_id_account_id_idx').on(t.clubId, t.accountId),
+    index('show_participants_account_id_idx').on(t.accountId),
+    index('show_participants_club_id_account_id_idx').on(t.clubId, t.accountId),
+    // One lead per show (R3).
+    uniqueIndex('show_participants_show_id_key')
+      .on(t.showId)
+      .where(sql`${t.role} = 'LEAD'`),
   ],
 );

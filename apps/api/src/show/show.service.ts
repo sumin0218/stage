@@ -20,26 +20,30 @@ export class ShowService {
     @Inject(ClubFacade) private readonly clubs: ClubFacade,
   ) {}
 
-  // PRESIDENT: only the president makes a show (D9). The show, its empty cue sheet and the maker's
-  // LEAD role are made in one transaction, so a show never exists without a lead (R3).
-  create(clubId: string, accountId: string, values: NewShow): Promise<ShowRow> {
+  // PRESIDENT: only the president makes a show (D9). The show, its empty cue sheet and its lead are
+  // made in one transaction, so a show never exists without a lead (R3). The lead is the member the
+  // president named, or the president (UC-04 step 3); it is checked under the member lock, so a
+  // member expelled meanwhile is refused (R4).
+  create(clubId: string, accountId: string, values: NewShow, leadAccountId: string | null): Promise<ShowRow> {
     return this.transactions.run(async () => {
       const [club] = await this.clubs.summaries([clubId]);
       if (!club) throw new AppError('NOT_FOUND');
       await this.auth.lockAsPresident(clubId, accountId);
+      const leadId = leadAccountId ?? accountId;
+      if (leadId !== accountId) await this.auth.requireClubMember(clubId, leadId);
       const show = await this.shows.create(clubId, values);
       if (!show) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
       await this.shows.createCueSheet(show.showId);
-      await this.auth.addFirstLead(show.showId, clubId, accountId);
+      await this.auth.addFirstLead(show.showId, clubId, leadId);
       return show;
     });
   }
 
-  // SHOW_STAFF or OFFICER: any role in this show, or an officer of its club.
+  // SHOW_PARTICIPANT or OFFICER: any role in this show, or an officer of its club.
   get(showId: string, accountId: string): Promise<ShowRow> {
     return this.transactions.run(async () => {
       const show = await this.existing(showId);
-      await this.auth.requireShowAccess(show, accountId, ['SHOW_STAFF', 'OFFICER']);
+      await this.auth.requireShowAccess(show, accountId, ['SHOW_PARTICIPANT', 'OFFICER']);
       return show;
     });
   }

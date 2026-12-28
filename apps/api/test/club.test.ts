@@ -1,5 +1,4 @@
-// UC-02 and UC-30 without a database: who may change members, the president, officer and last-lead
-// rules, member order, value formats, school emails and application decisions.
+// UC-02 and UC-30 without a database: who may change members, the president and officer rules, member order, value formats, school emails and application decisions.
 // test/db/club.test.ts and test/db/club-application.test.ts cover the routes against PostgreSQL, races included.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -10,7 +9,6 @@ import {
   isOfficer,
   mayAct,
   setRoleRefusal,
-  showsLedOnlyBy,
   type ClubRoleName,
 } from '../src/auth/domain/club-roles.js';
 import { isSchoolEmail } from '../src/auth/domain/school-email.js';
@@ -52,20 +50,6 @@ test('R38: the president hands over only to an officer', () => {
 test('R39: expelling reaches members only; an officer is taken back first', () => {
   assert.equal(expelRefusal('OFFICER'), 'TARGET_IS_OFFICER');
   assert.equal(expelRefusal('MEMBER'), undefined);
-});
-
-test('R3: the shows the account leads alone, in identifier order', () => {
-  const leads = [
-    { showId: 's3', accountId: 'me' },
-    { showId: 's1', accountId: 'me' },
-    { showId: 's2', accountId: 'me' },
-    { showId: 's2', accountId: 'other' },
-  ];
-  assert.deepEqual(showsLedOnlyBy('me', leads), ['s1', 's3']);
-  assert.deepEqual(showsLedOnlyBy('me', leads.filter((lead) => lead.showId === 's2')), []);
-  assert.deepEqual(showsLedOnlyBy('me', []), []);
-  // A show this account does not lead is never its last-lead show.
-  assert.deepEqual(showsLedOnlyBy('me', [{ showId: 's4', accountId: 'other' }]), []);
 });
 
 test('members list the president, then officers, then members, each by Korean name and account', () => {

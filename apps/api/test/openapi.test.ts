@@ -51,7 +51,7 @@ const fieldsHiddenFromAttendees = [
   'issuedCount', 'canceledCount', 'checkedInCount', 'noShowRate', 'visitCount', 'bookingCount',
   'photoPublicConsent', 'bioPublicConsent', 'photoKey', 'posterKey', 'checkedInAt', 'gateName',
 ];
-const roles = new Set(['ACCOUNT', 'CLUB_MEMBER', 'PRESIDENT', 'OFFICER', 'SHOW_STAFF', 'LEAD', 'STAGE_MANAGER', 'DOOR_STAFF']);
+const roles = new Set(['ACCOUNT', 'CLUB_MEMBER', 'PRESIDENT', 'OFFICER', 'SHOW_PARTICIPANT', 'LEAD', 'STAFF', 'ARTIST']);
 const accountBootstrap = new Set(['requestAccountVerification', 'confirmAccountVerification', 'createAccount', 'login']);
 
 function refName(ref: string, kind: 'schemas' | 'responses'): string {
@@ -162,6 +162,23 @@ test('admin operations require a session and the STAGE admin role only', () => {
     assert.deepEqual(op['x-stage-roles'], ['STAGE_ADMIN'], key);
   }
   for (const { key, op } of studioOperations) assert.ok(!op['x-stage-roles']?.includes('STAGE_ADMIN'), key);
+});
+
+// D10: live commands, corrections and the door are for the show lead and staff only. An officer takes
+// the staff role to do them, and an artist role does not open them.
+test('live commands and the door take the lead or staff role and nothing else', () => {
+  const dayOf = ['startSegment', 'endSegment', 'skipSegment', 'correctLiveLog', 'checkInTicket', 'issueWalkIn', 'recordManualEntry'];
+  const found = studioOperations.filter(({ op }) => dayOf.includes(op.operationId));
+  assert.deepEqual(found.map(({ op }) => op.operationId).sort(), [...dayOf].sort());
+  for (const { key, op } of found) assert.deepEqual([...(op['x-stage-roles'] ?? [])].sort(), ['LEAD', 'STAFF'], key);
+});
+
+// R3: the lead is changed by the president and never given or taken back as a participant role.
+test('participant role paths take STAFF or ARTIST and the lead has its own route', () => {
+  const path = spec.paths['/studio/shows/{showId}/participants/{accountId}/roles/{role}'];
+  assert.ok(path?.put && path.delete);
+  assert.deepEqual(spec.components.schemas.ParticipantRole?.enum, ['STAFF', 'ARTIST']);
+  assert.deepEqual(spec.paths['/studio/shows/{showId}/lead']?.put?.['x-stage-roles'], ['PRESIDENT']);
 });
 
 test('every path belongs to the attendee, studio or admin API', () => {

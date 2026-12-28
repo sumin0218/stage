@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
-import { accounts, clubMembers, clubRole, showRole, showStaff } from './auth.schema.js';
+import { accounts, clubMembers, clubRole, showParticipants, showRole } from './auth.schema.js';
+import type { ParticipantRole } from './domain/show-roles.js';
 
 export type ClubRole = (typeof clubRole.enumValues)[number];
 export type ShowRole = (typeof showRole.enumValues)[number];
@@ -22,7 +23,7 @@ const memberColumns = {
   createdAt: clubMembers.createdAt,
 };
 
-// Club memberships and show roles. auth owns club_members and show_staff
+// Club memberships and show roles. auth owns club_members and show_participants
 // (docs/architecture/contexts.md, 컨텍스트 목록); club and show ask through the auth facade.
 @Injectable()
 export class MembershipRepository {
@@ -39,18 +40,18 @@ export class MembershipRepository {
   showRolesOf(accountId: string): Promise<{ showId: string; clubId: string; role: ShowRole }[]> {
     return this.transactions
       .executor()
-      .select({ showId: showStaff.showId, clubId: showStaff.clubId, role: showStaff.role })
-      .from(showStaff)
-      .where(eq(showStaff.accountId, accountId));
+      .select({ showId: showParticipants.showId, clubId: showParticipants.clubId, role: showParticipants.role })
+      .from(showParticipants)
+      .where(eq(showParticipants.accountId, accountId));
   }
 
   // The account's roles in one show. Roles in other shows are left out.
   async rolesInShow(showId: string, accountId: string): Promise<ShowRole[]> {
     const rows = await this.transactions
       .executor()
-      .select({ role: showStaff.role })
-      .from(showStaff)
-      .where(and(eq(showStaff.showId, showId), eq(showStaff.accountId, accountId)));
+      .select({ role: showParticipants.role })
+      .from(showParticipants)
+      .where(and(eq(showParticipants.showId, showId), eq(showParticipants.accountId, accountId)));
     return rows.map((row) => row.role);
   }
 
@@ -110,7 +111,7 @@ export class MembershipRepository {
       .execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`club_members:${clubId}`}, 0))`);
   }
 
-  // Locks one member's row. 'update' also waits out and then blocks show_staff inserts that point at
+  // Locks one member's row. 'update' also waits out and then blocks show_participants inserts that point at
   // it, so no show role can be granted to a member while it is being expelled (R4). 'no key update'
   // changes the role and does not block those inserts, whose foreign key check takes FOR KEY SHARE.
   async lockMember(clubId: string, accountId: string, strength: 'update' | 'no key update'): Promise<ClubRole | undefined> {
@@ -134,8 +135,43 @@ export class MembershipRepository {
     return row;
   }
 
+  // A role the account already holds in the show stays as it is: show_participants_pkey decides.
+  // A second lead is refused by show_participants_show_id_key (R3).
   async insertShowRole(showId: string, clubId: string, accountId: string, role: ShowRole): Promise<void> {
-    await this.transactions.executor().insert(showStaff).values({ showId, clubId, accountId, role });
+    await this.transactions
+      .executor()
+      .insert(showParticipants)
+      .values({ showId, clubId, accountId, role })
+      .onConflictDoNothing({ target: [showParticipants.showId, showParticipants.accountId, showParticipants.role] });
+  }
+
+  async deleteShowRole(showId: string, accountId: string, role: ShowRole): Promise<void> {
+    await this.transactions
+      .executor()
+      .delete(showParticipants)
+      .where(and(eq(showParticipants.showId, showId), eq(showParticipants.accountId, accountId), eq(showParticipants.role, role)));
+  }
+
+  // The club that runs the show, read from its lead row: every show has exactly one (R3), so no lead
+  // means no show. auth answers show participant routes without calling show
+  // (docs/architecture/contexts.md, 유스케이스 배정).
+  async clubOfShow(showId: string): Promise<{ clubId: string; leadId: string } | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .select({ clubId: showParticipants.clubId, leadId: showParticipants.accountId })
+      .from(showParticipants)
+      .where(and(eq(showParticipants.showId, showId), eq(showParticipants.role, 'LEAD')));
+    return row;
+  }
+
+  // Every role in the show with the holder's real name and email, one row per role.
+  participantRoles(showId: string): Promise<ParticipantRole[]> {
+    return this.transactions
+      .executor()
+      .select({ accountId: showParticipants.accountId, email: accounts.email, name: accounts.name, role: showParticipants.role })
+      .from(showParticipants)
+      .innerJoin(accounts, eq(accounts.id, showParticipants.accountId))
+      .where(eq(showParticipants.showId, showId));
   }
 
   async updateRole(clubId: string, accountId: string, role: ClubRole): Promise<void> {
@@ -157,31 +193,19 @@ export class MembershipRepository {
   async ledShows(clubId: string, accountId: string): Promise<string[]> {
     const rows = await this.transactions
       .executor()
-      .select({ showId: showStaff.showId })
-      .from(showStaff)
-      .where(and(eq(showStaff.clubId, clubId), eq(showStaff.accountId, accountId), eq(showStaff.role, 'LEAD')));
+      .select({ showId: showParticipants.showId })
+      .from(showParticipants)
+      .where(and(eq(showParticipants.clubId, clubId), eq(showParticipants.accountId, accountId), eq(showParticipants.role, 'LEAD')));
     return rows.map((row) => row.showId);
-  }
-
-  // The leads of these shows, locked in show then account order (R3, docs/domain/aggregates.md 잠금 순서).
-  async lockLeads(showIds: readonly string[]): Promise<{ showId: string; accountId: string }[]> {
-    if (showIds.length === 0) return [];
-    return this.transactions
-      .executor()
-      .select({ showId: showStaff.showId, accountId: showStaff.accountId })
-      .from(showStaff)
-      .where(and(inArray(showStaff.showId, [...showIds]), eq(showStaff.role, 'LEAD')))
-      .orderBy(asc(showStaff.showId), asc(showStaff.accountId))
-      .for('no key update');
   }
 
   // Every show role the account holds in the club's shows (R4).
   async deleteShowRoles(clubId: string, accountId: string): Promise<number> {
     const rows = await this.transactions
       .executor()
-      .delete(showStaff)
-      .where(and(eq(showStaff.clubId, clubId), eq(showStaff.accountId, accountId)))
-      .returning({ showId: showStaff.showId });
+      .delete(showParticipants)
+      .where(and(eq(showParticipants.clubId, clubId), eq(showParticipants.accountId, accountId)))
+      .returning({ showId: showParticipants.showId });
     return rows.length;
   }
 }

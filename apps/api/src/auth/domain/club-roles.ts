@@ -1,4 +1,4 @@
-// Club role rules for member changes (UC-02, R2, R3, R38, R39). The service takes the club's member
+// Club role rules for member changes (UC-02, R2, R38, R39). The service takes the club's member
 // lock, reads the roles and passes them in. No Nest, Drizzle or pg here.
 
 export type ClubRoleName = 'PRESIDENT' | 'OFFICER' | 'MEMBER';
@@ -32,24 +32,6 @@ export function expelRefusal(target: ClubRoleName): RoleRefusal | undefined {
 // The president hands over only to an officer (R38). The president itself is not an officer here.
 export function handOverRefusal(target: ClubRoleName): RoleRefusal | undefined {
   return target === 'OFFICER' ? undefined : 'TARGET_NOT_OFFICER';
-}
-
-// The shows where accountId is the only lead, in identifier order (R3, LAST_LEAD showIds).
-// leads are the LEAD rows of every show the account leads, as locked by this request.
-export function showsLedOnlyBy(
-  accountId: string,
-  leads: readonly { showId: string; accountId: string }[],
-): string[] {
-  const byShow = new Map<string, Set<string>>();
-  for (const lead of leads) {
-    const accounts = byShow.get(lead.showId) ?? new Set<string>();
-    accounts.add(lead.accountId);
-    byShow.set(lead.showId, accounts);
-  }
-  return [...byShow]
-    .filter(([, accounts]) => accounts.size === 1 && accounts.has(accountId))
-    .map(([showId]) => showId)
-    .sort();
 }
 
 const names = new Intl.Collator('ko');

@@ -11,7 +11,7 @@ import { createApp } from '../../src/app.js';
 import { AuthFacade } from '../../src/auth/auth.facade.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
-import { accounts, accountSessions, clubMembers, clubs, cueSheets, shows, showStaff } from '../../src/database/schema.js';
+import { accounts, accountSessions, clubMembers, clubs, cueSheets, shows, showParticipants } from '../../src/database/schema.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { ShowService } from '../../src/show/show.service.js';
 
@@ -123,14 +123,14 @@ async function createShow(clubId: string, who: Staff, values: object = {}) {
 
 async function staffOf(showId: string) {
   const rows = await db()
-    .select({ accountId: showStaff.accountId, role: showStaff.role })
-    .from(showStaff)
-    .where(eq(showStaff.showId, showId));
+    .select({ accountId: showParticipants.accountId, role: showParticipants.role })
+    .from(showParticipants)
+    .where(eq(showParticipants.showId, showId));
   return rows.map((row) => `${row.accountId}:${row.role}`).sort();
 }
 
-async function grant(showId: string, clubId: string, who: Staff, role: 'LEAD' | 'STAGE_MANAGER' | 'DOOR_STAFF') {
-  await db().insert(showStaff).values({ showId, clubId, accountId: who.accountId, role });
+async function grant(showId: string, clubId: string, who: Staff, role: 'LEAD' | 'STAFF' | 'ARTIST') {
+  await db().insert(showParticipants).values({ showId, clubId, accountId: who.accountId, role });
 }
 
 // Publishing is UC-07's; these tests set the state the way it will.
@@ -216,6 +216,37 @@ test('UC-04: the president makes a draft show with an empty cue sheet and become
   });
 });
 
+test('UC-04 step 3: the president names a member as the lead; a non-member is 422 and nothing is made', async () => {
+  await rolledBack(async () => {
+    const maker = await staff('동아리 대표');
+    const member = await staff('부원');
+    const outsider = await staff('바깥');
+    const clubId = await club(maker, member);
+    await club(outsider);
+
+    const show = await createShow(clubId, maker, { leadAccountId: member.accountId });
+    // The member leads the show alone; the president is an officer of it, not a participant (D9).
+    assert.deepEqual(await staffOf(show.showId), [`${member.accountId}:LEAD`]);
+    const memberMe = (await call('GET', '/studio/me', member)).json() as { shows: { showId: string; roles: string[] }[] };
+    assert.deepEqual(memberMe.shows.map((s) => `${s.showId}:${s.roles.join()}`), [`${show.showId}:LEAD`]);
+    // Naming the president is the same as naming nobody.
+    const own = await createShow(clubId, maker, { leadAccountId: maker.accountId });
+    assert.deepEqual(await staffOf(own.showId), [`${maker.accountId}:LEAD`]);
+
+    const slug = `nope-${hex()}`;
+    for (const leadAccountId of [outsider.accountId, '01890000-0000-7000-8000-000000000000']) {
+      const payload = { slug, name: '공연', ticketingMode: 'NONE', leadAccountId };
+      expectProblem(await call('POST', showsUrl(clubId), maker, payload), 422, 'NOT_CLUB_MEMBER');
+    }
+    expectProblem(
+      await call('POST', showsUrl(clubId), maker, { slug, name: '공연', ticketingMode: 'NONE', leadAccountId: 'nobody' }),
+      400,
+      'VALIDATION_FAILED',
+    );
+    assert.equal((await db().select().from(shows).where(and(eq(shows.clubId, clubId), eq(shows.slug, slug)))).length, 0);
+  });
+});
+
 test('R8: a slug in use in the club is 409 ALREADY_EXISTS on slug; another club may use it', async () => {
   await rolledBack(async () => {
     const owner = await staff('가람');
@@ -277,28 +308,30 @@ test('only the president makes shows in its club; an unknown club is 404', async
   });
 });
 
-test('a show is read by its show staff and the officers of its club, and roles are read on every request', async () => {
+test('a show is read by its participants and the officers of its club, and roles are read on every request', async () => {
   await rolledBack(async () => {
     const lead = await staff('가람');
     const door = await staff('나래');
     const officer = await staff('다온');
     const member = await staff('라온');
+    const artist = await staff('마루');
     const stranger = await staff('바깥');
-    const clubId = await club(lead, door, officer, member);
+    const clubId = await club(lead, door, officer, member, artist);
     await promote(clubId, lead, officer);
     const strangerClub = await club(stranger);
     const show = await createShow(clubId, lead);
     const other = await createShow(clubId, lead);
-    await grant(show.showId, clubId, door, 'DOOR_STAFF');
-    await grant(other.showId, clubId, member, 'LEAD');
+    await grant(show.showId, clubId, door, 'STAFF');
+    await grant(show.showId, clubId, artist, 'ARTIST');
+    await grant(other.showId, clubId, member, 'STAFF');
     const theirs = await createShow(strangerClub, stranger);
 
-    for (const who of [lead, door, officer]) {
+    for (const who of [lead, door, artist, officer]) {
       const read = await call('GET', showUrl(show.showId), who);
       assert.equal(read.statusCode, 200, read.body);
       assert.equal((read.json() as StudioShow).slug, show.slug);
     }
-    // A club member without a role here, the lead of another show in the same club, and the
+    // A club member without a role here, the staff of another show in the same club, and the
     // president of another club have no access to this show.
     expectProblem(await call('GET', showUrl(show.showId), member), 403, 'FORBIDDEN');
     expectProblem(await call('GET', showUrl(other.showId), door), 403, 'FORBIDDEN');
@@ -307,7 +340,7 @@ test('a show is read by its show staff and the officers of its club, and roles a
     expectProblem(await call('GET', showUrl('01890000-0000-7000-8000-000000000000'), lead), 404, 'NOT_FOUND');
 
     // Taking the role back blocks the next request; the session is the same.
-    await db().delete(showStaff).where(and(eq(showStaff.showId, show.showId), eq(showStaff.accountId, door.accountId)));
+    await db().delete(showParticipants).where(and(eq(showParticipants.showId, show.showId), eq(showParticipants.accountId, door.accountId)));
     expectProblem(await call('GET', showUrl(show.showId), door), 403, 'FORBIDDEN');
     const demoted = await call('PATCH', `/studio/clubs/${clubId}/members/${officer.accountId}`, lead, { role: 'MEMBER' });
     assert.equal(demoted.statusCode, 200, demoted.body);
@@ -325,7 +358,7 @@ test('the lead and the club\'s officers change the sent fields only; other show 
     await promote(clubId, lead, officer);
     await club(stranger);
     const show = await createShow(clubId, lead, { startsAt: '2027-03-14T19:00:00+09:00', venueName: '학생회관' });
-    await grant(show.showId, clubId, stage, 'STAGE_MANAGER');
+    await grant(show.showId, clubId, stage, 'STAFF');
 
     const changed = await call('PATCH', showUrl(show.showId), lead, {
       name: '봄 정기공연',
@@ -427,7 +460,7 @@ async function removeCommitted() {
   const clubIds = made.clubs.splice(0);
   if (clubIds.length > 0) {
     const showIds = (await db().select({ id: shows.id }).from(shows).where(inArray(shows.clubId, clubIds))).map((row) => row.id);
-    await db().delete(showStaff).where(inArray(showStaff.clubId, clubIds));
+    await db().delete(showParticipants).where(inArray(showParticipants.clubId, clubIds));
     if (showIds.length > 0) await db().delete(cueSheets).where(inArray(cueSheets.showId, showIds));
     await db().delete(shows).where(inArray(shows.clubId, clubIds));
     await db().delete(clubMembers).where(inArray(clubMembers.clubId, clubIds));
@@ -450,7 +483,7 @@ async function showsMissingLeadOrCueSheet(clubIds: string[]) {
     SELECT s.id
     FROM shows AS s
     WHERE s.club_id IN ${clubIds}
-      AND (NOT EXISTS (SELECT 1 FROM show_staff AS st WHERE st.show_id = s.id AND st.role = 'LEAD')
+      AND (NOT EXISTS (SELECT 1 FROM show_participants AS p WHERE p.show_id = s.id AND p.role = 'LEAD')
         OR NOT EXISTS (SELECT 1 FROM cue_sheets AS c WHERE c.show_id = s.id))`);
   return result.rows;
 }
@@ -550,7 +583,7 @@ test('R3: a hand-over waiting behind a show it makes goes through, and the show 
       ticketingMode: 'NONE',
       startsAt: null,
       venueName: null,
-    });
+    }, null);
     showId = show.showId;
   });
   const handOver = call('POST', handOverUrl(clubId, next.accountId), owner);
@@ -574,7 +607,7 @@ test('making a show and handing over at once: the show is made before the hand-o
     ]);
     const outcome = `${create.statusCode} ${handOver.statusCode}`;
     assert.ok(outcome === '201 200' || outcome === '403 200', `round ${round}: ${outcome} ${create.body} ${handOver.body}`);
-    const roles = await db().select().from(showStaff).where(eq(showStaff.accountId, owner.accountId));
+    const roles = await db().select().from(showParticipants).where(eq(showParticipants.accountId, owner.accountId));
     assert.equal(roles.length, create.statusCode === 201 ? 1 : 0, `round ${round}`);
   }
   assert.deepEqual(await showsMissingLeadOrCueSheet(made.clubs), []);

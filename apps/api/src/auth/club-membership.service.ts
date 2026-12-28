@@ -8,7 +8,6 @@ import {
   handOverRefusal,
   mayAct,
   setRoleRefusal,
-  showsLedOnlyBy,
   type RoleRefusal,
 } from './domain/club-roles.js';
 import { MembershipRepository, type ClubRole, type MemberRow } from './membership.repository.js';
@@ -82,19 +81,19 @@ export class ClubMembershipService {
     });
   }
 
-  // An officer expels a member (R39). Expelling takes back every show role the account holds in the
-  // club's shows in the same transaction (R4); the account and the records it left stay (UC-02 step 5).
+  // An officer expels a member (R39). A show lead is not expelled (R3): the president names another
+  // lead first. Expelling takes back every other show role the account holds in the club's shows in
+  // the same transaction (R4); the account and the records it left stay (UC-02 step 5).
   expel(clubId: string, actorId: string, accountId: string): Promise<void> {
     return this.transactions.run(async () => {
-      // Lock order: the club's member lock, then the member, then the leads of its shows by show
-      // (docs/domain/aggregates.md, 잠금 순서). FOR UPDATE on the member also waits out and blocks
-      // show role inserts that point at it.
+      // Lock order: the club's member lock, then the member (docs/domain/aggregates.md, 잠금 순서).
+      // Lead changes and role grants take the same member lock, so the leads read next are final.
+      // FOR UPDATE on the member also waits out and blocks show role inserts that point at it.
       await this.lockAs(clubId, actorId, 'OFFICER');
       await this.target(clubId, accountId, 'update', expelRefusal);
 
-      const leads = await this.memberships.lockLeads(await this.memberships.ledShows(clubId, accountId));
-      const showIds = showsLedOnlyBy(accountId, leads);
-      if (showIds.length > 0) throw new AppError('LAST_LEAD', { showIds });
+      const showIds = (await this.memberships.ledShows(clubId, accountId)).sort();
+      if (showIds.length > 0) throw new AppError('TARGET_IS_LEAD', { showIds });
 
       await this.memberships.deleteShowRoles(clubId, accountId);
       await this.memberships.deleteMember(clubId, accountId);
@@ -109,7 +108,8 @@ export class ClubMembershipService {
 
   // Waits for the club's earlier member changes, then reads the acting account's role. An account
   // without the needed role is refused, whether it never had it or lost it while this request waited.
-  private async lockAs(clubId: string, actorId: string, needs: 'OFFICER' | 'PRESIDENT'): Promise<void> {
+  // Show participant changes take the same lock (UC-05).
+  async lockAs(clubId: string, actorId: string, needs: 'OFFICER' | 'PRESIDENT'): Promise<void> {
     await this.memberships.lockClubMembers(clubId);
     if (!mayAct(await this.memberships.roleIn(clubId, actorId), needs)) throw new AppError('FORBIDDEN');
   }

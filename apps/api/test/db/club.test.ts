@@ -11,7 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import { createApp } from '../../src/app.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
-import { accounts, accountSessions, clubMembers, clubs, shows, showStaff } from '../../src/database/schema.js';
+import { accounts, accountSessions, clubMembers, clubs, shows, showParticipants } from '../../src/database/schema.js';
 import { MembershipRepository } from '../../src/auth/membership.repository.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
@@ -63,7 +63,7 @@ async function staff(name: string): Promise<Staff> {
   return { accountId: row.id, email, name, token };
 }
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 function call(method: Method, url: string, who: Staff, payload?: object) {
   return app.inject({ method, url, payload, headers: { authorization: `Bearer ${who.token}` } });
 }
@@ -96,15 +96,15 @@ async function show(clubId: string, slug = `show-${hex()}`) {
   return row.id;
 }
 
-async function grant(showId: string, clubId: string, who: Staff, ...roles: ('LEAD' | 'STAGE_MANAGER' | 'DOOR_STAFF')[]) {
-  await db().insert(showStaff).values(roles.map((role) => ({ showId, clubId, accountId: who.accountId, role })));
+async function grant(showId: string, clubId: string, who: Staff, ...roles: ('LEAD' | 'STAFF' | 'ARTIST')[]) {
+  await db().insert(showParticipants).values(roles.map((role) => ({ showId, clubId, accountId: who.accountId, role })));
 }
 
 async function rolesOf(who: Staff) {
   const rows = await db()
-    .select({ showId: showStaff.showId, role: showStaff.role })
-    .from(showStaff)
-    .where(eq(showStaff.accountId, who.accountId));
+    .select({ showId: showParticipants.showId, role: showParticipants.role })
+    .from(showParticipants)
+    .where(eq(showParticipants.accountId, who.accountId));
   return rows.map((row) => `${row.showId}:${row.role}`).sort();
 }
 
@@ -362,9 +362,10 @@ test('R4: expelling a member takes back its roles in this club\'s shows only and
     const spring = await show(club.clubId);
     const winter = await show(club.clubId);
     const elsewhere = await show(otherClub.clubId);
-    await grant(spring, club.clubId, member, 'STAGE_MANAGER', 'DOOR_STAFF');
-    await grant(winter, club.clubId, owner, 'LEAD');
-    await grant(winter, club.clubId, member, 'LEAD');
+    await grant(spring, club.clubId, owner, 'LEAD');
+    await grant(spring, club.clubId, member, 'STAFF', 'ARTIST');
+    await grant(winter, club.clubId, owner, 'LEAD', 'STAFF');
+    await grant(winter, club.clubId, member, 'STAFF');
     await grant(elsewhere, otherClub.clubId, member, 'LEAD');
 
     const removed = await call('DELETE', memberUrl(club.clubId, member.accountId), owner);
@@ -372,7 +373,7 @@ test('R4: expelling a member takes back its roles in this club\'s shows only and
     assert.equal(removed.body, '');
 
     assert.deepEqual(await rolesOf(member), [`${elsewhere}:LEAD`]);
-    assert.deepEqual(await rolesOf(owner), [`${winter}:LEAD`]);
+    assert.deepEqual(await rolesOf(owner), [`${spring}:LEAD`, `${winter}:LEAD`, `${winter}:STAFF`].sort());
     const left = await db().select().from(clubMembers).where(eq(clubMembers.accountId, member.accountId));
     assert.deepEqual(left.map((row) => row.clubId), [otherClub.clubId]);
     // The account stays and still signs in; its home lists what is left.
@@ -386,31 +387,33 @@ test('R4: expelling a member takes back its roles in this club\'s shows only and
   });
 });
 
-test('R3: the last lead of a show is not expelled; LAST_LEAD names those shows and nothing changes', async () => {
+test('R3: a show lead is not expelled; TARGET_IS_LEAD names those shows and nothing changes', async () => {
   await rolledBack(async () => {
     const owner = await staff('손수민');
     const member = await staff('가람');
     const club = await createClub(owner);
     await addMember(club.clubId, owner, member);
-    const [first, second, shared] = [await show(club.clubId), await show(club.clubId), await show(club.clubId)];
-    await grant(first, club.clubId, member, 'LEAD', 'DOOR_STAFF');
+    const [first, second, third] = [await show(club.clubId), await show(club.clubId), await show(club.clubId)];
+    await grant(first, club.clubId, member, 'LEAD', 'STAFF');
     await grant(second, club.clubId, member, 'LEAD');
-    await grant(shared, club.clubId, member, 'LEAD');
-    await grant(shared, club.clubId, owner, 'LEAD');
+    await grant(third, club.clubId, owner, 'LEAD');
+    await grant(third, club.clubId, member, 'ARTIST');
     const before = await rolesOf(member);
 
     const refused = await call('DELETE', memberUrl(club.clubId, member.accountId), owner);
-    const problem = expectProblem(refused, 409, 'LAST_LEAD');
+    const problem = expectProblem(refused, 409, 'TARGET_IS_LEAD');
     assert.deepEqual(problem.showIds, [first, second].sort());
     assert.deepEqual(await rolesOf(member), before);
     assert.equal((await call('GET', clubUrl(club.clubId), member)).statusCode, 200);
 
-    // Once each of those shows has another lead (UC-05), the member can go.
-    await grant(first, club.clubId, owner, 'LEAD');
-    const still = expectProblem(await call('DELETE', memberUrl(club.clubId, member.accountId), owner), 409, 'LAST_LEAD');
+    // Once the president names another lead of each show (UC-05), the member can go.
+    const changed = await call('PUT', `/studio/shows/${first}/lead`, owner, { accountId: owner.accountId });
+    assert.equal(changed.statusCode, 200, changed.body);
+    const still = expectProblem(await call('DELETE', memberUrl(club.clubId, member.accountId), owner), 409, 'TARGET_IS_LEAD');
     assert.deepEqual(still.showIds, [second]);
-    await grant(second, club.clubId, owner, 'LEAD');
+    assert.equal((await call('PUT', `/studio/shows/${second}/lead`, owner, { accountId: owner.accountId })).statusCode, 200);
     assert.equal((await call('DELETE', memberUrl(club.clubId, member.accountId), owner)).statusCode, 204);
+    // The staff and artist roles the lead change left went with the expel (R4).
     assert.deepEqual(await rolesOf(member), []);
   });
 });
@@ -437,7 +440,7 @@ async function removeCommitted() {
     ...(await db().select({ id: clubs.id }).from(clubs).where(sql`${clubs.slug} LIKE 'uc02-race-%'`)).map((row) => row.id),
   ];
   if (clubIds.length > 0) {
-    await db().delete(showStaff).where(inArray(showStaff.clubId, clubIds));
+    await db().delete(showParticipants).where(inArray(showParticipants.clubId, clubIds));
     await db().delete(shows).where(inArray(shows.clubId, clubIds));
     await db().delete(clubMembers).where(inArray(clubMembers.clubId, clubIds));
     await db().delete(clubs).where(inArray(clubs.id, clubIds));

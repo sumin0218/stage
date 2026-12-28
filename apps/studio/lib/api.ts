@@ -13,6 +13,8 @@ export type ClubMember = Schemas["ClubMember"];
 export type ClubRole = Schemas["ClubRole"];
 export type StudioShow = Schemas["StudioShow"];
 export type ShowRole = Schemas["ShowRole"];
+export type ParticipantRole = Schemas["ParticipantRole"];
+export type ShowParticipant = Schemas["ShowParticipant"];
 export type ShowStatus = Schemas["ShowStatus"];
 export type TicketingMode = Schemas["TicketingMode"];
 export type MyClubApplication = Schemas["MyClubApplication"];
@@ -28,9 +30,15 @@ export type ApiResult<T> =
   | { ok: true; status: number; data: T }
   | { ok: false; status: number; problem: StudioProblem; retryAfter?: number };
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 const baseUrl = () => process.env.STAGE_API_URL ?? "http://127.0.0.1:8080";
+
+// Path segments come from the page address and from arguments that server actions get back from the
+// browser. Callers encode each one, which keeps "/", "?" and "#" out, but "." and ".." stay as they are
+// and URL parsing would follow them to another API path, as it does "%2e". Such a path is not sent.
+const dotSegment = /^(?:\.|%2e){1,2}$/i;
+const hasDotSegment = (path: string) => path.split(/[?#]/)[0]!.split("/").some((segment) => dotSegment.test(segment));
 
 function failure(code: ErrorCode, status: number, retryAfter?: number): ApiResult<never> {
   return { ok: false, status, problem: { code, title: "", status }, retryAfter };
@@ -48,6 +56,8 @@ export async function callApi<T>(
   // addresses in its TRUST_PROXY, so the proxy in front of the studio has to set it.
   const forwardedFor = (await headers()).get("x-forwarded-for");
   if (forwardedFor) requestHeaders["x-forwarded-for"] = forwardedFor;
+
+  if (hasDotSegment(path)) return failure("VALIDATION_FAILED", 400);
 
   let response: Response;
   try {

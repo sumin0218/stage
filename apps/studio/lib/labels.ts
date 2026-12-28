@@ -3,11 +3,7 @@ import type { ClubApplicationStatus, ClubRole, ShowRole, ShowStatus, TicketingMo
 // Names of roles, states and modes as the studio shows them (docs/domain/glossary.md).
 export const clubRoles: Record<ClubRole, string> = { PRESIDENT: "대표", OFFICER: "임원진", MEMBER: "부원" };
 
-export const showRoles: Record<ShowRole, string> = {
-  LEAD: "공연 대표",
-  STAGE_MANAGER: "무대 담당",
-  DOOR_STAFF: "입장 담당",
-};
+export const showRoles: Record<ShowRole, string> = { LEAD: "공연 대표", STAFF: "스태프", ARTIST: "아티스트" };
 
 export const showStatuses: Record<ShowStatus, string> = { DRAFT: "작성 중", PUBLISHED: "게시", ENDED: "종료" };
 

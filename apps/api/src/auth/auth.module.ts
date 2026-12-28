@@ -13,13 +13,15 @@ import { MembershipRepository } from './membership.repository.js';
 import { SessionGuard } from './session.guard.js';
 import { SessionRepository } from './session.repository.js';
 import { SessionService } from './session.service.js';
+import { ShowParticipantController } from './show-participant.controller.js';
+import { ShowParticipantService } from './show-participant.service.js';
 import { StageAdminRepository } from './stage-admin.repository.js';
 import { AuthStudioController } from './studio.controller.js';
 import { VerificationRepository } from './verification.repository.js';
 
 @Module({
   imports: [NotificationModule],
-  controllers: [AuthStudioController],
+  controllers: [AuthStudioController, ShowParticipantController],
   providers: [
     AccountRepository,
     SessionRepository,
@@ -32,6 +34,7 @@ import { VerificationRepository } from './verification.repository.js';
     SessionService,
     ClubMembershipService,
     JoinLinkService,
+    ShowParticipantService,
     AuthFacade,
     { provide: LoginThrottle, useFactory: () => new LoginThrottle() },
     { provide: APP_GUARD, useClass: SessionGuard },
