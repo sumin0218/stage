@@ -26,7 +26,7 @@ export function ShowCards({ shows, clubs }: { shows: MyShow[]; clubs: Me["clubs"
   return (
     <ul className="show-cards">
       {shows.map((show) => {
-        const look = showLook(show.showId);
+        const look = showLook(show.showId, show.accentColor);
         const club = clubsById.get(show.clubId);
         return (
           <li key={show.showId} className={`show-card tone-${look.tone}`}>

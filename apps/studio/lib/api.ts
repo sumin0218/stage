@@ -12,6 +12,7 @@ export type Club = Schemas["Club"];
 export type ClubMember = Schemas["ClubMember"];
 export type ClubRole = Schemas["ClubRole"];
 export type StudioShow = Schemas["StudioShow"];
+export type ShowPage = Schemas["ShowPage"];
 export type ShowRole = Schemas["ShowRole"];
 export type ParticipantRole = Schemas["ParticipantRole"];
 export type ShowParticipant = Schemas["ShowParticipant"];

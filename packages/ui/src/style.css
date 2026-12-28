@@ -695,6 +695,15 @@ select:focus-visible {
   padding: 0;
 }
 
+.choices-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.choices-two > .field-hint,
+.choices-two > .field-error {
+  grid-column: 1 / -1;
+}
+
 .choice {
   display: flex;
   align-items: flex-start;
@@ -1250,6 +1259,161 @@ select:focus-visible {
 .confirm .button {
   min-height: 46px;
   font-size: 15px;
+}
+
+/* The show page (UC-07, UC-22): the show card, then dark sections like the member rows, so the
+   accent stays the one large color on the page. */
+
+.show-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.show-page-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.show-page-club {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.show-poster {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: var(--stroke) solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.page-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Text someone typed in a textarea: keep its line breaks. */
+.page-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.setlist,
+.performers {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setlist-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.setlist-item[data-status="SKIPPED"] .setlist-title {
+  text-decoration: line-through;
+}
+
+.setlist-position {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--on-bg);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.setlist-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setlist-title,
+.performer-name {
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.setlist-artists {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.setlist-time {
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.performer {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.performer .page-text {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.performer-photo {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+/* The studio over a preview: what the page is, outside the page itself. */
+.preview-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  border: var(--stroke) dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.preview-bar strong {
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.preview-bar p {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* A color choice: the swatch before the name, so the choice is not told by color alone. */
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  border: var(--stroke) solid var(--ink);
+  border-radius: 999px;
+  background: var(--swatch);
+  vertical-align: -3px;
 }
 
 /* Wider screens */

@@ -2,29 +2,11 @@
 import type { ReactNode } from "react";
 import logo from "./assets/stage-logo.png";
 import { Mascot, type MascotName } from "./mascots";
+import type { Tone } from "./show-look";
 
 export { Mascot, type MascotName };
-
-// The card colors of the design language (docs/design/README.md, 색). Black text stays above
-// 4.5:1 on every one of them.
-export type Tone = "yellow" | "pink" | "blue" | "red" | "green" | "purple";
-
-const showTones: Tone[] = ["yellow", "purple", "blue", "green", "pink", "red"];
-const scenes = ["day", "night", "dusk"] as const;
-export type Scene = (typeof scenes)[number];
-
-function hash(seed: string) {
-  let value = 0;
-  for (const char of seed) value = (value * 31 + char.charCodeAt(0)) >>> 0;
-  return value;
-}
-
-// A show keeps its card color and picture wherever it is listed, so both follow its id, not its
-// place in a list.
-export function showLook(seed: string): { tone: Tone; scene: Scene } {
-  const value = hash(seed);
-  return { tone: showTones[value % showTones.length], scene: scenes[Math.floor(value / showTones.length) % scenes.length] };
-}
+export { accentTones, ShowScene, showLook, type Scene, type Tone } from "./show-look";
+export { ShowPageView, type ShowPageData } from "./show-page";
 
 // The logo drawn for the dark page: white letters with the yellow A.
 export function Logo() {
@@ -92,17 +74,6 @@ export function ColorCard({
           {foot && <div className="card-foot" aria-hidden="true">{foot}</div>}
         </div>
       </section>
-    </div>
-  );
-}
-
-// The picture panel of a show card until shows have posters (UC-07).
-export function ShowScene({ scene }: { scene: Scene }) {
-  const mascot: MascotName = scene === "night" ? "speaker" : scene === "dusk" ? "ticket" : "mic";
-  return (
-    <div className={`show-scene scene-${scene}`} aria-hidden="true">
-      {scene === "night" && <span className="scene-moon" />}
-      <Mascot name={mascot} light={scene === "night"} className="scene-mascot" />
     </div>
   );
 }
