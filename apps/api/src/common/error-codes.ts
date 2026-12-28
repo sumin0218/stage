@@ -24,7 +24,7 @@ export const errorCatalog = {
   TARGET_IS_PRESIDENT: { status: 409, title: '대표는 해제하거나 방출할 수 없습니다. 대표는 넘기기로만 바뀝니다.' },
   TARGET_IS_OFFICER: { status: 409, title: '임원진은 방출할 수 없습니다. 먼저 부원으로 해제해 주세요.' },
   TARGET_NOT_OFFICER: { status: 409, title: '대표는 임원진에게만 넘길 수 있습니다.' },
-  LAST_LEAD: { status: 409, title: '마지막 공연 대표의 역할은 회수하거나 방출할 수 없습니다.' },
+  TARGET_IS_LEAD: { status: 409, title: '공연 대표는 방출할 수 없습니다. 먼저 공연 대표를 바꿔 주세요.' },
   ARTIST_IN_USE: { status: 409, title: '공연 기록이 남은 아티스트는 삭제할 수 없습니다.' },
   NOT_SCHOOL_EMAIL: { status: 422, title: '.ac.kr로 끝나는 학교 메일만 쓸 수 있습니다.' },
   APPLICATION_PENDING: { status: 409, title: '결정을 기다리는 동아리 등록 신청이 있습니다.' },
@@ -37,8 +37,7 @@ export const errorCatalog = {
   TICKETING_MODE_LOCKED: { status: 409, title: '게시한 뒤에는 예매 방식을 바꿀 수 없습니다.' },
   TICKETING_DISABLED: { status: 409, title: '예매가 없는 공연입니다.' },
   CUE_SHEET_VERSION_CONFLICT: { status: 409, title: '다른 사람이 먼저 큐시트를 저장했습니다.' },
-  SEGMENT_ORDER_LOCKED: { status: 409, title: '시작했거나 생략한 무대는 옮기거나 지울 수 없습니다.' },
-  LIVE_REORDER_REQUIRED: { status: 409, title: '진행이 시작된 공연은 진행 화면에서 순서를 바꿔 주세요.' },
+  SEGMENT_ORDER_LOCKED: { status: 409, title: '공연을 시작한 뒤에는 무대 순서를 바꾸거나 시작한 무대를 지울 수 없습니다.' },
   PERFORMER_NOT_FOUND: { status: 404, title: '이 공연에 출연하지 않는 아티스트입니다.' },
 
   // 실시간 진행

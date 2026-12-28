@@ -21,6 +21,7 @@ const showCreateRequest = z.object({
   ticketingMode,
   startsAt: startsAt.optional().transform((value) => value ?? null),
   venueName: venueName.optional().transform((value) => value ?? null),
+  leadAccountId: z.uuid().optional().transform((value) => value ?? null),
 });
 const showUpdateRequest = z
   .object({
@@ -37,8 +38,8 @@ const showUpdateRequest = z
   .refine((patch) => Object.values(patch).some((value) => value !== undefined), '바꿀 값을 하나 이상 보내 주세요.');
 const uuid = new ZodPipe(z.uuid());
 
-// GET /studio/me (UC-01) and shows (UC-04). Roles: CLUB_MEMBER for making a show, SHOW_STAFF for
-// reading it, LEAD for changing it (openapi.yaml x-stage-roles). The session guard has already
+// GET /studio/me (UC-01) and shows (UC-04). Roles: PRESIDENT for making a show, SHOW_PARTICIPANT or
+// OFFICER for reading it, LEAD or OFFICER for changing it (openapi.yaml x-stage-roles). The session guard has already
 // checked the session; the service checks the role in the database.
 @Controller('studio')
 export class ShowStudioController {
@@ -63,7 +64,8 @@ export class ShowStudioController {
     @Param('clubId', uuid) clubId: string,
     @Body(new ZodPipe(showCreateRequest)) body: z.output<typeof showCreateRequest>,
   ) {
-    return showResponse(await this.shows.create(clubId, account.accountId, body));
+    const { leadAccountId, ...values } = body;
+    return showResponse(await this.shows.create(clubId, account.accountId, values, leadAccountId));
   }
 
   @Get('shows/:showId')

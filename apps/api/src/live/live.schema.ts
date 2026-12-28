@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, integer, jsonb, pgEnum, pgTable, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, foreignKey, integer, pgEnum, pgTable, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { accounts } from '../auth/auth.schema.js';
 import { id, timestamptz } from '../database/columns.js';
 import { shows } from '../show/show.schema.js';
 
-export const liveLogKind = pgEnum('live_log_kind', ['START', 'END', 'SKIP', 'REORDER', 'CORRECTION']);
+// No REORDER: the order does not change during the show (D11).
+export const liveLogKind = pgEnum('live_log_kind', ['START', 'END', 'SKIP', 'CORRECTION']);
 
 // Append-only (R18). Triggers from migration 0001 reject UPDATE, DELETE and TRUNCATE.
 // segment_id and completed_segment_id have no foreign key so the log outlives a deleted segment.
@@ -19,8 +20,6 @@ export const liveLogs = pgTable(
     completedSegmentId: uuid(),
     effectiveAt: timestamptz(),
     correctsLogId: uuid(),
-    cueSheetVersion: integer(),
-    detail: jsonb(),
     actorAccountId: uuid().notNull(),
     recordedAt: timestamptz().notNull().defaultNow(),
   },
@@ -38,7 +37,6 @@ export const liveLogs = pgTable(
       'live_logs_kind_check',
       sql`(${t.kind} IN ('START', 'END') AND ${t.segmentId} IS NOT NULL AND ${t.effectiveAt} IS NOT NULL)
         OR (${t.kind} = 'SKIP' AND ${t.segmentId} IS NOT NULL)
-        OR (${t.kind} = 'REORDER' AND ${t.cueSheetVersion} IS NOT NULL AND ${t.detail} IS NOT NULL)
         OR (${t.kind} = 'CORRECTION' AND ${t.correctsLogId} IS NOT NULL)`,
     ),
     // A state-reverting correction (no effective_at) happens at most once per log (R20).

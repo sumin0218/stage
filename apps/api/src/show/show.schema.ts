@@ -46,7 +46,7 @@ export const shows = pgTable(
   (t) => [
     foreignKey({ name: 'shows_club_id_fkey', columns: [t.clubId], foreignColumns: [clubs.id] }),
     unique('shows_club_id_slug_key').on(t.clubId, t.slug),
-    // Target of show_staff (show_id, club_id), which keeps a show role inside the show's club (R4).
+    // Target of show_participants (show_id, club_id), which keeps a show role inside the show's club (R4).
     unique('shows_id_club_id_key').on(t.id, t.clubId),
     slugCheck('shows_slug_check', t.slug),
     check(

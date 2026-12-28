@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 큐시트 버전, 실시간 진행 화면의 규칙은 docs/architecture/api.md에 있다.
@@ -13,7 +13,7 @@ tags:
   - name: health
     description: 상태 확인
   - name: auth
-    description: 계정과 권한. 로그인, 이메일 인증, 공연 스태프
+    description: 계정과 권한. 로그인, 이메일 인증, 공연 대표와 공연 참여자
   - name: club
     description: 동아리, 구성원, 아티스트
   - name: show
@@ -653,11 +653,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
-  /studio/shows/{showId}/staff:
+  /studio/shows/{showId}/participants:
     get:
       tags: [auth]
-      operationId: listShowStaff
-      summary: 공연 스태프 목록
+      operationId: listShowParticipants
+      summary: 공연 참여자 목록
+      description: 공연 대표를 먼저, 그다음 본명 순으로 담는다. 한 계정의 공연 역할은 LEAD, STAFF, ARTIST 순이다(UC-05).
       security:
         - staffSession: []
       x-stage-roles: [OFFICER]
@@ -671,29 +672,73 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/ShowStaffMember'
+                  $ref: '#/components/schemas/ShowParticipant'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /studio/shows/{showId}/staff/{accountId}/roles/{role}:
+  /studio/shows/{showId}/lead:
+    put:
+      tags: [auth]
+      operationId: changeShowLead
+      summary: 공연 대표 바꾸기
+      description: |
+        대표만 바꾼다. 이전 공연 대표는 공연 대표 역할만 잃고 스태프와 아티스트 역할은 남는다.
+        이미 공연 대표인 계정이면 그대로 둔다(UC-05, R3, R38).
+      security:
+        - staffSession: []
+      x-stage-roles: [PRESIDENT]
+      parameters:
+        - $ref: '#/components/parameters/ShowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShowLeadRequest'
+      responses:
+        '200':
+          description: 바꾼 뒤의 공연 참여자 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ShowParticipant'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: NOT_CLUB_MEMBER
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /studio/shows/{showId}/participants/{accountId}/roles/{role}:
     put:
       tags: [auth]
       operationId: grantShowRole
-      summary: 공연 역할 주기
-      description: 이미 있는 역할이면 그대로 둔다(UC-05).
+      summary: 스태프나 아티스트 역할 주기
+      description: 그 동아리 구성원에게만 준다. 이미 있는 역할이면 그대로 둔다(UC-05, R4, D10).
       security:
         - staffSession: []
       x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/AccountId'
-        - $ref: '#/components/parameters/ShowRolePath'
+        - $ref: '#/components/parameters/ParticipantRolePath'
       responses:
         '204':
           description: 역할이 있다
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -709,29 +754,26 @@ paths:
     delete:
       tags: [auth]
       operationId: removeShowRole
-      summary: 공연 역할 회수
+      summary: 스태프나 아티스트 역할 회수
+      description: 없는 역할이면 그대로 둔다. 회수한 다음 요청부터 그 역할의 운영 경로가 막힌다(UC-05).
       security:
         - staffSession: []
       x-stage-roles: [OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/AccountId'
-        - $ref: '#/components/parameters/ShowRolePath'
+        - $ref: '#/components/parameters/ParticipantRolePath'
       responses:
         '204':
           description: 역할이 없다
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          description: LAST_LEAD
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
 
   # 운영 API: 동아리
   /studio/club-applications:
@@ -1021,7 +1063,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: TARGET_IS_PRESIDENT, TARGET_IS_OFFICER, LAST_LEAD
+          description: TARGET_IS_PRESIDENT, TARGET_IS_OFFICER, TARGET_IS_LEAD
           content:
             application/problem+json:
               schema:
@@ -1403,7 +1445,9 @@ paths:
       tags: [show]
       operationId: createShow
       summary: 공연 만들기
-      description: 대표만 만든다. 작성 중인 공연과 빈 큐시트를 만들고, 만든 대표를 공연 대표로 둔다(UC-04, D9).
+      description: |
+        대표만 만든다. 작성 중인 공연과 빈 큐시트를 만들고 leadAccountId의 구성원을 공연 대표로 둔다.
+        leadAccountId를 보내지 않으면 만든 대표가 공연 대표다(UC-04, D9).
       security:
         - staffSession: []
       x-stage-roles: [PRESIDENT]
@@ -1436,6 +1480,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: NOT_CLUB_MEMBER
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
   /studio/shows/{showId}:
     get:
       tags: [show]
@@ -1443,7 +1493,7 @@ paths:
       summary: 공연 정보
       security:
         - staffSession: []
-      x-stage-roles: [SHOW_STAFF, OFFICER]
+      x-stage-roles: [SHOW_PARTICIPANT, OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1510,7 +1560,7 @@ paths:
       description: 관객 공연 페이지와 같은 스키마로 돌려준다. 작성 중인 공연도 연다(UC-07).
       security:
         - staffSession: []
-      x-stage-roles: [SHOW_STAFF, OFFICER]
+      x-stage-roles: [SHOW_PARTICIPANT, OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1599,7 +1649,7 @@ paths:
       summary: 큐시트 조회
       security:
         - staffSession: []
-      x-stage-roles: [OFFICER, STAGE_MANAGER]
+      x-stage-roles: [OFFICER, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1622,10 +1672,11 @@ paths:
       description: |
         요청자가 본 큐시트 버전과 무대 전체를 보낸다. 배열 순서가 순번이고, segmentId가 없는 무대는 새 무대,
         보내지 않은 기존 무대는 삭제다. 버전이 최신이면 반영하고 하나 올린다(UC-06, R13, R14).
-        시작했거나 생략한 무대가 있으면 기존 무대의 앞뒤를 바꾸지 못한다(LIVE_REORDER_REQUIRED).
+        시작했거나 생략한 무대가 있으면 무대의 앞뒤를 바꾸지 못한다(SEGMENT_ORDER_LOCKED, D11).
+        스태프는 운영 전용 정보만 바꾼다. 무대를 더하거나 지우거나 순서, 제목, 출연, 예상 길이, 전환 시간을 바꾸면 FORBIDDEN이다.
       security:
         - staffSession: []
-      x-stage-roles: [OFFICER, STAGE_MANAGER]
+      x-stage-roles: [OFFICER, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       requestBody:
@@ -1650,7 +1701,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: CUE_SHEET_VERSION_CONFLICT(cueSheet), SEGMENT_ORDER_LOCKED, LIVE_REORDER_REQUIRED, INVALID_SHOW_STATUS
+          description: CUE_SHEET_VERSION_CONFLICT(cueSheet), SEGMENT_ORDER_LOCKED, INVALID_SHOW_STATUS
           content:
             application/problem+json:
               schema:
@@ -1671,7 +1722,7 @@ paths:
       description: 실시간 진행 화면의 스냅숏에 마지막 진행 이력 번호를 더했다. 진행 명령과 정정 요청에 담을 값이 있다.
       security:
         - staffSession: []
-      x-stage-roles: [LEAD, STAGE_MANAGER]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1697,7 +1748,7 @@ paths:
         요청자가 본 현재 무대가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-14, R12, R15).
       security:
         - staffSession: []
-      x-stage-roles: [STAGE_MANAGER]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/SegmentId'
@@ -1736,7 +1787,7 @@ paths:
       description: 공연 중인 무대를 완료로 바꾼다. 이미 완료면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14).
       security:
         - staffSession: []
-      x-stage-roles: [STAGE_MANAGER]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/SegmentId'
@@ -1767,7 +1818,7 @@ paths:
       description: 다음 무대를 생략으로 바꾼다. 이미 생략이면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14, D7, R15).
       security:
         - staffSession: []
-      x-stage-roles: [STAGE_MANAGER]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/SegmentId'
@@ -1790,45 +1841,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
-  /studio/shows/{showId}/segments/{segmentId}/reorder:
-    post:
-      tags: [live]
-      operationId: reorderSegment
-      summary: 공연 중 순서 변경
-      description: 시작하지 않은 무대를 옮기고 큐시트 버전을 올리며 진행 이력에 남긴다(UC-15, R13, R14, R19).
-      security:
-        - staffSession: []
-      x-stage-roles: [STAGE_MANAGER]
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-        - $ref: '#/components/parameters/SegmentId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SegmentReorderRequest'
-      responses:
-        '200':
-          description: 최신 진행 상태
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudioLiveStatus'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: CUE_SHEET_VERSION_CONFLICT(live), SEGMENT_ORDER_LOCKED, INVALID_SHOW_STATUS
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
   /studio/shows/{showId}/live-logs:
     get:
       tags: [live]
@@ -1837,7 +1849,7 @@ paths:
       description: 진행 이력 번호 순이다(UC-16).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD, STAGE_MANAGER]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -1865,7 +1877,7 @@ paths:
         요청자가 본 마지막 진행 이력 번호가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-16).
       security:
         - staffSession: []
-      x-stage-roles: [STAGE_MANAGER]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/LogId'
@@ -2212,7 +2224,7 @@ paths:
       summary: 입구 목록
       security:
         - staffSession: []
-      x-stage-roles: [LEAD, DOOR_STAFF]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -2234,7 +2246,7 @@ paths:
       tags: [checkin]
       operationId: createGate
       summary: 입구 만들기
-      description: 공연 대표가 공연 전에 입구를 나눠 둔다. 입장 담당은 입구를 고르기만 한다.
+      description: 공연 대표가 공연 전에 입구를 나눠 둔다. 스태프는 입구를 고르기만 한다.
       security:
         - staffSession: []
       x-stage-roles: [LEAD]
@@ -2277,7 +2289,7 @@ paths:
         입장 완료면 ALREADY_CHECKED_IN과 첫 입장 시각을 돌려준다(UC-17, D3, R29, R32, R33). 목표 응답 시간은 P95 300ms다(Q5).
       security:
         - staffSession: []
-      x-stage-roles: [DOOR_STAFF]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       requestBody:
@@ -2327,7 +2339,7 @@ paths:
         같은 요청 키로 다시 보내면 처음 발급한 티켓을 200으로 돌려준다(R31).
       security:
         - staffSession: []
-      x-stage-roles: [DOOR_STAFF]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -2377,7 +2389,7 @@ paths:
       summary: 수동 입장 목록
       security:
         - staffSession: []
-      x-stage-roles: [LEAD, DOOR_STAFF]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -2404,7 +2416,7 @@ paths:
         이미 입장 완료이거나 취소된 티켓은 바꾸지 않고 결과에 표시한다(UC-19, R34). 공연을 종료하기 전에 대조한다.
       security:
         - staffSession: []
-      x-stage-roles: [DOOR_STAFF]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       requestBody:
@@ -2478,7 +2490,7 @@ paths:
       description: 입구별·전체 입장 수와 현장 입장 잔량이다(UC-12).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD, DOOR_STAFF, OFFICER]
+      x-stage-roles: [LEAD, STAFF, OFFICER]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -2601,12 +2613,12 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/Slug'
-    ShowRolePath:
+    ParticipantRolePath:
       name: role
       in: path
       required: true
       schema:
-        $ref: '#/components/schemas/ShowRole'
+        $ref: '#/components/schemas/ParticipantRole'
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -2697,7 +2709,7 @@ components:
         - TARGET_IS_PRESIDENT
         - TARGET_IS_OFFICER
         - TARGET_NOT_OFFICER
-        - LAST_LEAD
+        - TARGET_IS_LEAD
         - ARTIST_IN_USE
         - NOT_SCHOOL_EMAIL
         - APPLICATION_PENDING
@@ -2709,7 +2721,6 @@ components:
         - TICKETING_DISABLED
         - CUE_SHEET_VERSION_CONFLICT
         - SEGMENT_ORDER_LOCKED
-        - LIVE_REORDER_REQUIRED
         - PERFORMER_NOT_FOUND
         - NOT_NEXT_SEGMENT
         - LIVE_STATE_CONFLICT
@@ -2805,7 +2816,7 @@ components:
               description: INVITE_QUOTA_EXCEEDED. 한도를 넘은 출연자
             showIds:
               type: array
-              description: LAST_LEAD. 그 계정이 마지막 공연 대표인 공연
+              description: TARGET_IS_LEAD. 그 계정이 공연 대표인 공연
               items:
                 type: string
                 format: uuid
@@ -2846,7 +2857,7 @@ components:
       enum: [SCHEDULED, LIVE, DONE, SKIPPED]
     LiveLogKind:
       type: string
-      enum: [START, END, SKIP, REORDER, CORRECTION]
+      enum: [START, END, SKIP, CORRECTION]
     TicketType:
       type: string
       enum: [GENERAL, PERFORMER_INVITE, GUEST_INVITE, WALK_IN]
@@ -2872,7 +2883,12 @@ components:
       enum: [PRESIDENT, OFFICER, MEMBER]
     ShowRole:
       type: string
-      enum: [LEAD, STAGE_MANAGER, DOOR_STAFF]
+      description: LEAD 공연 대표, STAFF 스태프, ARTIST 아티스트. 공연마다 공연 대표는 한 명이고, 스태프와 아티스트는 한 계정이 함께 받을 수 있다(R3, D10)
+      enum: [LEAD, STAFF, ARTIST]
+    ParticipantRole:
+      type: string
+      description: 임원진이 주고 회수하는 공연 역할. 공연 대표는 공연 대표 바꾸기로만 바뀐다
+      enum: [STAFF, ARTIST]
     ClubApplicationStatus:
       type: string
       description: PENDING 대기, APPROVED 승인, REJECTED 반려. 대기에서 한 번만 바뀐다(R44)
@@ -3391,8 +3407,17 @@ components:
           format: uuid
         name:
           type: string
-    ShowStaffMember:
+    ShowLeadRequest:
       type: object
+      required: [accountId]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+          description: 새 공연 대표. 그 동아리 구성원이다
+    ShowParticipant:
+      type: object
+      description: 공연 역할을 하나 이상 받은 구성원
       required: [accountId, email, name, roles]
       properties:
         accountId:
@@ -3402,6 +3427,7 @@ components:
           $ref: '#/components/schemas/Email'
         name:
           type: string
+          description: 본명
         roles:
           type: array
           minItems: 1
@@ -3725,6 +3751,10 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+        leadAccountId:
+          type: string
+          format: uuid
+          description: 공연 대표로 정할 그 동아리 구성원. 보내지 않으면 만든 대표다
     ShowUpdateRequest:
       type: object
       description: 보낸 필드만 바꾼다. null은 값을 비운다
@@ -4004,34 +4034,9 @@ components:
           format: uuid
           nullable: true
           description: 요청자가 본 현재 무대. 없었으면 null
-    SegmentReorderRequest:
-      type: object
-      required: [cueSheetVersion, position]
-      properties:
-        cueSheetVersion:
-          type: integer
-          minimum: 0
-          description: 요청자가 본 큐시트 버전
-        position:
-          type: integer
-          minimum: 1
-          description: 옮길 순번
-    ReorderDetail:
-      type: object
-      required: [segmentId, fromPosition, toPosition]
-      properties:
-        segmentId:
-          type: string
-          format: uuid
-        fromPosition:
-          type: integer
-          minimum: 1
-        toPosition:
-          type: integer
-          minimum: 1
     LiveLog:
       type: object
-      required: [logId, sequence, kind, segmentId, completedSegmentId, effectiveAt, correctsLogId, cueSheetVersion, detail, actor, recordedAt, reverted]
+      required: [logId, sequence, kind, segmentId, completedSegmentId, effectiveAt, correctsLogId, actor, recordedAt, reverted]
       properties:
         logId:
           type: string
@@ -4059,16 +4064,6 @@ components:
           type: string
           format: uuid
           nullable: true
-        cueSheetVersion:
-          type: integer
-          minimum: 0
-          nullable: true
-          description: REORDER 뒤 큐시트 버전
-        detail:
-          type: object
-          nullable: true
-          allOf:
-            - $ref: '#/components/schemas/ReorderDetail'
         actor:
           $ref: '#/components/schemas/StaffRef'
         recordedAt:

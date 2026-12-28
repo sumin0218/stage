@@ -18,7 +18,7 @@ import {
   emailVerifications,
   outboxEvents,
   shows,
-  showStaff,
+  showParticipants,
 } from '../../src/database/schema.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
@@ -382,10 +382,10 @@ test('/studio/me lists clubs by name, the shows where the account has a role and
         { clubId: band.id, slug: 'unassigned', name: '부원 공연', ticketingMode: 'NONE' },
       ])
       .returning({ id: shows.id });
-    await db().insert(showStaff).values([
-      { showId: spring.id, clubId: drama.id, accountId: account.accountId, role: 'DOOR_STAFF' },
+    await db().insert(showParticipants).values([
+      { showId: spring.id, clubId: drama.id, accountId: account.accountId, role: 'ARTIST' },
       { showId: spring.id, clubId: drama.id, accountId: account.accountId, role: 'LEAD' },
-      { showId: winter.id, clubId: band.id, accountId: account.accountId, role: 'STAGE_MANAGER' },
+      { showId: winter.id, clubId: band.id, accountId: account.accountId, role: 'STAFF' },
     ]);
 
     const me = await call('GET', '/studio/me', undefined, sessionToken);
@@ -399,11 +399,11 @@ test('/studio/me lists clubs by name, the shows where the account has a role and
       {
         showId: spring.id, clubId: drama.id, clubSlug: `drama-${tag}`, slug: 'spring', name: '봄 정기공연',
         status: 'DRAFT', startsAt: '2027-04-01T10:00:00.000Z', ticketingMode: 'FREE_GENERAL_ADMISSION',
-        venueName: '학생회관 소극장', roles: ['LEAD', 'DOOR_STAFF'],
+        venueName: '학생회관 소극장', roles: ['LEAD', 'ARTIST'],
       },
       {
         showId: winter.id, clubId: band.id, clubSlug: `band-${tag}`, slug: 'winter', name: '겨울 공연',
-        status: 'DRAFT', startsAt: null, ticketingMode: 'NONE', venueName: null, roles: ['STAGE_MANAGER'],
+        status: 'DRAFT', startsAt: null, ticketingMode: 'NONE', venueName: null, roles: ['STAFF'],
       },
       // An officer opens every show of its club, so a show without a show role is listed with none.
       {

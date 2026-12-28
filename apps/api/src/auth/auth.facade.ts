@@ -1,12 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { AccountRepository, type AccountSummary } from './account.repository.js';
-import { showRole } from './auth.schema.js';
 import { ClubMembershipService } from './club-membership.service.js';
-import { allowsShow, type ShowAccess } from './domain/show-roles.js';
+import { allowsShow, sortRoles, type ShowAccess } from './domain/show-roles.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { JoinLinkService, type JoinLink, type JoinResult } from './join-link.service.js';
 import { MembershipRepository, type ClubRole, type MemberRow, type ShowRole } from './membership.repository.js';
+import { ShowParticipantService } from './show-participant.service.js';
 import { StageAdminRepository } from './stage-admin.repository.js';
 
 export type { ClubRole, ShowRole } from './membership.repository.js';
@@ -24,11 +24,9 @@ export interface ClubLeadership {
 
 export interface Memberships {
   clubs: { clubId: string; role: ClubRole }[];
-  // One entry per show, with every role the account holds there in the order LEAD, STAGE_MANAGER, DOOR_STAFF.
+  // One entry per show, with every role the account holds there in the order LEAD, STAFF, ARTIST.
   shows: { showId: string; clubId: string; roles: ShowRole[] }[];
 }
-
-const roleOrder = showRole.enumValues;
 
 // What other contexts call on auth. Calls join the caller's transaction.
 @Injectable()
@@ -40,6 +38,7 @@ export class AuthFacade {
     @Inject(EmailVerificationService) private readonly verifications: EmailVerificationService,
     @Inject(AccountRepository) private readonly accounts: AccountRepository,
     @Inject(JoinLinkService) private readonly joinLinks: JoinLinkService,
+    @Inject(ShowParticipantService) private readonly participants: ShowParticipantService,
   ) {}
 
   // D14: read from the database on every admin request, like club and show roles.
@@ -85,8 +84,7 @@ export class AuthFacade {
       show.roles.push(role);
       shows.set(showId, show);
     }
-    for (const show of shows.values()) show.roles.sort((a, b) => roleOrder.indexOf(a) - roleOrder.indexOf(b));
-    return { clubs, shows: [...shows.values()] };
+    return { clubs, shows: [...shows.values()].map((show) => ({ ...show, roles: sortRoles(show.roles) })) };
   }
 
   // The account's club role, read from the database on every request (docs/architecture/api.md,
@@ -101,7 +99,12 @@ export class AuthFacade {
     return this.clubMembers.lockAsPresident(clubId, accountId);
   }
 
-  // UC-04 step 3: the president that made the show is its first lead.
+  // UC-04 step 3: the lead the president names is a member of the club. Throws NOT_CLUB_MEMBER.
+  requireClubMember(clubId: string, accountId: string): Promise<void> {
+    return this.participants.requireMember(clubId, accountId);
+  }
+
+  // UC-04 step 3: the show's first lead, the named member or else the president that made it.
   addFirstLead(showId: string, clubId: string, accountId: string): Promise<void> {
     return this.memberships.insertShowRole(showId, clubId, accountId, 'LEAD');
   }
@@ -135,7 +138,7 @@ export class AuthFacade {
   // expelMember, president for setMemberRole and handOver.
   // addMember: ACCOUNT_NOT_FOUND, ALREADY_EXISTS. setMemberRole: NOT_FOUND, TARGET_IS_PRESIDENT.
   // handOver: NOT_FOUND, TARGET_NOT_OFFICER. expelMember: NOT_FOUND, TARGET_IS_PRESIDENT,
-  // TARGET_IS_OFFICER, LAST_LEAD with showIds.
+  // TARGET_IS_OFFICER, TARGET_IS_LEAD with showIds.
   addMember(clubId: string, actorId: string, email: string): Promise<ClubMember> {
     return this.clubMembers.add(clubId, actorId, email);
   }
