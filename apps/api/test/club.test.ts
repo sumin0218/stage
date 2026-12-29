@@ -1,5 +1,5 @@
-// UC-02 and UC-30 without a database: who may change members, the president and officer rules, member order, value formats, school emails and application decisions.
-// test/db/club.test.ts and test/db/club-application.test.ts cover the routes against PostgreSQL, races included.
+// UC-02, UC-03 and UC-30 without a database: who may change members, the president and officer rules, member order, artist profile rules, value formats, school emails and application decisions.
+// test/db/club.test.ts, test/db/artist.test.ts and test/db/club-application.test.ts cover the routes against PostgreSQL, races included.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../src/auth/domain/club-roles.js';
 import { isSchoolEmail } from '../src/auth/domain/school-email.js';
 import { needsSession } from '../src/auth/session.guard.js';
+import { compareArtists, ownerFieldsIn, ownerFieldsRefusal } from '../src/club/domain/artist.js';
 import { compareClubs, decisionRefusal } from '../src/club/domain/club-application.js';
 import { emailField, slugField } from '../src/common/validation.js';
 
@@ -119,4 +120,37 @@ test('studio and admin routes need a session; public and health routes do not', 
   for (const url of [undefined, '/public/clubs/:clubSlug/shows/:showSlug', '/readyz', '/administer', '/studios']) {
     assert.equal(needsSession(url), false, String(url));
   }
+});
+
+test('R45: an officer sets the bio and consent of a profile linked to no one or to itself, not to another account', () => {
+  const all = ['bio', 'photoPublicConsent', 'bioPublicConsent'] as const;
+  // A guest profile is the officers' to fill in.
+  assert.equal(ownerFieldsRefusal(null, 'officer', all), undefined);
+  // The linked account sets its own fields, also when it is an officer.
+  assert.equal(ownerFieldsRefusal('officer', 'officer', all), undefined);
+  for (const field of all) assert.equal(ownerFieldsRefusal('member', 'officer', [field]), 'ARTIST_LINKED', field);
+  // The name, the slug and the link stay the officers'.
+  assert.equal(ownerFieldsRefusal('member', 'officer', []), undefined);
+});
+
+test('R45: a field sent as null or false counts as sent; one left out does not', () => {
+  assert.deepEqual(ownerFieldsIn({ bio: null, photoPublicConsent: false }), ['bio', 'photoPublicConsent']);
+  assert.deepEqual(ownerFieldsIn({ bio: undefined, bioPublicConsent: true }), ['bioPublicConsent']);
+  assert.deepEqual(ownerFieldsIn({}), []);
+});
+
+// The Korean collation, as for members: Hangul names come before Latin ones.
+test('artists list by Korean name, then by slug', () => {
+  const artists = [
+    { name: '하늘', slug: 'b' },
+    { name: '가람', slug: 'z' },
+    { name: '하늘', slug: 'a' },
+    { name: 'DJ 나래', slug: 'dj' },
+  ];
+  assert.deepEqual(artists.sort(compareArtists).map(({ name, slug }) => `${name} ${slug}`), [
+    '가람 z',
+    '하늘 a',
+    '하늘 b',
+    'DJ 나래 dj',
+  ]);
 });

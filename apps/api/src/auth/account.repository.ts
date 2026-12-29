@@ -34,13 +34,30 @@ export class AccountRepository {
     return this.transactions.executor().select(summary).from(accounts).where(inArray(accounts.id, [...accountIds]));
   }
 
-  async findForLogin(email: string): Promise<(AccountSummary & { passwordHash: string }) | undefined> {
+  async findForLogin(email: string): Promise<(AccountSummary & { passwordHash: string; photoKey: string | null }) | undefined> {
     const [row] = await this.transactions
       .executor()
-      .select({ ...summary, passwordHash: accounts.passwordHash })
+      .select({ ...summary, passwordHash: accounts.passwordHash, photoKey: accounts.photoKey })
       .from(accounts)
       .where(eq(accounts.email, email));
     return row;
+  }
+
+  // The account's photo key, with the row locked until the transaction ends, so photo changes go one
+  // at a time (R46). FOR NO KEY UPDATE leaves the sessions' foreign key checks free.
+  async lockPhoto(accountId: string): Promise<{ photoKey: string | null } | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .select({ photoKey: accounts.photoKey })
+      .from(accounts)
+      .where(eq(accounts.id, accountId))
+      .for('no key update');
+    return row;
+  }
+
+  // Call after lockPhoto.
+  async setPhoto(accountId: string, photoKey: string | null): Promise<void> {
+    await this.transactions.executor().update(accounts).set({ photoKey }).where(eq(accounts.id, accountId));
   }
 
   // Returns nothing if the email already has an account. accounts_email_key decides, so two

@@ -180,6 +180,7 @@ test('UC-04: the president makes a draft show with an empty cue sheet and become
         venueName: '학생회관 대강당',
         venueGuide: null,
         posterUrl: null,
+        posterColor: null,
         theme: 'UNDERGROUND',
         accentColor: null,
         description: null,

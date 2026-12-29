@@ -1,9 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { isOfficer, type ClubMember, type JoinLink } from '../auth/auth.facade.js';
 import { CurrentAccount, type SignedInAccount } from '../common/current-account.js';
 import { emailField, slugField, ZodPipe } from '../common/validation.js';
+import { uploadedImage } from '../storage/image-body.js';
+import { ImageStorage } from '../storage/image-storage.js';
+import { ArtistService, type StudioArtist } from './artist.service.js';
 import type { ClubApplicationRow } from './club-application.repository.js';
 import { ClubApplicationService } from './club-application.service.js';
 import type { ClubRow } from './club.repository.js';
@@ -26,6 +29,29 @@ const memberAddRequest = z.object({ email: emailField });
 const memberRoleRequest = z.object({ role: z.enum(['OFFICER', 'MEMBER']) });
 // 32 random bytes in base64url (openapi.yaml SecretToken). The token never goes into an error.
 const joinTokenRequest = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+const artistName = z.string().trim().min(1).max(50);
+// An empty bio is stored as none, like an empty club description.
+const artistBio = z.string().max(1000).trim().transform((value) => value || null);
+const artistCreateRequest = z.object({
+  slug: slugField,
+  name: artistName,
+  accountId: z.uuid().optional(),
+  bio: artistBio.optional(),
+  photoPublicConsent: z.boolean().optional(),
+  bioPublicConsent: z.boolean().optional(),
+});
+// Only the fields sent change (openapi.yaml ArtistUpdateRequest, minProperties 1). accountId null
+// takes the link off.
+const artistUpdateRequest = z
+  .object({
+    slug: slugField.optional(),
+    name: artistName.optional(),
+    accountId: z.uuid().nullable().optional(),
+    bio: artistBio.nullable().optional(),
+    photoPublicConsent: z.boolean().optional(),
+    bioPublicConsent: z.boolean().optional(),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), { message: '바꿀 필드를 하나 이상 보내 주세요.' });
 const uuid = new ZodPipe(z.uuid());
 
 // UC-30 for the applicant: file an application and follow it. Any signed-in account (ACCOUNT).
@@ -130,6 +156,96 @@ export class ClubStudioController {
   }
 }
 
+// UC-03. Roles: CLUB_MEMBER reads, OFFICER adds, edits and deletes (openapi.yaml x-stage-roles). The
+// service checks the role in the database.
+@Controller('studio/clubs/:clubId/artists')
+export class ArtistStudioController {
+  constructor(
+    @Inject(ArtistService) private readonly artists: ArtistService,
+    @Inject(ImageStorage) private readonly storage: ImageStorage,
+  ) {}
+
+  @Get()
+  async listArtists(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
+    const artists = await this.artists.list(clubId, account.accountId);
+    return Promise.all(artists.map((artist) => artistResponse(this.storage, artist)));
+  }
+
+  @Post()
+  @HttpCode(201)
+  async createArtist(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Body(new ZodPipe(artistCreateRequest)) body: z.output<typeof artistCreateRequest>,
+  ) {
+    return artistResponse(this.storage, await this.artists.create(clubId, account.accountId, body));
+  }
+
+  @Patch(':artistId')
+  async updateArtist(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Param('artistId', uuid) artistId: string,
+    @Body(new ZodPipe(artistUpdateRequest)) body: z.output<typeof artistUpdateRequest>,
+  ) {
+    return artistResponse(this.storage, await this.artists.update(clubId, account.accountId, artistId, body));
+  }
+
+  // The body is the image file itself (docs/architecture/api.md, 이미지).
+  @Put(':artistId/photo')
+  async putArtistPhoto(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Param('artistId', uuid) artistId: string,
+    @Body() body: unknown,
+  ) {
+    const artist = await this.artists.setPhoto(clubId, account.accountId, artistId, uploadedImage(body));
+    return artistResponse(this.storage, artist);
+  }
+
+  @Delete(':artistId/photo')
+  async deleteArtistPhoto(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Param('artistId', uuid) artistId: string,
+  ) {
+    return artistResponse(this.storage, await this.artists.removePhoto(clubId, account.accountId, artistId));
+  }
+
+  @Delete(':artistId')
+  @HttpCode(204)
+  async deleteArtist(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Param('artistId', uuid) artistId: string,
+  ) {
+    await this.artists.remove(clubId, account.accountId, artistId);
+  }
+}
+
+// UC-31 for any signed-in account (ACCOUNT): the photo of a profile linked to it, in any of its clubs.
+@Controller('studio/me/artists/:artistId/photo')
+export class MyArtistStudioController {
+  constructor(
+    @Inject(ArtistService) private readonly artists: ArtistService,
+    @Inject(ImageStorage) private readonly storage: ImageStorage,
+  ) {}
+
+  @Put()
+  async putMyArtistPhoto(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('artistId', uuid) artistId: string,
+    @Body() body: unknown,
+  ) {
+    return artistResponse(this.storage, await this.artists.setOwnPhoto(account.accountId, artistId, uploadedImage(body)));
+  }
+
+  @Delete()
+  async deleteMyArtistPhoto(@CurrentAccount() account: SignedInAccount, @Param('artistId', uuid) artistId: string) {
+    return artistResponse(this.storage, await this.artists.removeOwnPhoto(account.accountId, artistId));
+  }
+}
+
 // UC-29 for any signed-in account (ACCOUNT): see what a join link opens, then join. The token comes in
 // the body so it stays out of access logs (docs/architecture/api.md, 경로 규칙).
 @Controller('studio/join-links')
@@ -177,6 +293,23 @@ export function myApplicationResponse(application: ClubApplicationRow) {
     clubId: application.clubId,
     createdAt: application.createdAt.toISOString(),
     decidedAt: application.decidedAt?.toISOString() ?? null,
+  };
+}
+
+// Club members see the photo whatever the consent, which decides only what audiences see (R45).
+async function artistResponse(storage: ImageStorage, artist: StudioArtist) {
+  const { artistId, slug, name, account, photoPublicConsent, bio, bioPublicConsent } = artist;
+  return {
+    artistId,
+    slug,
+    name,
+    account,
+    photoUrl: await storage.urlOf(artist.photoKey),
+    photoPublicConsent,
+    bio,
+    bioPublicConsent,
+    createdAt: artist.createdAt.toISOString(),
+    updatedAt: artist.updatedAt.toISOString(),
   };
 }
 

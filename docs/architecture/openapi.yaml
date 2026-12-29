@@ -4,8 +4,11 @@ info:
   version: 0.8.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
-    요청 키, 큐시트 버전, 실시간 진행 화면의 규칙은 docs/architecture/api.md에 있다.
+    요청 키, 공연 일정과 상태의 규칙은 docs/architecture/api.md에 있다.
     운영 경로와 관리자 경로의 `x-stage-roles`는 그 가운데 하나만 있으면 되는 역할이다.
+    경로마다 `x-stage-status`로 구현 상태를 적는다. `implemented`는 서버가 받는 경로, `retiring`은 범위에서
+    뺀 기능의 경로(`deprecated: true`, docs/adr/0010-scope-without-live-progress.md), `planned`는 기능
+    이슈에서 만들 경로다. 필드에 붙은 `x-stage-status: planned`는 서버가 아직 받거나 돌려주지 않는 값이다.
 servers:
   - url: http://127.0.0.1:8080
     description: 로컬 API
@@ -17,9 +20,9 @@ tags:
   - name: club
     description: 동아리, 구성원, 아티스트
   - name: show
-    description: 공연, 공연 페이지, 출연자 페이지, 큐시트
+    description: 공연, 공연 일정, 공연 페이지, 출연자 페이지. 큐시트는 정리 대상이다
   - name: live
-    description: 실시간 진행. 진행 명령, 진행 이력, 실시간 진행 화면
+    description: (정리 대상) 실시간 진행. 진행 명령, 진행 이력, 실시간 진행 화면. ADR 0010으로 범위에서 뺐다
   - name: booking
     description: 예매·티켓의 재고와 일반 예매
   - name: ticket
@@ -33,6 +36,7 @@ paths:
     get:
       tags: [health]
       operationId: getHealth
+      x-stage-status: implemented
       security: []
       summary: HTTP 요청 처리 가능 여부
       responses:
@@ -46,6 +50,7 @@ paths:
     get:
       tags: [health]
       operationId: getReadiness
+      x-stage-status: implemented
       security: []
       summary: PostgreSQL 쿼리 가능 여부
       responses:
@@ -67,6 +72,7 @@ paths:
     get:
       tags: [show]
       operationId: getShowPage
+      x-stage-status: implemented
       security: []
       summary: 공연 페이지
       description: 공개되었거나 종료된 공연만 연다. 작성 중인 공연은 404다(UC-22).
@@ -86,9 +92,12 @@ paths:
     get:
       tags: [show]
       operationId: getPerformerPage
+      x-stage-status: implemented
       security: []
       summary: 출연자 페이지
-      description: 그 출연자의 무대를 모아 보여 준다. 출연이 없는 아티스트이면 PERFORMER_NOT_FOUND로 답하고 화면은 공연 페이지로 안내한다(UC-20).
+      description: |
+        그 출연자의 무대를 순번 순으로 모아 보여 준다. 공연은 공연 페이지와 같은 규칙으로 먼저 찾는다.
+        출연이 없는 아티스트와 아무도 가리키지 않는 주소 이름은 PERFORMER_NOT_FOUND로 답하고, 화면은 공연 페이지로 안내한다(UC-20).
       parameters:
         - $ref: '#/components/parameters/ClubSlug'
         - $ref: '#/components/parameters/ShowSlug'
@@ -110,6 +119,8 @@ paths:
     get:
       tags: [live]
       operationId: getLiveView
+      x-stage-status: retiring
+      deprecated: true
       security: []
       summary: 진행 상태 한 번 받기
       description: 실시간 진행 화면 스트림의 snapshot과 같은 내용이다. 첫 화면을 그리거나 폴링과 비교할 때 쓴다(UC-27).
@@ -128,6 +139,8 @@ paths:
     get:
       tags: [live]
       operationId: streamLiveView
+      x-stage-status: retiring
+      deprecated: true
       security: []
       summary: 실시간 진행 화면 SSE
       description: |
@@ -152,9 +165,12 @@ paths:
     post:
       tags: [stats]
       operationId: recordVisitReferral
+      x-stage-status: implemented
       security: []
       summary: 방문 유입 기록
-      description: 출연자 링크로 들어온 페이지를 처음 열 때 한 번 보낸다. 공연과 출연자만 남긴다(R37).
+      description: |
+        출연자 링크로 들어온 페이지를 처음 열 때 한 번 보낸다. 공연과 출연자만 남긴다(R37).
+        같은 클라이언트 주소에서 같은 공연에 1분 동안 20번까지 받는다. 주소는 API 프로세스의 메모리에만 두고, 마지막 요청에서 1분이 지나면 10초 안에 지운다.
       parameters:
         - $ref: '#/components/parameters/ShowId'
       requestBody:
@@ -176,10 +192,14 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /public/email-verifications:
     post:
       tags: [auth]
       operationId: requestAttendeeVerification
+      x-stage-status: retiring
+      deprecated: true
       security: []
       summary: 관객 인증 코드 보내기
       description: |
@@ -206,6 +226,8 @@ paths:
     post:
       tags: [auth]
       operationId: confirmAttendeeVerification
+      x-stage-status: retiring
+      deprecated: true
       security: []
       summary: 관객 인증 코드 확인
       description: 인증 코드가 맞으면 30분 동안 쓰는 인증 토큰을 준다(R5).
@@ -244,6 +266,7 @@ paths:
     post:
       tags: [booking]
       operationId: createBooking
+      x-stage-status: planned
       summary: 일반 예매
       description: |
         인증 이메일로 일반 예매 티켓 한 장을 발급한다(UC-24). 이 요청에서 발급하면 201,
@@ -294,6 +317,7 @@ paths:
     post:
       tags: [ticket]
       operationId: lookupInviteLink
+      x-stage-status: planned
       security: []
       summary: 초대 링크 확인
       description: 초대 링크를 연 화면이 공연과 초대 유형, 쓸 수 있는지를 확인한다. 토큰은 본문으로 보낸다.
@@ -318,6 +342,7 @@ paths:
     post:
       tags: [ticket]
       operationId: redeemInviteLink
+      x-stage-status: planned
       summary: 초대 링크 사용
       description: |
         초대 유형의 티켓 한 장을 받는다(UC-25). 이 요청에서 발급하면 201이다. 같은 인증 이메일로
@@ -365,6 +390,7 @@ paths:
     get:
       tags: [ticket]
       operationId: retrieveTicket
+      x-stage-status: planned
       summary: 티켓 다시 열기
       description: 인증 이메일의 그 공연 유효 티켓을 돌려준다(UC-26). 없으면 TICKET_NOT_FOUND다.
       security:
@@ -390,6 +416,7 @@ paths:
     post:
       tags: [ticket]
       operationId: cancelMyTicket
+      x-stage-status: planned
       summary: 관객 취소
       description: 인증 이메일의 발급 상태 티켓을 취소한다(UC-26, R29). 다른 이메일의 티켓은 TICKET_NOT_FOUND다.
       security:
@@ -423,6 +450,7 @@ paths:
     post:
       tags: [auth]
       operationId: requestAccountVerification
+      x-stage-status: implemented
       security: []
       summary: 계정 인증 코드 보내기
       description: 계정을 만들 이메일로 인증 코드를 보낸다(UC-01). 계정이 있는 이메일이면 EMAIL_ALREADY_REGISTERED다.
@@ -453,6 +481,7 @@ paths:
     post:
       tags: [auth]
       operationId: confirmAccountVerification
+      x-stage-status: implemented
       security: []
       summary: 계정 인증 코드 확인
       parameters:
@@ -490,6 +519,7 @@ paths:
     post:
       tags: [auth]
       operationId: createAccount
+      x-stage-status: implemented
       security: []
       summary: 계정 만들기
       description: 계정 인증 토큰으로 계정을 만들고 바로 로그인한다(UC-01).
@@ -520,6 +550,7 @@ paths:
     post:
       tags: [auth]
       operationId: login
+      x-stage-status: implemented
       security: []
       summary: 로그인
       requestBody:
@@ -549,6 +580,7 @@ paths:
     delete:
       tags: [auth]
       operationId: logout
+      x-stage-status: implemented
       summary: 로그아웃
       description: 요청에 담은 세션을 지운다. 다른 기기의 세션은 남는다.
       security:
@@ -563,6 +595,7 @@ paths:
     get:
       tags: [auth]
       operationId: getMe
+      x-stage-status: implemented
       summary: 내 계정, 동아리, 역할이 있는 공연
       description: 공연 역할이 있는 공연과 임원진인 동아리의 공연을 담는다. 그 밖의 공연은 없다(UC-01).
       security:
@@ -577,10 +610,60 @@ paths:
                 $ref: '#/components/schemas/Me'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /studio/me/photo:
+    put:
+      tags: [auth]
+      operationId: putMyPhoto
+      x-stage-status: implemented
+      summary: 계정 사진 올리기
+      description: 같은 동아리 구성원에게만 스튜디오에서 보이는 계정 사진이다(D15). 올리는 방식은 api.md의 이미지 절을 따른다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      requestBody:
+        $ref: '#/components/requestBodies/Image'
+      responses:
+        '200':
+          description: 사진을 바꾼 계정
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/ImageTooLarge'
+        '415':
+          $ref: '#/components/responses/ImageTypeUnsupported'
+        '422':
+          $ref: '#/components/responses/ImageInvalid'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    delete:
+      tags: [auth]
+      operationId: deleteMyPhoto
+      x-stage-status: implemented
+      summary: 계정 사진 지우기
+      description: 사진이 없어도 200이다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      responses:
+        '200':
+          description: 사진을 지운 계정
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /studio/school-verifications:
     post:
       tags: [auth]
       operationId: requestSchoolVerification
+      x-stage-status: implemented
       summary: 학교 메일 인증 코드 보내기
       description: 동아리 등록 신청에 쓸 학교 메일로 인증 코드를 보낸다. `.ac.kr`로 끝나는 주소만 받는다(UC-30).
       security:
@@ -615,6 +698,7 @@ paths:
     post:
       tags: [auth]
       operationId: confirmSchoolVerification
+      x-stage-status: implemented
       summary: 학교 메일 인증 코드 확인
       description: 동아리 등록 신청에 한 번 쓰는 인증 토큰을 받는다(UC-30, R5).
       security:
@@ -657,6 +741,7 @@ paths:
     get:
       tags: [auth]
       operationId: listShowParticipants
+      x-stage-status: implemented
       summary: 공연 참여자 목록
       description: 공연 대표를 먼저, 그다음 본명 순으로 담는다. 한 계정의 공연 역할은 LEAD, STAFF, ARTIST 순이다(UC-05).
       security:
@@ -683,6 +768,7 @@ paths:
     put:
       tags: [auth]
       operationId: changeShowLead
+      x-stage-status: implemented
       summary: 공연 대표 바꾸기
       description: |
         대표만 바꾼다. 이전 공연 대표는 공연 대표 역할만 잃고 스태프와 아티스트 역할은 남는다.
@@ -725,6 +811,7 @@ paths:
     put:
       tags: [auth]
       operationId: grantShowRole
+      x-stage-status: implemented
       summary: 스태프나 아티스트 역할 주기
       description: 그 동아리 구성원에게만 준다. 이미 있는 역할이면 그대로 둔다(UC-05, R4, D10).
       security:
@@ -754,6 +841,7 @@ paths:
     delete:
       tags: [auth]
       operationId: removeShowRole
+      x-stage-status: implemented
       summary: 스태프나 아티스트 역할 해제
       description: 없는 역할이면 그대로 둔다. 해제한 다음 요청부터 그 역할의 운영 경로가 막힌다(UC-05).
       security:
@@ -780,6 +868,7 @@ paths:
     post:
       tags: [club]
       operationId: createClubApplication
+      x-stage-status: implemented
       summary: 동아리 등록 신청
       description: |
         학교 메일 인증 토큰과 함께 신청을 대기 상태로 넣는다. 인증 토큰은 한 번만 쓴다(R5).
@@ -819,6 +908,7 @@ paths:
     get:
       tags: [club]
       operationId: listMyClubApplications
+      x-stage-status: implemented
       summary: 내 동아리 등록 신청
       description: 내가 낸 신청을 최근 순으로 준다. 반려된 신청은 이유와 함께 남는다(UC-30).
       security:
@@ -839,6 +929,7 @@ paths:
     post:
       tags: [club]
       operationId: lookupClubJoinLink
+      x-stage-status: implemented
       summary: 가입 링크 확인
       description: 가입 링크를 연 화면이 어느 동아리의 링크인지, 내가 이미 그 동아리의 구성원인지 확인한다. 토큰은 본문으로 보낸다(UC-29).
       security:
@@ -873,6 +964,7 @@ paths:
     post:
       tags: [club]
       operationId: joinClub
+      x-stage-status: implemented
       summary: 가입 링크로 가입하기
       description: |
         켜진 가입 링크로 그 동아리의 부원이 된다. 이미 구성원이면 역할을 바꾸지 않고 지금 역할을 200으로 준다.
@@ -915,6 +1007,7 @@ paths:
     get:
       tags: [club]
       operationId: getClub
+      x-stage-status: implemented
       summary: 동아리 정보
       security:
         - staffSession: []
@@ -938,6 +1031,7 @@ paths:
     get:
       tags: [club]
       operationId: listMembers
+      x-stage-status: implemented
       summary: 구성원 목록
       description: 대표, 임원진, 부원 순이고 같은 역할 안에서는 본명 순이다. 이메일은 임원진에게만 담는다(ADR 0007).
       security:
@@ -963,6 +1057,7 @@ paths:
     post:
       tags: [club]
       operationId: addMember
+      x-stage-status: implemented
       summary: 구성원 추가
       description: 계정이 있는 이메일만 부원으로 추가한다(UC-02).
       security:
@@ -1007,6 +1102,7 @@ paths:
     patch:
       tags: [club]
       operationId: changeMemberRole
+      x-stage-status: implemented
       summary: 임원진 지정·해제
       description: 대표가 부원을 임원진으로 지정하거나 임원진을 부원으로 해제한다. 대표는 넘기기로만 바뀐다(R2, R38).
       security:
@@ -1045,6 +1141,7 @@ paths:
     delete:
       tags: [club]
       operationId: removeMember
+      x-stage-status: implemented
       summary: 부원 방출
       description: 임원진이 부원만 방출한다. 그 계정의 이 동아리 공연 역할도 함께 해제하고, 기록은 지우지 않는다(UC-02, R4, R39).
       security:
@@ -1072,6 +1169,7 @@ paths:
     post:
       tags: [club]
       operationId: handOverPresident
+      x-stage-status: implemented
       summary: 대표 넘기기
       description: 대표가 임원진 한 명에게 대표를 넘기고 자신은 임원진이 된다. 학기가 바뀔 때 쓴다(UC-02, R2, R38).
       security:
@@ -1103,6 +1201,7 @@ paths:
     get:
       tags: [club]
       operationId: getClubJoinLink
+      x-stage-status: implemented
       summary: 켜진 가입 링크
       description: |
         켜진 가입 링크를 언제 누가 만들었는지 본다. 토큰은 만들 때 한 번만 응답에 담고 해시만 저장하므로 여기에는 없다.
@@ -1128,6 +1227,7 @@ paths:
     post:
       tags: [club]
       operationId: createClubJoinLink
+      x-stage-status: implemented
       summary: 가입 링크 만들기
       description: |
         새 가입 링크를 만든다. 켜진 링크가 있으면 같은 트랜잭션에서 먼저 끈다. 동아리마다 켜진 링크는 하나다(R40).
@@ -1151,6 +1251,7 @@ paths:
     delete:
       tags: [club]
       operationId: disableClubJoinLink
+      x-stage-status: implemented
       summary: 가입 링크 끄기
       description: 켜진 가입 링크를 끈다. 끈 링크로는 들어오지 못하고, 링크는 끈 시각과 함께 남는다(UC-29, R40).
       security:
@@ -1171,7 +1272,9 @@ paths:
     get:
       tags: [club]
       operationId: listArtists
+      x-stage-status: implemented
       summary: 아티스트 목록
+      description: '이름 순이다. 구성원은 프로필에 연결한 계정의 본명을 함께 본다(D15). 나누지 않고 동아리의 아티스트를 모두 준다. 아티스트 관리 화면(S102)은 이 응답으로 전체 수, 활동명·팀명과 본명 검색, 계정 연결 필터, 나눠 보기를 한다. 연결된 계정의 학교 소속은 #156에서 더한다'
       security:
         - staffSession: []
       x-stage-roles: [CLUB_MEMBER]
@@ -1195,7 +1298,12 @@ paths:
     post:
       tags: [club]
       operationId: createArtist
+      x-stage-status: implemented
       summary: 아티스트 등록
+      description: |
+        accountId를 보내면 그 동아리 구성원의 계정을 연결한다(D12, R41). 연결한 프로필의 소개와 공개 동의는
+        연결된 계정만 정하므로, 다른 계정을 연결하면서 bio, photoPublicConsent, bioPublicConsent를 함께 보내면
+        ARTIST_LINKED다(R45).
       security:
         - staffSession: []
       x-stage-roles: [OFFICER]
@@ -1219,11 +1327,21 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: FORBIDDEN, ARTIST_LINKED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: ALREADY_EXISTS(slug)
+          description: ALREADY_EXISTS(slug, accountId)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: NOT_CLUB_MEMBER
           content:
             application/problem+json:
               schema:
@@ -1232,7 +1350,11 @@ paths:
     patch:
       tags: [club]
       operationId: updateArtist
+      x-stage-status: implemented
       summary: 아티스트 수정
+      description: |
+        accountId에 null을 보내면 연결을 끊는다. 고친 뒤에도 다른 계정에 연결된 프로필이면 bio,
+        photoPublicConsent, bioPublicConsent를 보낼 때 ARTIST_LINKED다(R45). 연결된 부원은 마이페이지에서 고친다(UC-31).
       security:
         - staffSession: []
       x-stage-roles: [OFFICER]
@@ -1257,11 +1379,21 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: FORBIDDEN, ARTIST_LINKED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: ALREADY_EXISTS(slug)
+          description: ALREADY_EXISTS(slug, accountId)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: NOT_CLUB_MEMBER
           content:
             application/problem+json:
               schema:
@@ -1269,6 +1401,7 @@ paths:
     delete:
       tags: [club]
       operationId: deleteArtist
+      x-stage-status: implemented
       summary: 아티스트 삭제
       security:
         - staffSession: []
@@ -1291,12 +1424,143 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+  /studio/clubs/{clubId}/artists/{artistId}/photo:
+    put:
+      tags: [club]
+      operationId: putArtistPhoto
+      x-stage-status: implemented
+      summary: 아티스트 사진 올리기
+      description: |
+        다른 계정에 연결된 프로필의 사진은 연결된 계정만 바꾸므로 ARTIST_LINKED다(R45). 연결된 부원은
+        /studio/me/artists/{artistId}/photo로 올린다. 관객에게는 photoPublicConsent가 true일 때만 보인다.
+      security:
+        - staffSession: []
+      x-stage-roles: [OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+        - $ref: '#/components/parameters/ArtistId'
+      requestBody:
+        $ref: '#/components/requestBodies/Image'
+      responses:
+        '200':
+          description: 사진을 바꾼 아티스트
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioArtist'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: FORBIDDEN, ARTIST_LINKED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/ImageTooLarge'
+        '415':
+          $ref: '#/components/responses/ImageTypeUnsupported'
+        '422':
+          $ref: '#/components/responses/ImageInvalid'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    delete:
+      tags: [club]
+      operationId: deleteArtistPhoto
+      x-stage-status: implemented
+      summary: 아티스트 사진 지우기
+      description: 사진이 없어도 200이다. 다른 계정에 연결된 프로필이면 ARTIST_LINKED다(R45).
+      security:
+        - staffSession: []
+      x-stage-roles: [OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+        - $ref: '#/components/parameters/ArtistId'
+      responses:
+        '200':
+          description: 사진을 지운 아티스트
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioArtist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: FORBIDDEN, ARTIST_LINKED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /studio/me/artists/{artistId}/photo:
+    put:
+      tags: [club]
+      operationId: putMyArtistPhoto
+      x-stage-status: implemented
+      summary: 내 계정에 연결된 아티스트 프로필의 사진 올리기
+      description: 내 계정에 연결되지 않은 프로필은 404다. 관객에게는 photoPublicConsent가 true일 때만 보인다(R45).
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      parameters:
+        - $ref: '#/components/parameters/ArtistId'
+      requestBody:
+        $ref: '#/components/requestBodies/Image'
+      responses:
+        '200':
+          description: 사진을 바꾼 아티스트
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioArtist'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/ImageTooLarge'
+        '415':
+          $ref: '#/components/responses/ImageTypeUnsupported'
+        '422':
+          $ref: '#/components/responses/ImageInvalid'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    delete:
+      tags: [club]
+      operationId: deleteMyArtistPhoto
+      x-stage-status: implemented
+      summary: 내 계정에 연결된 아티스트 프로필의 사진 지우기
+      description: 사진이 없어도 200이다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      parameters:
+        - $ref: '#/components/parameters/ArtistId'
+      responses:
+        '200':
+          description: 사진을 지운 아티스트
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioArtist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   # 관리자 API
   /admin/club-applications:
     get:
       tags: [club]
       operationId: listClubApplications
+      x-stage-status: implemented
       summary: 동아리 등록 신청 목록
       description: 정한 상태의 신청을 오래된 순으로 준다. 상태를 빼면 대기 중인 신청이다(UC-30).
       security:
@@ -1327,6 +1591,7 @@ paths:
     get:
       tags: [club]
       operationId: getClubApplication
+      x-stage-status: implemented
       summary: 동아리 등록 신청 상세
       security:
         - staffSession: []
@@ -1350,6 +1615,7 @@ paths:
     post:
       tags: [club]
       operationId: approveClubApplication
+      x-stage-status: implemented
       summary: 동아리 등록 승인
       description: |
         한 트랜잭션에서 동아리를 만들고 신청자를 대표로 넣고 결정을 적고 결과 메일을 남긴다(D13, R44).
@@ -1382,6 +1648,7 @@ paths:
     post:
       tags: [club]
       operationId: rejectClubApplication
+      x-stage-status: implemented
       summary: 동아리 등록 반려
       description: 반려 이유를 적고 결과 메일을 남긴다(R44). 신청자는 고쳐서 새로 신청한다.
       security:
@@ -1420,6 +1687,7 @@ paths:
     get:
       tags: [club]
       operationId: listAdminClubs
+      x-stage-status: implemented
       summary: 동아리 목록
       description: STAGE에 등록된 모든 동아리를 이름 순으로 준다. 구성원과 공연 내용은 담지 않는다(D14).
       security:
@@ -1444,6 +1712,7 @@ paths:
     post:
       tags: [show]
       operationId: createShow
+      x-stage-status: implemented
       summary: 공연 만들기
       description: |
         대표만 만든다. 작성 중인 공연과 빈 큐시트를 만들고 leadAccountId의 구성원을 공연 대표로 둔다.
@@ -1490,6 +1759,7 @@ paths:
     get:
       tags: [show]
       operationId: getShow
+      x-stage-status: implemented
       summary: 공연 정보
       security:
         - staffSession: []
@@ -1512,6 +1782,7 @@ paths:
     patch:
       tags: [show]
       operationId: updateShow
+      x-stage-status: implemented
       summary: 공연 정보와 공연 페이지 설정 수정
       description: 보낸 필드만 바꾼다. 공개한 뒤에는 예매 방식을 바꾸지 않고(R10) 일시와 공연장을 비우지 않는다. 종료된 공연은 고치지 않는다.
       security:
@@ -1552,10 +1823,86 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+  /studio/shows/{showId}/poster:
+    put:
+      tags: [show]
+      operationId: putShowPoster
+      x-stage-status: implemented
+      summary: 포스터 올리기
+      description: |
+        포스터 색(posterColor)을 함께 고른다. 포인트 컬러가 비었거나 이전 포스터 색과 같으면 accentColor도
+        새 포스터 색으로 바꾸고, 무채색 포스터면 둘 다 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+      security:
+        - staffSession: []
+      x-stage-roles: [LEAD, OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ShowId'
+      requestBody:
+        $ref: '#/components/requestBodies/Image'
+      responses:
+        '200':
+          description: 포스터를 바꾼 공연
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioShow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/ImageTooLarge'
+        '415':
+          $ref: '#/components/responses/ImageTypeUnsupported'
+        '422':
+          $ref: '#/components/responses/ImageInvalid'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+        '409':
+          description: INVALID_SHOW_STATUS
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+    delete:
+      tags: [show]
+      operationId: deleteShowPoster
+      x-stage-status: implemented
+      summary: 포스터 지우기
+      description: 포스터가 없어도 200이다. 포스터 색을 비우고, 포인트 컬러가 포스터 색과 같았으면(자동) 그것도 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+      security:
+        - staffSession: []
+      x-stage-roles: [LEAD, OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ShowId'
+      responses:
+        '200':
+          description: 포스터를 지운 공연
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioShow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: INVALID_SHOW_STATUS
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
   /studio/shows/{showId}/preview:
     get:
       tags: [show]
       operationId: previewShowPage
+      x-stage-status: implemented
       summary: 공연 페이지 미리보기
       description: 관객 공연 페이지와 같은 스키마로 돌려준다. 작성 중인 공연도 연다(UC-07).
       security:
@@ -1580,6 +1927,7 @@ paths:
     post:
       tags: [show]
       operationId: publishShow
+      x-stage-status: implemented
       summary: 공개
       description: 공연 페이지와 출연자 페이지를 연다. 예매 방식이 고정된다(UC-07, R9, R10).
       security:
@@ -1616,6 +1964,8 @@ paths:
     post:
       tags: [show]
       operationId: endShow
+      x-stage-status: retiring
+      deprecated: true
       summary: 공연 종료
       description: 시작하지 않은 무대를 생략으로 바꾸고 예매, 검표, 진행을 닫는다. 실시간 진행 화면에 ended를 보낸다(UC-13, R16).
       security:
@@ -1646,6 +1996,8 @@ paths:
     get:
       tags: [show]
       operationId: getCueSheet
+      x-stage-status: retiring
+      deprecated: true
       summary: 큐시트 조회
       security:
         - staffSession: []
@@ -1668,6 +2020,8 @@ paths:
     put:
       tags: [show]
       operationId: saveCueSheet
+      x-stage-status: retiring
+      deprecated: true
       summary: 큐시트 저장
       description: |
         요청자가 본 큐시트 버전과 무대 전체를 보낸다. 배열 순서가 순번이고, segmentId가 없는 무대는 새 무대,
@@ -1718,6 +2072,8 @@ paths:
     get:
       tags: [live]
       operationId: getLiveStatus
+      x-stage-status: retiring
+      deprecated: true
       summary: 운영 진행 상태
       description: 실시간 진행 화면의 스냅숏에 마지막 진행 이력 번호를 더했다. 진행 명령과 정정 요청에 담을 값이 있다.
       security:
@@ -1742,6 +2098,8 @@ paths:
     post:
       tags: [live]
       operationId: startSegment
+      x-stage-status: retiring
+      deprecated: true
       summary: 무대 시작
       description: |
         다음 무대를 시작한다. 공연 중이던 무대는 완료가 된다. 이미 공연 중이면 기록을 더하지 않고 지금 상태를 돌려준다.
@@ -1783,6 +2141,8 @@ paths:
     post:
       tags: [live]
       operationId: endSegment
+      x-stage-status: retiring
+      deprecated: true
       summary: 무대 종료
       description: 공연 중인 무대를 완료로 바꾼다. 이미 완료면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14).
       security:
@@ -1814,6 +2174,8 @@ paths:
     post:
       tags: [live]
       operationId: skipSegment
+      x-stage-status: retiring
+      deprecated: true
       summary: 생략
       description: 다음 무대를 생략으로 바꾼다. 이미 생략이면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14, D7, R15).
       security:
@@ -1845,6 +2207,8 @@ paths:
     get:
       tags: [live]
       operationId: listLiveLogs
+      x-stage-status: retiring
+      deprecated: true
       summary: 진행 이력
       description: 진행 이력 번호 순이다(UC-16).
       security:
@@ -1871,6 +2235,8 @@ paths:
     post:
       tags: [live]
       operationId: correctLiveLog
+      x-stage-status: retiring
+      deprecated: true
       summary: 정정
       description: |
         effectiveAt이 없으면 그 기록의 상태를 되돌리고(R20), 있으면 시각만 고친다(R21).
@@ -1920,6 +2286,7 @@ paths:
     get:
       tags: [booking]
       operationId: getInventory
+      x-stage-status: planned
       summary: 재고 조회
       description: 정원, 유형별 배정량·유효 티켓 수·확보분·잔량, 출연자별 초대 한도다. 티켓 배정 설정 전이면 404다(UC-08, UC-10).
       security:
@@ -1949,6 +2316,7 @@ paths:
     put:
       tags: [booking]
       operationId: saveInventory
+      x-stage-status: planned
       summary: 티켓 배정 설정
       description: 정원, 네 유형의 배정량, 초대 한도, 예매 오픈을 한 번에 저장한다. 처음 저장할 때 재고를 만든다(UC-08, R22–R24).
       security:
@@ -1993,6 +2361,7 @@ paths:
     post:
       tags: [booking]
       operationId: reclaimInvites
+      x-stage-status: planned
       summary: 회수
       description: 초대 유형의 잔량을 일반 예매 배정량으로 옮긴다. 요청한 수량이 지금 잔량보다 많으면 잔량까지만 옮기고 옮긴 수량을 알린다(UC-10).
       security:
@@ -2031,6 +2400,7 @@ paths:
     get:
       tags: [ticket]
       operationId: listInviteLinks
+      x-stage-status: planned
       summary: 초대 링크 목록
       security:
         - staffSession: []
@@ -2064,6 +2434,7 @@ paths:
     post:
       tags: [ticket]
       operationId: createInviteLinks
+      x-stage-status: planned
       summary: 초대 링크 만들기
       description: 같은 유형과 만료 시각의 링크를 quantity개 만든다. 하나라도 만들 수 없으면 하나도 만들지 않는다(UC-09, R23, R24).
       security:
@@ -2110,6 +2481,7 @@ paths:
     post:
       tags: [ticket]
       operationId: revokeInviteLink
+      x-stage-status: planned
       summary: 초대 링크 무효화
       description: 사용 전이고 만료 전인 링크만 무효화한다. 그 링크의 확보분이 풀린다(UC-09, R27).
       security:
@@ -2141,6 +2513,7 @@ paths:
     get:
       tags: [ticket]
       operationId: listTickets
+      x-stage-status: planned
       summary: 예매 명단
       description: 발급 순서로 나눠 준다. 인증 이메일은 이 응답에만 담는다(UC-11).
       security:
@@ -2188,6 +2561,7 @@ paths:
     post:
       tags: [ticket]
       operationId: cancelTicket
+      x-stage-status: planned
       summary: 운영진 취소
       description: 발급 상태 티켓을 취소한다. 검표와 겹치면 먼저 확정된 쪽이 남는다(UC-11, R29).
       security:
@@ -2221,6 +2595,7 @@ paths:
     get:
       tags: [checkin]
       operationId: listGates
+      x-stage-status: planned
       summary: 입구 목록
       security:
         - staffSession: []
@@ -2245,6 +2620,7 @@ paths:
     post:
       tags: [checkin]
       operationId: createGate
+      x-stage-status: planned
       summary: 입구 만들기
       description: 공연 대표가 공연 전에 입구를 나눠 둔다. 스태프는 입구를 고르기만 한다.
       security:
@@ -2283,6 +2659,7 @@ paths:
     post:
       tags: [checkin]
       operationId: checkInTicket
+      x-stage-status: planned
       summary: QR 검표
       description: |
         발급 상태인 이 공연의 티켓을 입장 완료로 바꾸고 입장 기록을 남긴다. 두 입구에서 같은 QR을 읽어도 하나만 승인한다.
@@ -2333,6 +2710,7 @@ paths:
     post:
       tags: [checkin]
       operationId: issueWalkIn
+      x-stage-status: planned
       summary: 현장 발급
       description: |
         현장 입장 티켓 한 장을 입장 완료로 발급하고 그 입구의 입장 기록을 남긴다. 관객 이메일은 받지 않는다(UC-18, D4).
@@ -2386,6 +2764,7 @@ paths:
     get:
       tags: [checkin]
       operationId: listManualEntries
+      x-stage-status: planned
       summary: 수동 입장 목록
       security:
         - staffSession: []
@@ -2410,6 +2789,7 @@ paths:
     post:
       tags: [checkin]
       operationId: recordManualEntry
+      x-stage-status: planned
       summary: 수동 입장 대조
       description: |
         연결이 돌아온 뒤 책임자가 들여보낸 관객의 티켓을 입력한다. 발급 상태이면 입장 완료로 바꾸고,
@@ -2462,6 +2842,7 @@ paths:
     get:
       tags: [stats]
       operationId: getStats
+      x-stage-status: planned
       summary: 통계
       description: 발급·취소·입장 수, 노쇼율, 유형별 잔량, 출연자별 유입이다. 티켓 없는 공연은 방문 유입만 준다(UC-12).
       security:
@@ -2486,6 +2867,7 @@ paths:
     get:
       tags: [stats]
       operationId: getEntryStatus
+      x-stage-status: planned
       summary: 입장 현황
       description: 입구별·전체 입장 수와 현장 입장 잔량이다(UC-12).
       security:
@@ -2669,6 +3051,50 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    ImageTooLarge:
+      description: IMAGE_TOO_LARGE. 본문이 10MB를 넘는다
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/StudioProblem'
+    ImageTypeUnsupported:
+      description: IMAGE_TYPE_UNSUPPORTED. 파일 앞부분으로 본 형식이 받는 이미지 형식이 아니다
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/StudioProblem'
+    ImageInvalid:
+      description: IMAGE_INVALID. 읽을 수 없는 이미지이거나 4,000만 화소를 넘는다
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/StudioProblem'
+    StorageUnavailable:
+      description: SERVICE_UNAVAILABLE. 이미지 저장소를 설정하지 않았거나 DB나 저장소에 연결할 수 없다
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/StudioProblem'
+
+  requestBodies:
+    Image:
+      required: true
+      description: |
+        이미지 파일 하나를 본문 그대로 보낸다. 10MB까지다. 형식은 파일 앞부분으로 판단하고, 서버가 방향을 맞추고
+        크기를 줄여 메타데이터 없이 다시 저장한다(ADR 0009).
+      content:
+        image/jpeg:
+          schema:
+            type: string
+            format: binary
+        image/png:
+          schema:
+            type: string
+            format: binary
+        image/webp:
+          schema:
+            type: string
+            format: binary
 
   schemas:
     Up:
@@ -2711,6 +3137,7 @@ components:
         - TARGET_NOT_OFFICER
         - TARGET_IS_LEAD
         - ARTIST_IN_USE
+        - ARTIST_LINKED
         - NOT_SCHOOL_EMAIL
         - APPLICATION_PENDING
         - APPLICATION_DECIDED
@@ -2722,6 +3149,9 @@ components:
         - CUE_SHEET_VERSION_CONFLICT
         - SEGMENT_ORDER_LOCKED
         - PERFORMER_NOT_FOUND
+        - IMAGE_TOO_LARGE
+        - IMAGE_TYPE_UNSUPPORTED
+        - IMAGE_INVALID
         - NOT_NEXT_SEGMENT
         - LIVE_STATE_CONFLICT
         - SEGMENT_NOT_LIVE
@@ -2845,7 +3275,16 @@ components:
     # 열거형
     ShowStatus:
       type: string
+      description: '저장하는 공연 상태. `ENDED`는 정리 대상이다(#152 뒤 #153에서 지운다). 공연이 끝났는지는 `ShowPhase`로 본다'
       enum: [DRAFT, PUBLISHED, ENDED]
+    ShowPhase:
+      type: string
+      x-stage-status: planned
+      description: |
+        (계획, #152) 공연 진행 상태. 저장하지 않고 응답할 때 공연 일정으로 계산한다(R49).
+        반열린 구간 [startsAt, endsAt)을 UTC 시각으로 비교한다. 시작 전은 SCHEDULED, 시작 정각부터
+        종료 정각 전까지 IN_PROGRESS, 종료 정각부터 ENDED다. 작성 중인 공연에는 없다(null).
+      enum: [SCHEDULED, IN_PROGRESS, ENDED]
     TicketingMode:
       type: string
       enum: [FREE_GENERAL_ADMISSION, NONE]
@@ -2853,9 +3292,11 @@ components:
       type: string
       enum: [UNDERGROUND]
     SegmentStatus:
+      deprecated: true
       type: string
       enum: [SCHEDULED, LIVE, DONE, SKIPPED]
     LiveLogKind:
+      deprecated: true
       type: string
       enum: [START, END, SKIP, CORRECTION]
     TicketType:
@@ -2947,6 +3388,7 @@ components:
           type: string
           format: uri
           nullable: true
+          description: 공개 동의한 사진의 서명된 주소. 두 시간 뒤 만료된다. 동의가 없거나 사진이 없으면 null
         bio:
           type: string
           nullable: true
@@ -2984,6 +3426,19 @@ components:
           format: date-time
           nullable: true
           description: 공연 시작 시각. 공개한 공연에는 늘 있다
+        endsAt:
+          type: string
+          format: date-time
+          nullable: true
+          x-stage-status: planned
+          description: '(계획, #152) 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48)'
+        phase:
+          type: string
+          nullable: true
+          x-stage-status: planned
+          description: '(계획, #152) 공연 진행 상태. 작성 중인 공연이면 null'
+          allOf:
+            - $ref: '#/components/schemas/ShowPhase'
         venueName:
           type: string
           nullable: true
@@ -2992,6 +3447,7 @@ components:
           type: string
           format: uri
           nullable: true
+          description: 포스터의 서명된 주소. 두 시간 뒤 만료되므로 한 시간보다 오래 캐시하지 않는다
         theme:
           $ref: '#/components/schemas/ShowTheme'
         accentColor:
@@ -3009,7 +3465,8 @@ components:
             - $ref: '#/components/schemas/BookingInfo'
     SetlistSegment:
       type: object
-      description: 셋리스트의 무대
+      deprecated: true
+      description: '(정리 대상, #153) 셋리스트의 무대. 무대는 범위에서 뺐다(ADR 0010)'
       required: [segmentId, position, title, artists, status, plannedStartAt]
       properties:
         segmentId:
@@ -3056,7 +3513,8 @@ components:
                 $ref: '#/components/schemas/PublicArtist'
             setlist:
               type: array
-              description: 순번 순
+              deprecated: true
+              description: '(정리 대상, #153) 순번 순. 라인업은 performers가 대신한다'
               items:
                 $ref: '#/components/schemas/SetlistSegment'
     PerformerPage:
@@ -3069,10 +3527,12 @@ components:
           $ref: '#/components/schemas/PublicArtist'
         segments:
           type: array
-          description: 그 출연자의 무대. 순번 순
+          deprecated: true
+          description: '(정리 대상, #153) 그 출연자의 무대. 순번 순'
           items:
             $ref: '#/components/schemas/SetlistSegment'
     LiveSegment:
+      deprecated: true
       type: object
       description: 실시간 진행 화면의 무대
       required: [segmentId, position, title, artists, status, plannedStartAt, estimatedStartAt]
@@ -3102,6 +3562,7 @@ components:
           nullable: true
           description: 예상 시각. 시작한 무대는 실제 시작 기록이고 생략한 무대는 null
     LiveView:
+      deprecated: true
       type: object
       description: 실시간 진행 화면의 스냅숏. 지금 진행 상태 전체다
       required: [showId, showStatus, cueSheetVersion, currentSegmentId, nextSegmentId, delay, generatedAt, segments]
@@ -3138,6 +3599,7 @@ components:
           items:
             $ref: '#/components/schemas/LiveSegment'
     LiveStreamEvent:
+      deprecated: true
       description: 실시간 진행 화면 스트림의 이벤트 하나. event 줄이 이름이고 data 줄이 JSON이다
       oneOf:
         - type: object
@@ -3157,6 +3619,7 @@ components:
             data:
               $ref: '#/components/schemas/LiveEnded'
     LiveEnded:
+      deprecated: true
       type: object
       description: 실시간 진행 화면 스트림의 ended 이벤트
       required: [showId, endedAt]
@@ -3312,7 +3775,7 @@ components:
           format: password
     Account:
       type: object
-      required: [accountId, email, name]
+      required: [accountId, email, name, photoUrl]
       properties:
         accountId:
           type: string
@@ -3321,6 +3784,11 @@ components:
           $ref: '#/components/schemas/Email'
         name:
           type: string
+        photoUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: 계정 사진의 서명된 주소. 두 시간 뒤 만료된다. 사진이 없거나 이미지 저장소를 설정하지 않았으면 null
     Session:
       type: object
       required: [sessionToken, expiresAt, account]
@@ -3369,6 +3837,19 @@ components:
           type: string
           format: date-time
           nullable: true
+        endsAt:
+          type: string
+          format: date-time
+          nullable: true
+          x-stage-status: planned
+          description: '(계획, #152) 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48)'
+        phase:
+          type: string
+          nullable: true
+          x-stage-status: planned
+          description: '(계획, #152) 공연 진행 상태. 작성 중인 공연이면 null'
+          allOf:
+            - $ref: '#/components/schemas/ShowPhase'
         ticketingMode:
           $ref: '#/components/schemas/TicketingMode'
         venueName:
@@ -3670,6 +4151,16 @@ components:
           $ref: '#/components/schemas/Club'
         role:
           $ref: '#/components/schemas/ClubRole'
+    ArtistAccount:
+      type: object
+      required: [accountId, name]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: 본명
     ArtistCreateRequest:
       type: object
       required: [slug, name]
@@ -3680,6 +4171,10 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+        accountId:
+          description: 연결할 부원 계정. 외부 게스트의 프로필이면 보내지 않는다
+          type: string
+          format: uuid
         bio:
           type: string
           maxLength: 1000
@@ -3700,6 +4195,11 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+        accountId:
+          description: 연결할 부원 계정. null이면 연결을 끊는다
+          type: string
+          format: uuid
+          nullable: true
         bio:
           type: string
           maxLength: 1000
@@ -3710,7 +4210,7 @@ components:
           type: boolean
     StudioArtist:
       type: object
-      required: [artistId, slug, name, photoUrl, photoPublicConsent, bio, bioPublicConsent, createdAt, updatedAt]
+      required: [artistId, slug, name, account, photoUrl, photoPublicConsent, bio, bioPublicConsent, createdAt, updatedAt]
       properties:
         artistId:
           type: string
@@ -3719,10 +4219,17 @@ components:
           $ref: '#/components/schemas/Slug'
         name:
           type: string
+          description: 아티스트 이름. 무대에서 쓰는 이름이다
+        account:
+          description: 프로필에 연결한 부원 계정. 외부 게스트의 프로필은 null이다(D12)
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ArtistAccount'
         photoUrl:
           type: string
           format: uri
           nullable: true
+          description: 사진의 서명된 주소. 공개 동의와 상관없이 담는다. 두 시간 뒤 만료된다
         photoPublicConsent:
           type: boolean
         bio:
@@ -3753,6 +4260,12 @@ components:
         startsAt:
           type: string
           format: date-time
+          description: 공연 시작 예정 시각. 오프셋이 있는 ISO 8601(예 2026-12-26T19:00:00+09:00)
+        endsAt:
+          type: string
+          format: date-time
+          x-stage-status: planned
+          description: '(계획, #152) 공연 종료 예정 시각. startsAt보다 늦어야 한다. 같거나 이르면 400 VALIDATION_FAILED(endsAt)'
         venueName:
           type: string
           minLength: 1
@@ -3776,6 +4289,12 @@ components:
           type: string
           format: date-time
           nullable: true
+        endsAt:
+          type: string
+          format: date-time
+          nullable: true
+          x-stage-status: planned
+          description: '(계획, #152) 공연 종료 예정 시각. 저장된 값과 합쳐 startsAt보다 늦어야 한다. 시작만 바꿔도 검사한다'
         venueName:
           type: string
           minLength: 1
@@ -3802,7 +4321,7 @@ components:
           nullable: true
     StudioShow:
       type: object
-      required: [showId, clubId, slug, name, status, ticketingMode, startsAt, venueName, venueGuide, posterUrl, theme, accentColor, description, notice, publishedAt, endedAt, createdAt, updatedAt]
+      required: [showId, clubId, slug, name, status, ticketingMode, startsAt, venueName, venueGuide, posterUrl, posterColor, theme, accentColor, description, notice, publishedAt, endedAt, createdAt, updatedAt]
       properties:
         showId:
           type: string
@@ -3822,6 +4341,19 @@ components:
           type: string
           format: date-time
           nullable: true
+        endsAt:
+          type: string
+          format: date-time
+          nullable: true
+          x-stage-status: planned
+          description: '(계획, #152) 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48)'
+        phase:
+          type: string
+          nullable: true
+          x-stage-status: planned
+          description: '(계획, #152) 공연 진행 상태. 작성 중인 공연이면 null'
+          allOf:
+            - $ref: '#/components/schemas/ShowPhase'
         venueName:
           type: string
           nullable: true
@@ -3832,6 +4364,13 @@ components:
           type: string
           format: uri
           nullable: true
+          description: 포스터의 서명된 주소. 두 시간 뒤 만료된다
+        posterColor:
+          type: string
+          nullable: true
+          description: 포스터에서 고른 색. 포인트 컬러가 이 값과 같으면 화면은 자동으로 보여 준다(R47). 포스터가 없거나 무채색이면 null
+          allOf:
+            - $ref: '#/components/schemas/AccentColor'
         theme:
           $ref: '#/components/schemas/ShowTheme'
         accentColor:
@@ -3853,6 +4392,8 @@ components:
           type: string
           format: date-time
           nullable: true
+          deprecated: true
+          description: '(정리 대상) 공연 종료 명령의 시각. 종료 명령은 만들지 않았고 #153에서 지운다'
         createdAt:
           type: string
           format: date-time
@@ -3869,6 +4410,7 @@ components:
         name:
           type: string
     StudioSegment:
+      deprecated: true
       type: object
       description: 큐시트의 무대. 운영 전용 정보를 담는다
       required: [segmentId, position, title, artists, expectedDuration, changeoverDuration, status, plannedStartAt, startedAt, endedAt, micCount, soundFileName, lightingRequest, changeoverNote, staffNote, rehearsalPosition, performerReady]
@@ -3932,6 +4474,7 @@ components:
         performerReady:
           type: boolean
     StudioCueSheet:
+      deprecated: true
       type: object
       required: [showId, cueSheetVersion, updatedAt, segments]
       properties:
@@ -3950,8 +4493,9 @@ components:
           items:
             $ref: '#/components/schemas/StudioSegment'
     SegmentInput:
+      deprecated: true
       type: object
-      description: 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다
+      description: 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다. 운영 전용 정보는 빼면 비운다
       required: [title, artistIds, expectedDuration, changeoverDuration, performerReady]
       properties:
         segmentId:
@@ -3981,6 +4525,7 @@ components:
         micCount:
           type: integer
           minimum: 0
+          maximum: 100
           nullable: true
         soundFileName:
           type: string
@@ -4001,10 +4546,12 @@ components:
         rehearsalPosition:
           type: integer
           minimum: 1
+          maximum: 200
           nullable: true
         performerReady:
           type: boolean
     CueSheetSaveRequest:
+      deprecated: true
       type: object
       required: [cueSheetVersion, segments]
       properties:
@@ -4014,13 +4561,14 @@ components:
           description: 요청자가 본 큐시트 버전
         segments:
           type: array
-          description: 배열 순서가 순번이다
+          description: 배열 순서가 순번이다. 무대 ID는 한 번씩만 쓴다
           maxItems: 200
           items:
             $ref: '#/components/schemas/SegmentInput'
 
     # 운영 API: 실시간 진행
     StudioLiveStatus:
+      deprecated: true
       description: 운영 화면의 진행 상태. 관객 스냅숏에 마지막 진행 이력 번호를 더했다
       allOf:
         - $ref: '#/components/schemas/LiveView'
@@ -4032,6 +4580,7 @@ components:
               minimum: 0
               description: 마지막 진행 이력 번호. 진행 이력이 없으면 0
     SegmentStartRequest:
+      deprecated: true
       type: object
       required: [currentSegmentId]
       properties:
@@ -4041,6 +4590,7 @@ components:
           nullable: true
           description: 요청자가 본 현재 무대. 없었으면 null
     LiveLog:
+      deprecated: true
       type: object
       required: [logId, sequence, kind, segmentId, completedSegmentId, effectiveAt, correctsLogId, actor, recordedAt, reverted]
       properties:
@@ -4079,6 +4629,7 @@ components:
           type: boolean
           description: 상태를 되돌리는 정정이 이 기록을 가리킨다
     LiveCorrectionRequest:
+      deprecated: true
       type: object
       required: [lastSequence]
       properties:

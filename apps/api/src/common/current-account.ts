@@ -7,6 +7,8 @@ export interface SignedInAccount {
   accountId: string;
   email: string;
   name: string;
+  // The account photo's object key, for GET /studio/me (UC-31).
+  photoKey: string | null;
   sessionId: string;
 }
 

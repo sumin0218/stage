@@ -35,5 +35,22 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  # S3-compatible storage for posters and photos (docs/adr/0009-image-upload.md). Console at
+  # http://127.0.0.1:9001. MinIO stopped publishing images, so this is Chainguard's build; its free tag
+  # is latest only. Its default user cannot write to a named volume, so it runs as root, on 127.0.0.1 only.
+  # Make the bucket once with pnpm storage:init.
+  storage:
+    image: cgr.dev/chainguard/minio:latest
+    user: "0:0"
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: stage
+      MINIO_ROOT_PASSWORD: ${STORAGE_PASSWORD:-stage-local-storage}
+    ports:
+      - "127.0.0.1:${STORAGE_PORT:-9000}:9000"
+      - "127.0.0.1:${STORAGE_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - storage-data:/data
 volumes:
   postgres-data:
+  storage-data:

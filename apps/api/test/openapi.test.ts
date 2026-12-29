@@ -17,6 +17,8 @@ type Operation = {
   operationId: string;
   security?: Record<string, string[]>[];
   'x-stage-roles'?: string[];
+  'x-stage-status'?: string;
+  deprecated?: boolean;
   responses: Record<string, Response>;
 };
 const methods = ['get', 'put', 'post', 'patch', 'delete'] as const;
@@ -217,6 +219,26 @@ test('the error code table in api.md matches the spec and every error response',
   }
   const unused = codes.filter((code) => !used.has(code) && code !== 'INTERNAL_ERROR' && code !== 'SERVICE_UNAVAILABLE');
   assert.deepEqual(unused, []);
+});
+
+// ADR 0010: the spec holds built, retiring and planned operations side by side, so each one says which.
+const statusLabels: Record<string, string> = { implemented: '구현됨', retiring: '정리 대상', planned: '계획' };
+
+test('every operation declares x-stage-status, and only retiring ones are deprecated', () => {
+  for (const { key, op } of operations) {
+    const status = op['x-stage-status'] ?? '';
+    assert.ok(status in statusLabels, `${key} x-stage-status`);
+    assert.equal(op.deprecated === true, status === 'retiring', `${key} deprecated`);
+  }
+});
+
+test('the route list in api.md shows the status the spec declares', () => {
+  const rows = [...guide.matchAll(/^\| `(GET|POST|PUT|PATCH|DELETE) (\/[^`]+)` \|.* \| ([^|]+) \|\r?$/gm)];
+  const documented = new Map(rows.map(([, method, path, cell]) => [`${method} ${path}`, cell!.trim().replace('(구현됨)', '')]));
+  for (const { key, op, path } of operations) {
+    if (['/actuator/health', '/readyz'].includes(path)) continue;
+    assert.equal(documented.get(key), statusLabels[op['x-stage-status'] ?? ''], key);
+  }
 });
 
 test('the route list in api.md matches the spec paths and roles', () => {

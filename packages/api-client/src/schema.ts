@@ -67,7 +67,8 @@ export interface paths {
         };
         /**
          * 출연자 페이지
-         * @description 그 출연자의 무대를 모아 보여 준다. 출연이 없는 아티스트이면 PERFORMER_NOT_FOUND로 답하고 화면은 공연 페이지로 안내한다(UC-20).
+         * @description 그 출연자의 무대를 순번 순으로 모아 보여 준다. 공연은 공연 페이지와 같은 규칙으로 먼저 찾는다.
+         *     출연이 없는 아티스트와 아무도 가리키지 않는 주소 이름은 PERFORMER_NOT_FOUND로 답하고, 화면은 공연 페이지로 안내한다(UC-20).
          */
         get: operations["getPerformerPage"];
         put?: never;
@@ -87,6 +88,7 @@ export interface paths {
         };
         /**
          * 진행 상태 한 번 받기
+         * @deprecated
          * @description 실시간 진행 화면 스트림의 snapshot과 같은 내용이다. 첫 화면을 그리거나 폴링과 비교할 때 쓴다(UC-27).
          */
         get: operations["getLiveView"];
@@ -107,6 +109,7 @@ export interface paths {
         };
         /**
          * 실시간 진행 화면 SSE
+         * @deprecated
          * @description `snapshot` 이벤트의 데이터는 LiveView, `ended` 이벤트의 데이터는 LiveEnded다.
          *     snapshot은 연결 직후, 진행 명령과 큐시트 저장이 커밋된 뒤, 그리고 30초마다 보낸다.
          *     다시 연결하면 처음 받는 snapshot이 재동기화다. `retry`는 연결마다 2–8초 사이의 임의 값이다.
@@ -133,6 +136,7 @@ export interface paths {
         /**
          * 방문 유입 기록
          * @description 출연자 링크로 들어온 페이지를 처음 열 때 한 번 보낸다. 공연과 출연자만 남긴다(R37).
+         *     같은 클라이언트 주소에서 같은 공연에 1분 동안 20번까지 받는다. 주소는 API 프로세스의 메모리에만 두고, 마지막 요청에서 1분이 지나면 10초 안에 지운다.
          */
         post: operations["recordVisitReferral"];
         delete?: never;
@@ -152,6 +156,7 @@ export interface paths {
         put?: never;
         /**
          * 관객 인증 코드 보내기
+         * @deprecated
          * @description 인증 메일로 여섯 자리 인증 코드를 보낸다. 그 이메일에 티켓이 있는지와 관계없이 202로 답한다.
          *     같은 이메일은 60초에 한 번, 24시간에 열 번까지 받고, 새 코드를 보내면 확인 전 코드는 만료된다.
          */
@@ -173,6 +178,7 @@ export interface paths {
         put?: never;
         /**
          * 관객 인증 코드 확인
+         * @deprecated
          * @description 인증 코드가 맞으면 30분 동안 쓰는 인증 토큰을 준다(R5).
          */
         post: operations["confirmAttendeeVerification"];
@@ -393,6 +399,30 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/me/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 계정 사진 올리기
+         * @description 같은 동아리 구성원에게만 스튜디오에서 보이는 계정 사진이다(D15). 올리는 방식은 api.md의 이미지 절을 따른다.
+         */
+        put: operations["putMyPhoto"];
+        post?: never;
+        /**
+         * 계정 사진 지우기
+         * @description 사진이 없어도 200이다.
+         */
+        delete: operations["deleteMyPhoto"];
         options?: never;
         head?: never;
         patch?: never;
@@ -691,10 +721,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 아티스트 목록 */
+        /**
+         * 아티스트 목록
+         * @description 이름 순이다. 구성원은 프로필에 연결한 계정의 본명을 함께 본다(D15). 나누지 않고 동아리의 아티스트를 모두 준다. 아티스트 관리 화면(S102)은 이 응답으로 전체 수, 활동명·팀명과 본명 검색, 계정 연결 필터, 나눠 보기를 한다. 연결된 계정의 학교 소속은 #156에서 더한다
+         */
         get: operations["listArtists"];
         put?: never;
-        /** 아티스트 등록 */
+        /**
+         * 아티스트 등록
+         * @description accountId를 보내면 그 동아리 구성원의 계정을 연결한다(D12, R41). 연결한 프로필의 소개와 공개 동의는
+         *     연결된 계정만 정하므로, 다른 계정을 연결하면서 bio, photoPublicConsent, bioPublicConsent를 함께 보내면
+         *     ARTIST_LINKED다(R45).
+         */
         post: operations["createArtist"];
         delete?: never;
         options?: never;
@@ -716,8 +754,61 @@ export interface paths {
         delete: operations["deleteArtist"];
         options?: never;
         head?: never;
-        /** 아티스트 수정 */
+        /**
+         * 아티스트 수정
+         * @description accountId에 null을 보내면 연결을 끊는다. 고친 뒤에도 다른 계정에 연결된 프로필이면 bio,
+         *     photoPublicConsent, bioPublicConsent를 보낼 때 ARTIST_LINKED다(R45). 연결된 부원은 마이페이지에서 고친다(UC-31).
+         */
         patch: operations["updateArtist"];
+        trace?: never;
+    };
+    "/studio/clubs/{clubId}/artists/{artistId}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 아티스트 사진 올리기
+         * @description 다른 계정에 연결된 프로필의 사진은 연결된 계정만 바꾸므로 ARTIST_LINKED다(R45). 연결된 부원은
+         *     /studio/me/artists/{artistId}/photo로 올린다. 관객에게는 photoPublicConsent가 true일 때만 보인다.
+         */
+        put: operations["putArtistPhoto"];
+        post?: never;
+        /**
+         * 아티스트 사진 지우기
+         * @description 사진이 없어도 200이다. 다른 계정에 연결된 프로필이면 ARTIST_LINKED다(R45).
+         */
+        delete: operations["deleteArtistPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/me/artists/{artistId}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 내 계정에 연결된 아티스트 프로필의 사진 올리기
+         * @description 내 계정에 연결되지 않은 프로필은 404다. 관객에게는 photoPublicConsent가 true일 때만 보인다(R45).
+         */
+        put: operations["putMyArtistPhoto"];
+        post?: never;
+        /**
+         * 내 계정에 연결된 아티스트 프로필의 사진 지우기
+         * @description 사진이 없어도 200이다.
+         */
+        delete: operations["deleteMyArtistPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/club-applications": {
@@ -860,6 +951,31 @@ export interface paths {
         patch: operations["updateShow"];
         trace?: never;
     };
+    "/studio/shows/{showId}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 포스터 올리기
+         * @description 포스터 색(posterColor)을 함께 고른다. 포인트 컬러가 비었거나 이전 포스터 색과 같으면 accentColor도
+         *     새 포스터 색으로 바꾸고, 무채색 포스터면 둘 다 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+         */
+        put: operations["putShowPoster"];
+        post?: never;
+        /**
+         * 포스터 지우기
+         * @description 포스터가 없어도 200이다. 포스터 색을 비우고, 포인트 컬러가 포스터 색과 같았으면(자동) 그것도 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+         */
+        delete: operations["deleteShowPoster"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/studio/shows/{showId}/preview": {
         parameters: {
             query?: never;
@@ -911,6 +1027,7 @@ export interface paths {
         put?: never;
         /**
          * 공연 종료
+         * @deprecated
          * @description 시작하지 않은 무대를 생략으로 바꾸고 예매, 검표, 진행을 닫는다. 실시간 진행 화면에 ended를 보낸다(UC-13, R16).
          */
         post: operations["endShow"];
@@ -927,10 +1044,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 큐시트 조회 */
+        /**
+         * 큐시트 조회
+         * @deprecated
+         */
         get: operations["getCueSheet"];
         /**
          * 큐시트 저장
+         * @deprecated
          * @description 요청자가 본 큐시트 버전과 무대 전체를 보낸다. 배열 순서가 순번이고, segmentId가 없는 무대는 새 무대,
          *     보내지 않은 기존 무대는 삭제다. 버전이 최신이면 반영하고 하나 올린다(UC-06, R13, R14).
          *     시작했거나 생략한 무대가 있으면 무대의 앞뒤를 바꾸지 못한다(SEGMENT_ORDER_LOCKED, D11).
@@ -953,6 +1074,7 @@ export interface paths {
         };
         /**
          * 운영 진행 상태
+         * @deprecated
          * @description 실시간 진행 화면의 스냅숏에 마지막 진행 이력 번호를 더했다. 진행 명령과 정정 요청에 담을 값이 있다.
          */
         get: operations["getLiveStatus"];
@@ -975,6 +1097,7 @@ export interface paths {
         put?: never;
         /**
          * 무대 시작
+         * @deprecated
          * @description 다음 무대를 시작한다. 공연 중이던 무대는 완료가 된다. 이미 공연 중이면 기록을 더하지 않고 지금 상태를 돌려준다.
          *     요청자가 본 현재 무대가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-14, R12, R15).
          */
@@ -996,6 +1119,7 @@ export interface paths {
         put?: never;
         /**
          * 무대 종료
+         * @deprecated
          * @description 공연 중인 무대를 완료로 바꾼다. 이미 완료면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14).
          */
         post: operations["endSegment"];
@@ -1016,6 +1140,7 @@ export interface paths {
         put?: never;
         /**
          * 생략
+         * @deprecated
          * @description 다음 무대를 생략으로 바꾼다. 이미 생략이면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14, D7, R15).
          */
         post: operations["skipSegment"];
@@ -1034,6 +1159,7 @@ export interface paths {
         };
         /**
          * 진행 이력
+         * @deprecated
          * @description 진행 이력 번호 순이다(UC-16).
          */
         get: operations["listLiveLogs"];
@@ -1056,6 +1182,7 @@ export interface paths {
         put?: never;
         /**
          * 정정
+         * @deprecated
          * @description effectiveAt이 없으면 그 기록의 상태를 되돌리고(R20), 있으면 시각만 고친다(R21).
          *     요청자가 본 마지막 진행 이력 번호가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-16).
          */
@@ -1332,7 +1459,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1392,15 +1519,31 @@ export interface components {
             /** @description 진행 명령의 충돌. 최신 진행 상태 */
             live?: components["schemas"]["StudioLiveStatus"];
         };
-        /** @enum {string} */
+        /**
+         * @description 저장하는 공연 상태. `ENDED`는 정리 대상이다(#152 뒤 #153에서 지운다). 공연이 끝났는지는 `ShowPhase`로 본다
+         * @enum {string}
+         */
         ShowStatus: "DRAFT" | "PUBLISHED" | "ENDED";
+        /**
+         * @description (계획, #152) 공연 진행 상태. 저장하지 않고 응답할 때 공연 일정으로 계산한다(R49).
+         *     반열린 구간 [startsAt, endsAt)을 UTC 시각으로 비교한다. 시작 전은 SCHEDULED, 시작 정각부터
+         *     종료 정각 전까지 IN_PROGRESS, 종료 정각부터 ENDED다. 작성 중인 공연에는 없다(null).
+         * @enum {string}
+         */
+        ShowPhase: "SCHEDULED" | "IN_PROGRESS" | "ENDED";
         /** @enum {string} */
         TicketingMode: "FREE_GENERAL_ADMISSION" | "NONE";
         /** @enum {string} */
         ShowTheme: "UNDERGROUND";
-        /** @enum {string} */
+        /**
+         * @deprecated
+         * @enum {string}
+         */
         SegmentStatus: "SCHEDULED" | "LIVE" | "DONE" | "SKIPPED";
-        /** @enum {string} */
+        /**
+         * @deprecated
+         * @enum {string}
+         */
         LiveLogKind: "START" | "END" | "SKIP" | "CORRECTION";
         /** @enum {string} */
         TicketType: "GENERAL" | "PERFORMER_INVITE" | "GUEST_INVITE" | "WALK_IN";
@@ -1463,7 +1606,10 @@ export interface components {
             artistId: string;
             slug: components["schemas"]["Slug"];
             name: string;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description 공개 동의한 사진의 서명된 주소. 두 시간 뒤 만료된다. 동의가 없거나 사진이 없으면 null
+             */
             photoUrl: string | null;
             bio: string | null;
         };
@@ -1489,9 +1635,19 @@ export interface components {
              * @description 공연 시작 시각. 공개한 공연에는 늘 있다
              */
             startsAt: string | null;
+            /**
+             * Format: date-time
+             * @description (계획, #152) 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48)
+             */
+            endsAt?: string | null;
+            /** @description (계획, #152) 공연 진행 상태. 작성 중인 공연이면 null */
+            phase?: (string & components["schemas"]["ShowPhase"]) | null;
             /** @description 공연장. 공개한 공연에는 늘 있다 */
             venueName: string | null;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description 포스터의 서명된 주소. 두 시간 뒤 만료되므로 한 시간보다 오래 캐시하지 않는다
+             */
             posterUrl: string | null;
             theme: components["schemas"]["ShowTheme"];
             accentColor: (string & components["schemas"]["AccentColor"]) | null;
@@ -1499,7 +1655,10 @@ export interface components {
             /** @description 티켓 없는 공연이면 null */
             booking: components["schemas"]["BookingInfo"] | null;
         };
-        /** @description 셋리스트의 무대 */
+        /**
+         * @deprecated
+         * @description (정리 대상, #153) 셋리스트의 무대. 무대는 범위에서 뺐다(ADR 0010)
+         */
         SetlistSegment: {
             /** Format: uuid */
             segmentId: string;
@@ -1522,16 +1681,25 @@ export interface components {
             /** @description 유의사항 */
             notice: string | null;
             performers: components["schemas"]["PublicArtist"][];
-            /** @description 순번 순 */
+            /**
+             * @deprecated
+             * @description (정리 대상, #153) 순번 순. 라인업은 performers가 대신한다
+             */
             setlist: components["schemas"]["SetlistSegment"][];
         };
         PerformerPage: {
             show: components["schemas"]["ShowSummary"];
             performer: components["schemas"]["PublicArtist"];
-            /** @description 그 출연자의 무대. 순번 순 */
+            /**
+             * @deprecated
+             * @description (정리 대상, #153) 그 출연자의 무대. 순번 순
+             */
             segments: components["schemas"]["SetlistSegment"][];
         };
-        /** @description 실시간 진행 화면의 무대 */
+        /**
+         * @deprecated
+         * @description 실시간 진행 화면의 무대
+         */
         LiveSegment: {
             /** Format: uuid */
             segmentId: string;
@@ -1550,7 +1718,10 @@ export interface components {
              */
             estimatedStartAt: string | null;
         };
-        /** @description 실시간 진행 화면의 스냅숏. 지금 진행 상태 전체다 */
+        /**
+         * @deprecated
+         * @description 실시간 진행 화면의 스냅숏. 지금 진행 상태 전체다
+         */
         LiveView: {
             /** Format: uuid */
             showId: string;
@@ -1576,7 +1747,10 @@ export interface components {
             /** @description 순번 순 */
             segments: components["schemas"]["LiveSegment"][];
         };
-        /** @description 실시간 진행 화면 스트림의 이벤트 하나. event 줄이 이름이고 data 줄이 JSON이다 */
+        /**
+         * @deprecated
+         * @description 실시간 진행 화면 스트림의 이벤트 하나. event 줄이 이름이고 data 줄이 JSON이다
+         */
         LiveStreamEvent: {
             /** @enum {string} */
             event: "snapshot";
@@ -1586,7 +1760,10 @@ export interface components {
             event: "ended";
             data: components["schemas"]["LiveEnded"];
         };
-        /** @description 실시간 진행 화면 스트림의 ended 이벤트 */
+        /**
+         * @deprecated
+         * @description 실시간 진행 화면 스트림의 ended 이벤트
+         */
         LiveEnded: {
             /** Format: uuid */
             showId: string;
@@ -1684,6 +1861,11 @@ export interface components {
             accountId: string;
             email: components["schemas"]["Email"];
             name: string;
+            /**
+             * Format: uri
+             * @description 계정 사진의 서명된 주소. 두 시간 뒤 만료된다. 사진이 없거나 이미지 저장소를 설정하지 않았으면 null
+             */
+            photoUrl: string | null;
         };
         Session: {
             /** @description 세션 토큰. 웹 서버만 갖고 브라우저 스크립트와 URL에 넣지 않는다 */
@@ -1713,6 +1895,13 @@ export interface components {
             status: components["schemas"]["ShowStatus"];
             /** Format: date-time */
             startsAt: string | null;
+            /**
+             * Format: date-time
+             * @description (계획, #152) 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48)
+             */
+            endsAt?: string | null;
+            /** @description (계획, #152) 공연 진행 상태. 작성 중인 공연이면 null */
+            phase?: (string & components["schemas"]["ShowPhase"]) | null;
             ticketingMode: components["schemas"]["TicketingMode"];
             venueName: string | null;
             /** @description 포인트 컬러. 공연 카드의 색을 정한다 */
@@ -1872,9 +2061,20 @@ export interface components {
             club: components["schemas"]["Club"];
             role: components["schemas"]["ClubRole"];
         };
+        ArtistAccount: {
+            /** Format: uuid */
+            accountId: string;
+            /** @description 본명 */
+            name: string;
+        };
         ArtistCreateRequest: {
             slug: components["schemas"]["Slug"];
             name: string;
+            /**
+             * Format: uuid
+             * @description 연결할 부원 계정. 외부 게스트의 프로필이면 보내지 않는다
+             */
+            accountId?: string;
             bio?: string;
             /** @default false */
             photoPublicConsent: boolean;
@@ -1885,6 +2085,11 @@ export interface components {
         ArtistUpdateRequest: {
             slug?: components["schemas"]["Slug"];
             name?: string;
+            /**
+             * Format: uuid
+             * @description 연결할 부원 계정. null이면 연결을 끊는다
+             */
+            accountId?: string | null;
             bio?: string | null;
             photoPublicConsent?: boolean;
             bioPublicConsent?: boolean;
@@ -1893,8 +2098,14 @@ export interface components {
             /** Format: uuid */
             artistId: string;
             slug: components["schemas"]["Slug"];
+            /** @description 아티스트 이름. 무대에서 쓰는 이름이다 */
             name: string;
-            /** Format: uri */
+            /** @description 프로필에 연결한 부원 계정. 외부 게스트의 프로필은 null이다(D12) */
+            account: components["schemas"]["ArtistAccount"] | null;
+            /**
+             * Format: uri
+             * @description 사진의 서명된 주소. 공개 동의와 상관없이 담는다. 두 시간 뒤 만료된다
+             */
             photoUrl: string | null;
             photoPublicConsent: boolean;
             bio: string | null;
@@ -1908,8 +2119,16 @@ export interface components {
             slug: components["schemas"]["Slug"];
             name: string;
             ticketingMode: components["schemas"]["TicketingMode"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description 공연 시작 예정 시각. 오프셋이 있는 ISO 8601(예 2026-12-26T19:00:00+09:00)
+             */
             startsAt?: string;
+            /**
+             * Format: date-time
+             * @description (계획, #152) 공연 종료 예정 시각. startsAt보다 늦어야 한다. 같거나 이르면 400 VALIDATION_FAILED(endsAt)
+             */
+            endsAt?: string;
             venueName?: string;
             /**
              * Format: uuid
@@ -1923,6 +2142,11 @@ export interface components {
             ticketingMode?: components["schemas"]["TicketingMode"];
             /** Format: date-time */
             startsAt?: string | null;
+            /**
+             * Format: date-time
+             * @description (계획, #152) 공연 종료 예정 시각. 저장된 값과 합쳐 startsAt보다 늦어야 한다. 시작만 바꿔도 검사한다
+             */
+            endsAt?: string | null;
             venueName?: string | null;
             venueGuide?: string | null;
             theme?: components["schemas"]["ShowTheme"];
@@ -1941,17 +2165,33 @@ export interface components {
             ticketingMode: components["schemas"]["TicketingMode"];
             /** Format: date-time */
             startsAt: string | null;
+            /**
+             * Format: date-time
+             * @description (계획, #152) 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48)
+             */
+            endsAt?: string | null;
+            /** @description (계획, #152) 공연 진행 상태. 작성 중인 공연이면 null */
+            phase?: (string & components["schemas"]["ShowPhase"]) | null;
             venueName: string | null;
             venueGuide: string | null;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description 포스터의 서명된 주소. 두 시간 뒤 만료된다
+             */
             posterUrl: string | null;
+            /** @description 포스터에서 고른 색. 포인트 컬러가 이 값과 같으면 화면은 자동으로 보여 준다(R47). 포스터가 없거나 무채색이면 null */
+            posterColor: (string & components["schemas"]["AccentColor"]) | null;
             theme: components["schemas"]["ShowTheme"];
             accentColor: (string & components["schemas"]["AccentColor"]) | null;
             description: string | null;
             notice: string | null;
             /** Format: date-time */
             publishedAt: string | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @deprecated
+             * @description (정리 대상) 공연 종료 명령의 시각. 종료 명령은 만들지 않았고 #153에서 지운다
+             */
             endedAt: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -1963,7 +2203,10 @@ export interface components {
             artistId: string;
             name: string;
         };
-        /** @description 큐시트의 무대. 운영 전용 정보를 담는다 */
+        /**
+         * @deprecated
+         * @description 큐시트의 무대. 운영 전용 정보를 담는다
+         */
         StudioSegment: {
             /** Format: uuid */
             segmentId: string;
@@ -1995,6 +2238,7 @@ export interface components {
             rehearsalPosition: number | null;
             performerReady: boolean;
         };
+        /** @deprecated */
         StudioCueSheet: {
             /** Format: uuid */
             showId: string;
@@ -2004,7 +2248,10 @@ export interface components {
             /** @description 순번 순 */
             segments: components["schemas"]["StudioSegment"][];
         };
-        /** @description 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다 */
+        /**
+         * @deprecated
+         * @description 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다. 운영 전용 정보는 빼면 비운다
+         */
         SegmentInput: {
             /**
              * Format: uuid
@@ -2024,17 +2271,22 @@ export interface components {
             rehearsalPosition?: number | null;
             performerReady: boolean;
         };
+        /** @deprecated */
         CueSheetSaveRequest: {
             /** @description 요청자가 본 큐시트 버전 */
             cueSheetVersion: number;
-            /** @description 배열 순서가 순번이다 */
+            /** @description 배열 순서가 순번이다. 무대 ID는 한 번씩만 쓴다 */
             segments: components["schemas"]["SegmentInput"][];
         };
-        /** @description 운영 화면의 진행 상태. 관객 스냅숏에 마지막 진행 이력 번호를 더했다 */
+        /**
+         * @deprecated
+         * @description 운영 화면의 진행 상태. 관객 스냅숏에 마지막 진행 이력 번호를 더했다
+         */
         StudioLiveStatus: components["schemas"]["LiveView"] & {
             /** @description 마지막 진행 이력 번호. 진행 이력이 없으면 0 */
             lastSequence: number;
         };
+        /** @deprecated */
         SegmentStartRequest: {
             /**
              * Format: uuid
@@ -2042,6 +2294,7 @@ export interface components {
              */
             currentSegmentId: string | null;
         };
+        /** @deprecated */
         LiveLog: {
             /** Format: uuid */
             logId: string;
@@ -2067,6 +2320,7 @@ export interface components {
             /** @description 상태를 되돌리는 정정이 이 기록을 가리킨다 */
             reverted: boolean;
         };
+        /** @deprecated */
         LiveCorrectionRequest: {
             /** @description 요청자가 본 마지막 진행 이력 번호 */
             lastSequence: number;
@@ -2376,6 +2630,42 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description IMAGE_TOO_LARGE. 본문이 10MB를 넘는다 */
+        ImageTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["StudioProblem"];
+            };
+        };
+        /** @description IMAGE_TYPE_UNSUPPORTED. 파일 앞부분으로 본 형식이 받는 이미지 형식이 아니다 */
+        ImageTypeUnsupported: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["StudioProblem"];
+            };
+        };
+        /** @description IMAGE_INVALID. 읽을 수 없는 이미지이거나 4,000만 화소를 넘는다 */
+        ImageInvalid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["StudioProblem"];
+            };
+        };
+        /** @description SERVICE_UNAVAILABLE. 이미지 저장소를 설정하지 않았거나 DB나 저장소에 연결할 수 없다 */
+        StorageUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["StudioProblem"];
+            };
+        };
     };
     parameters: {
         ShowId: string;
@@ -2395,7 +2685,19 @@ export interface components {
         /** @description 요청 키. 버튼을 누를 때 만든 UUID v4를 다시 보낼 때도 그대로 쓴다 */
         IdempotencyKey: string;
     };
-    requestBodies: never;
+    requestBodies: {
+        /**
+         * @description 이미지 파일 하나를 본문 그대로 보낸다. 10MB까지다. 형식은 파일 앞부분으로 판단하고, 서버가 방향을 맞추고
+         *     크기를 줄여 메타데이터 없이 다시 저장한다(ADR 0009).
+         */
+        Image: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+    };
     headers: {
         /** @description 다시 보낼 수 있을 때까지 남은 초 */
         RetryAfter: number;
@@ -2596,6 +2898,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["RateLimited"];
         };
     };
     requestAttendeeVerification: {
@@ -3068,6 +3371,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    putMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["Image"];
+        responses: {
+            /** @description 사진을 바꾼 계정 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            413: components["responses"]["ImageTooLarge"];
+            415: components["responses"]["ImageTypeUnsupported"];
+            422: components["responses"]["ImageInvalid"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    deleteMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 사진을 지운 계정 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -3756,10 +4106,27 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description FORBIDDEN, ARTIST_LINKED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
             404: components["responses"]["NotFound"];
-            /** @description ALREADY_EXISTS(slug) */
+            /** @description ALREADY_EXISTS(slug, accountId) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description NOT_CLUB_MEMBER */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3829,9 +4196,17 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description FORBIDDEN, ARTIST_LINKED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
             404: components["responses"]["NotFound"];
-            /** @description ALREADY_EXISTS(slug) */
+            /** @description ALREADY_EXISTS(slug, accountId) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3840,6 +4215,141 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
+            /** @description NOT_CLUB_MEMBER */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    putArtistPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["Image"];
+        responses: {
+            /** @description 사진을 바꾼 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description FORBIDDEN, ARTIST_LINKED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["ImageTooLarge"];
+            415: components["responses"]["ImageTypeUnsupported"];
+            422: components["responses"]["ImageInvalid"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    deleteArtistPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 사진을 지운 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description FORBIDDEN, ARTIST_LINKED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putMyArtistPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["Image"];
+        responses: {
+            /** @description 사진을 바꾼 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["ImageTooLarge"];
+            415: components["responses"]["ImageTypeUnsupported"];
+            422: components["responses"]["ImageInvalid"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    deleteMyArtistPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 사진을 지운 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listClubApplications: {
@@ -4099,6 +4609,79 @@ export interface operations {
             };
             /** @description PUBLISH_REQUIREMENTS_MISSING */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    putShowPoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["Image"];
+        responses: {
+            /** @description 포스터를 바꾼 공연 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            413: components["responses"]["ImageTooLarge"];
+            415: components["responses"]["ImageTypeUnsupported"];
+            422: components["responses"]["ImageInvalid"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    deleteShowPoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 포스터를 지운 공연 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INVALID_SHOW_STATUS */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
