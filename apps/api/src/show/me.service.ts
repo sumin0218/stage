@@ -8,7 +8,8 @@ import type { TicketingModeName } from './domain/show-update.js';
 import { ShowRepository, type ShowStatus } from './show.repository.js';
 
 export interface Me {
-  account: { accountId: string; email: string; name: string };
+  // photoKey is turned into a signed address by the controller.
+  account: { accountId: string; email: string; name: string; photoKey: string | null };
   isStageAdmin: boolean;
   clubs: { clubId: string; slug: string; name: string; role: ClubRole }[];
   shows: {
@@ -62,9 +63,9 @@ export class MeService {
         const club = clubs.get(show.clubId);
         return club ? [{ ...show, clubSlug: club.slug, roles: rolesByShow.get(show.showId) ?? [] }] : [];
       });
-      const { accountId, email, name } = account;
+      const { accountId, email, name, photoKey } = account;
       return {
-        account: { accountId, email, name },
+        account: { accountId, email, name, photoKey },
         isStageAdmin,
         clubs: myClubs.sort(compareByName),
         shows: myShows.sort(compareMyShows),

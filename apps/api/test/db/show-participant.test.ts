@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { after, test } from 'node:test';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
+import sharp from 'sharp';
 import { parse } from 'yaml';
 import { createApp } from '../../src/app.js';
 import { ClubMembershipService } from '../../src/auth/club-membership.service.js';
@@ -256,7 +257,8 @@ test('R38: only the president changes the lead; the old lead keeps its staff and
 
 // Q7: an account with no role in a show, a participant of another show, and an officer of another
 // club get FORBIDDEN from every show route that exists. The routes come from openapi.yaml, so a show
-// route added later is checked here too; one that takes a body needs an entry in bodies.
+// route added later is checked here too; one that takes a body needs an entry in bodies, or in images
+// when the body is an image file.
 type SpecOperation = { operationId: string; 'x-stage-roles'?: string[]; requestBody?: unknown };
 const spec = parse(readFileSync(new URL('../../../../docs/architecture/openapi.yaml', import.meta.url), 'utf8')) as {
   paths: Record<string, Record<string, SpecOperation>>;
@@ -283,6 +285,8 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     'removeShowRole',
     'getCueSheet',
     'saveCueSheet',
+    'putShowPoster',
+    'deleteShowPoster',
   ]) {
     assert.ok(names.includes(id), `${id} is served`);
   }
@@ -305,14 +309,26 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
       changeShowLead: { accountId: member.accountId },
       saveCueSheet: { cueSheetVersion: 0, segments: [] },
     };
+    const poster = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#c0392b' } }).jpeg().toBuffer();
+    const images: Record<string, Buffer> = { putShowPoster: poster };
+    const send = (method: Method, url: string, who: Staff, operationId: string) => {
+      const image = images[operationId];
+      if (!image) return call(method, url, who, bodies[operationId]);
+      return app.inject({
+        method,
+        url,
+        payload: image,
+        headers: { authorization: `Bearer ${who.token}`, 'content-type': 'image/jpeg' },
+      });
+    };
     const params: Record<string, string> = { showId, accountId: member.accountId, role: 'STAFF' };
     for (const { path, method, op } of showRoutes) {
       const roles = op['x-stage-roles'] ?? [];
       assert.ok(!roles.includes('ACCOUNT') && !roles.includes('CLUB_MEMBER'), `${op.operationId} is a show route`);
-      assert.ok(!op.requestBody || bodies[op.operationId], `add a body for ${op.operationId} to this test`);
+      assert.ok(!op.requestBody || bodies[op.operationId] || images[op.operationId], `add a body for ${op.operationId} to this test`);
       const url = path.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? randomUuid());
       for (const who of [member, elsewhere, otherPresident, otherOfficer]) {
-        expectProblem(await call(method, url, who, bodies[op.operationId]), 403, 'FORBIDDEN');
+        expectProblem(await send(method, url, who, op.operationId), 403, 'FORBIDDEN');
       }
     }
     assert.deepEqual(await rolesIn(showId), [`${president.accountId}:LEAD`]);

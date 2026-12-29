@@ -1,10 +1,12 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentAccount, type SignedInAccount } from '../common/current-account.js';
 import { slugField, ZodPipe } from '../common/validation.js';
+import { uploadedImage } from '../storage/image-body.js';
+import { ImageStorage } from '../storage/image-storage.js';
 import { CueSheetService } from './cue-sheet.service.js';
 import { MeService } from './me.service.js';
-import { showPageResponse } from './show-page.response.js';
+import { showPageImages, showPageResponse } from './show-page.response.js';
 import { ShowPageService } from './show-page.service.js';
 import type { ShowRow } from './show.repository.js';
 import { ShowService } from './show.service.js';
@@ -91,13 +93,15 @@ export class ShowStudioController {
     @Inject(MeService) private readonly me: MeService,
     @Inject(ShowService) private readonly shows: ShowService,
     @Inject(ShowPageService) private readonly pages: ShowPageService,
+    @Inject(ImageStorage) private readonly storage: ImageStorage,
   ) {}
 
   @Get('me')
   async getMe(@CurrentAccount() account: SignedInAccount) {
-    const me = await this.me.of(account);
+    const { account: { photoKey, ...summary }, ...me } = await this.me.of(account);
     return {
       ...me,
+      account: { ...summary, photoUrl: await this.storage.urlOf(photoKey) },
       shows: me.shows.map((show) => ({ ...show, startsAt: show.startsAt?.toISOString() ?? null })),
     };
   }
@@ -110,12 +114,12 @@ export class ShowStudioController {
     @Body(new ZodPipe(showCreateRequest)) body: z.output<typeof showCreateRequest>,
   ) {
     const { leadAccountId, ...values } = body;
-    return showResponse(await this.shows.create(clubId, account.accountId, values, leadAccountId));
+    return this.respond(await this.shows.create(clubId, account.accountId, values, leadAccountId));
   }
 
   @Get('shows/:showId')
   async getShow(@CurrentAccount() account: SignedInAccount, @Param('showId', uuid) showId: string) {
-    return showResponse(await this.shows.get(showId, account.accountId));
+    return this.respond(await this.shows.get(showId, account.accountId));
   }
 
   @Patch('shows/:showId')
@@ -124,18 +128,38 @@ export class ShowStudioController {
     @Param('showId', uuid) showId: string,
     @Body(new ZodPipe(showUpdateRequest)) body: z.output<typeof showUpdateRequest>,
   ) {
-    return showResponse(await this.shows.update(showId, account.accountId, body));
+    return this.respond(await this.shows.update(showId, account.accountId, body));
+  }
+
+  // The body is the image file itself (docs/architecture/api.md, 이미지).
+  @Put('shows/:showId/poster')
+  async putShowPoster(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('showId', uuid) showId: string,
+    @Body() body: unknown,
+  ) {
+    return this.respond(await this.shows.setPoster(showId, account.accountId, uploadedImage(body)));
+  }
+
+  @Delete('shows/:showId/poster')
+  async deleteShowPoster(@CurrentAccount() account: SignedInAccount, @Param('showId', uuid) showId: string) {
+    return this.respond(await this.shows.removePoster(showId, account.accountId));
   }
 
   @Get('shows/:showId/preview')
   async previewShowPage(@CurrentAccount() account: SignedInAccount, @Param('showId', uuid) showId: string) {
-    return showPageResponse(await this.pages.preview(showId, account.accountId));
+    const page = await this.pages.preview(showId, account.accountId);
+    return showPageResponse(page, await showPageImages(this.storage, page));
   }
 
   @Post('shows/:showId/publish')
   @HttpCode(200)
   async publishShow(@CurrentAccount() account: SignedInAccount, @Param('showId', uuid) showId: string) {
-    return showResponse(await this.shows.publish(showId, account.accountId));
+    return this.respond(await this.shows.publish(showId, account.accountId));
+  }
+
+  private async respond(show: ShowRow) {
+    return showResponse(show, await this.storage.urlOf(show.posterKey));
   }
 }
 
@@ -159,9 +183,8 @@ export class CueSheetStudioController {
   }
 }
 
-// StudioShow, field by field. The poster address is built from poster_key once posters are uploaded
-// (#29); until then no show has one.
-function showResponse(show: ShowRow) {
+// StudioShow, field by field. posterUrl is the signed address of poster_key.
+function showResponse(show: ShowRow, posterUrl: string | null) {
   return {
     showId: show.showId,
     clubId: show.clubId,
@@ -172,7 +195,8 @@ function showResponse(show: ShowRow) {
     startsAt: iso(show.startsAt),
     venueName: show.venueName,
     venueGuide: show.venueGuide,
-    posterUrl: null,
+    posterUrl,
+    posterColor: show.posterColor,
     theme: show.theme,
     accentColor: show.accentColor,
     description: show.description,

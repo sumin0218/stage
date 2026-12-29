@@ -22,6 +22,7 @@ export interface ShowSummary {
 export interface ShowRow extends ShowSummary {
   venueGuide: string | null;
   posterKey: string | null;
+  posterColor: string | null;
   theme: 'UNDERGROUND';
   description: string | null;
   notice: string | null;
@@ -42,6 +43,7 @@ const columns = {
   venueName: shows.venueName,
   venueGuide: shows.venueGuide,
   posterKey: shows.posterKey,
+  posterColor: shows.posterColor,
   theme: shows.theme,
   accentColor: shows.accentColor,
   description: shows.description,
@@ -162,6 +164,33 @@ export class ShowRepository {
       .from(appearances)
       .where(inArray(appearances.segmentId, rows.map((row) => row.segmentId)));
     return { segments: rows, appearances: cast };
+  }
+
+  // The show, locked until the transaction ends, so poster changes go one at a time (R46, R47).
+  // FOR NO KEY UPDATE leaves the foreign key checks of other tables free.
+  async lockForPoster(showId: string): Promise<ShowRow | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .select(columns)
+      .from(shows)
+      .where(eq(shows.id, showId))
+      .for('no key update');
+    return row;
+  }
+
+  // Call after lockForPoster.
+  async setPoster(
+    showId: string,
+    values: { posterKey: string | null; posterColor: string | null; accentColor: string | null },
+  ): Promise<ShowRow> {
+    const [row] = await this.transactions
+      .executor()
+      .update(shows)
+      .set({ ...values, updatedAt: sql`now()` })
+      .where(eq(shows.id, showId))
+      .returning(columns);
+    if (!row) throw new Error('a locked show was not found');
+    return row;
   }
 
   // Changes the sent fields if the show meets the guard and has not ended. Returns nothing otherwise.

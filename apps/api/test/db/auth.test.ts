@@ -128,7 +128,8 @@ test('UC-01: a mailed code confirms the email, makes the account and signs it in
     assert.equal(created.statusCode, 201, created.body);
     const session = created.json();
     assert.match(session.sessionToken, /^[A-Za-z0-9_-]{43}$/);
-    assert.deepEqual(Object.keys(session.account).sort(), ['accountId', 'email', 'name']);
+    assert.deepEqual(Object.keys(session.account).sort(), ['accountId', 'email', 'name', 'photoUrl']);
+    assert.equal(session.account.photoUrl, null);
     assert.equal(session.account.email, email);
     assert.equal(session.account.name, '손수민');
 

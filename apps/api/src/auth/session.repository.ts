@@ -16,7 +16,7 @@ export interface StoredSession {
 }
 
 export interface ActiveSession extends StoredSession {
-  account: AccountSummary;
+  account: AccountSummary & { photoKey: string | null };
   now: Date;
 }
 
@@ -65,6 +65,7 @@ export class SessionRepository {
         accountId: accounts.id,
         email: accounts.email,
         name: accounts.name,
+        photoKey: accounts.photoKey,
         now: atDbTime,
       })
       .from(accountSessions)
@@ -75,8 +76,8 @@ export class SessionRepository {
         gt(accountSessions.lastUsedAt, ago(session.idleMs)),
       ));
     if (!row) return undefined;
-    const { accountId, email, name, ...rest } = row;
-    return { ...rest, account: { accountId, email, name } };
+    const { accountId, email, name, photoKey, ...rest } = row;
+    return { ...rest, account: { accountId, email, name, photoKey } };
   }
 
   async touch(sessionId: string): Promise<Date | undefined> {
