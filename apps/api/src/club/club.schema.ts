@@ -71,11 +71,16 @@ export const clubApplications = pgTable(
   ],
 );
 
+// account_id is the member account linked to the profile; a guest profile has none (D12). The foreign
+// key (club_id, account_id) → club_members ON DELETE SET NULL (account_id) lives in the hand-written part
+// of migration 0007, because Drizzle cannot name the column that SET NULL clears. It takes only members
+// of the club, and expelling one clears the link but keeps the profile (R41).
 export const artists = pgTable(
   'artists',
   {
     id: id(),
     clubId: uuid().notNull(),
+    accountId: uuid(),
     slug: text().notNull(),
     name: text().notNull(),
     photoKey: text(),
@@ -88,6 +93,8 @@ export const artists = pgTable(
   (t) => [
     foreignKey({ name: 'artists_club_id_fkey', columns: [t.clubId], foreignColumns: [clubs.id] }),
     unique('artists_club_id_slug_key').on(t.clubId, t.slug),
+    // One profile per member and club. Unlinked profiles have NULL here, which never collides (R41).
+    unique('artists_club_id_account_id_key').on(t.clubId, t.accountId),
     slugCheck('artists_slug_check', t.slug),
   ],
 );

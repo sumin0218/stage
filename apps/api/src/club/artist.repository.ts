@@ -1,0 +1,123 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { and, eq, sql } from 'drizzle-orm';
+import { AppError } from '../common/app-error.js';
+import { foreignKeyViolation, uniqueViolation, violation } from '../database/constraint.js';
+import { TransactionService } from '../database/transaction.service.js';
+import { artists } from './club.schema.js';
+
+// An artist profile as the studio sees it, consent and link included (UC-03).
+export interface ArtistRow {
+  artistId: string;
+  accountId: string | null;
+  slug: string;
+  name: string;
+  photoKey: string | null;
+  photoPublicConsent: boolean;
+  bio: string | null;
+  bioPublicConsent: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type ArtistValues = Pick<ArtistRow, 'accountId' | 'slug' | 'name' | 'bio' | 'photoPublicConsent' | 'bioPublicConsent'>;
+
+const columns = {
+  artistId: artists.id,
+  accountId: artists.accountId,
+  slug: artists.slug,
+  name: artists.name,
+  photoKey: artists.photoKey,
+  photoPublicConsent: artists.photoPublicConsent,
+  bio: artists.bio,
+  bioPublicConsent: artists.bioPublicConsent,
+  createdAt: artists.createdAt,
+  updatedAt: artists.updatedAt,
+};
+
+// The constraints decide the races: two officers saving one slug, or linking one member to two
+// profiles, leave one row and the other request gets ALREADY_EXISTS (R6, R41). Each write runs in a
+// savepoint, so a broken constraint undoes only that statement and the transaction can still answer.
+function conflict(error: unknown): never {
+  const broken = violation(error);
+  if (broken?.code === uniqueViolation && broken.constraint === 'artists_club_id_slug_key') {
+    throw new AppError('ALREADY_EXISTS', { field: 'slug' });
+  }
+  if (broken?.code === uniqueViolation && broken.constraint === 'artists_club_id_account_id_key') {
+    throw new AppError('ALREADY_EXISTS', { field: 'accountId' });
+  }
+  // The service locks the member before linking, so this is only the last line of defense (R41).
+  if (broken?.code === foreignKeyViolation && broken.constraint === 'artists_club_id_account_id_fkey') {
+    throw new AppError('NOT_CLUB_MEMBER');
+  }
+  throw error;
+}
+
+@Injectable()
+export class ArtistRepository {
+  constructor(@Inject(TransactionService) private readonly transactions: TransactionService) {}
+
+  list(clubId: string): Promise<ArtistRow[]> {
+    return this.transactions.executor().select(columns).from(artists).where(eq(artists.clubId, clubId));
+  }
+
+  // Locks the profile before an edit reads its link, so two edits run one after the other and the
+  // later one sees the link the earlier one set (R45). FOR NO KEY UPDATE does not block the FOR KEY
+  // SHARE that foreign keys pointing at the artist take. Undefined for an unknown id and for an artist
+  // of another club.
+  async lockForEdit(clubId: string, artistId: string): Promise<ArtistRow | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .select(columns)
+      .from(artists)
+      .where(and(eq(artists.clubId, clubId), eq(artists.id, artistId)))
+      .for('no key update');
+    return row;
+  }
+
+  async insert(clubId: string, values: ArtistValues): Promise<ArtistRow> {
+    try {
+      const [row] = await this.transactions.savepoint(() =>
+        this.transactions.executor().insert(artists).values({ clubId, ...values }).returning(columns),
+      );
+      return row!;
+    } catch (error) {
+      conflict(error);
+    }
+  }
+
+  // Call after lockForEdit, which keeps the row in place until the transaction ends.
+  async update(clubId: string, artistId: string, patch: Partial<ArtistValues>): Promise<ArtistRow | undefined> {
+    try {
+      const [row] = await this.transactions.savepoint(() =>
+        this.transactions
+          .executor()
+          .update(artists)
+          .set({ ...patch, updatedAt: sql`now()` })
+          .where(and(eq(artists.clubId, clubId), eq(artists.id, artistId)))
+          .returning(columns),
+      );
+      return row;
+    } catch (error) {
+      conflict(error);
+    }
+  }
+
+  // Appearances, invite quotas, invite links and referrals point at the artist with foreign keys that
+  // block the delete, so an artist with show records stays (R7). club does not ask show or ticketing
+  // (docs/architecture/contexts.md, 호출 규칙). False if there was no such artist.
+  async delete(clubId: string, artistId: string): Promise<boolean> {
+    try {
+      const rows = await this.transactions.savepoint(() =>
+        this.transactions
+          .executor()
+          .delete(artists)
+          .where(and(eq(artists.clubId, clubId), eq(artists.id, artistId)))
+          .returning({ artistId: artists.id }),
+      );
+      return rows.length > 0;
+    } catch (error) {
+      if (violation(error)?.code === foreignKeyViolation) throw new AppError('ARTIST_IN_USE');
+      throw error;
+    }
+  }
+}

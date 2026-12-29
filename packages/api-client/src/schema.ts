@@ -691,10 +691,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 아티스트 목록 */
+        /**
+         * 아티스트 목록
+         * @description 이름 순이다. 구성원은 프로필에 연결한 계정의 본명을 함께 본다(D15)
+         */
         get: operations["listArtists"];
         put?: never;
-        /** 아티스트 등록 */
+        /**
+         * 아티스트 등록
+         * @description accountId를 보내면 그 동아리 구성원의 계정을 연결한다(D12, R41). 연결한 프로필의 소개와 공개 동의는
+         *     연결된 계정만 정하므로, 다른 계정을 연결하면서 bio, photoPublicConsent, bioPublicConsent를 함께 보내면
+         *     ARTIST_LINKED다(R45).
+         */
         post: operations["createArtist"];
         delete?: never;
         options?: never;
@@ -716,7 +724,11 @@ export interface paths {
         delete: operations["deleteArtist"];
         options?: never;
         head?: never;
-        /** 아티스트 수정 */
+        /**
+         * 아티스트 수정
+         * @description accountId에 null을 보내면 연결을 끊는다. 고친 뒤에도 다른 계정에 연결된 프로필이면 bio,
+         *     photoPublicConsent, bioPublicConsent를 보낼 때 ARTIST_LINKED다(R45). 연결된 부원은 마이페이지에서 고친다(UC-31).
+         */
         patch: operations["updateArtist"];
         trace?: never;
     };
@@ -1332,7 +1344,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1872,9 +1884,20 @@ export interface components {
             club: components["schemas"]["Club"];
             role: components["schemas"]["ClubRole"];
         };
+        ArtistAccount: {
+            /** Format: uuid */
+            accountId: string;
+            /** @description 본명 */
+            name: string;
+        };
         ArtistCreateRequest: {
             slug: components["schemas"]["Slug"];
             name: string;
+            /**
+             * Format: uuid
+             * @description 연결할 부원 계정. 외부 게스트의 프로필이면 보내지 않는다
+             */
+            accountId?: string;
             bio?: string;
             /** @default false */
             photoPublicConsent: boolean;
@@ -1885,6 +1908,11 @@ export interface components {
         ArtistUpdateRequest: {
             slug?: components["schemas"]["Slug"];
             name?: string;
+            /**
+             * Format: uuid
+             * @description 연결할 부원 계정. null이면 연결을 끊는다
+             */
+            accountId?: string | null;
             bio?: string | null;
             photoPublicConsent?: boolean;
             bioPublicConsent?: boolean;
@@ -1893,7 +1921,10 @@ export interface components {
             /** Format: uuid */
             artistId: string;
             slug: components["schemas"]["Slug"];
+            /** @description 아티스트 이름. 무대에서 쓰는 이름이다 */
             name: string;
+            /** @description 프로필에 연결한 부원 계정. 외부 게스트의 프로필은 null이다(D12) */
+            account: components["schemas"]["ArtistAccount"] | null;
             /** Format: uri */
             photoUrl: string | null;
             photoPublicConsent: boolean;
@@ -3756,10 +3787,27 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description FORBIDDEN, ARTIST_LINKED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
             404: components["responses"]["NotFound"];
-            /** @description ALREADY_EXISTS(slug) */
+            /** @description ALREADY_EXISTS(slug, accountId) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description NOT_CLUB_MEMBER */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3829,10 +3877,27 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description FORBIDDEN, ARTIST_LINKED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
             404: components["responses"]["NotFound"];
-            /** @description ALREADY_EXISTS(slug) */
+            /** @description ALREADY_EXISTS(slug, accountId) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description NOT_CLUB_MEMBER */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

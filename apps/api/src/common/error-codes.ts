@@ -26,6 +26,7 @@ export const errorCatalog = {
   TARGET_NOT_OFFICER: { status: 409, title: '대표는 임원진에게만 넘길 수 있습니다.' },
   TARGET_IS_LEAD: { status: 409, title: '공연 대표는 방출할 수 없습니다. 먼저 공연 대표를 바꿔 주세요.' },
   ARTIST_IN_USE: { status: 409, title: '공연 기록이 남은 아티스트는 삭제할 수 없습니다.' },
+  ARTIST_LINKED: { status: 403, title: '계정에 연결한 프로필의 소개와 공개 동의는 연결된 부원이 정합니다.' },
   NOT_SCHOOL_EMAIL: { status: 422, title: '.ac.kr로 끝나는 학교 메일만 쓸 수 있습니다.' },
   APPLICATION_PENDING: { status: 409, title: '결정을 기다리는 동아리 등록 신청이 있습니다.' },
   APPLICATION_DECIDED: { status: 409, title: '이미 결정한 동아리 등록 신청입니다.' },

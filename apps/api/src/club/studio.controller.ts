@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { isOfficer, type ClubMember, type JoinLink } from '../auth/auth.facade.js';
 import { CurrentAccount, type SignedInAccount } from '../common/current-account.js';
 import { emailField, slugField, ZodPipe } from '../common/validation.js';
+import { ArtistService, type StudioArtist } from './artist.service.js';
 import type { ClubApplicationRow } from './club-application.repository.js';
 import { ClubApplicationService } from './club-application.service.js';
 import type { ClubRow } from './club.repository.js';
@@ -26,6 +27,29 @@ const memberAddRequest = z.object({ email: emailField });
 const memberRoleRequest = z.object({ role: z.enum(['OFFICER', 'MEMBER']) });
 // 32 random bytes in base64url (openapi.yaml SecretToken). The token never goes into an error.
 const joinTokenRequest = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+const artistName = z.string().trim().min(1).max(50);
+// An empty bio is stored as none, like an empty club description.
+const artistBio = z.string().max(1000).trim().transform((value) => value || null);
+const artistCreateRequest = z.object({
+  slug: slugField,
+  name: artistName,
+  accountId: z.uuid().optional(),
+  bio: artistBio.optional(),
+  photoPublicConsent: z.boolean().optional(),
+  bioPublicConsent: z.boolean().optional(),
+});
+// Only the fields sent change (openapi.yaml ArtistUpdateRequest, minProperties 1). accountId null
+// takes the link off.
+const artistUpdateRequest = z
+  .object({
+    slug: slugField.optional(),
+    name: artistName.optional(),
+    accountId: z.uuid().nullable().optional(),
+    bio: artistBio.nullable().optional(),
+    photoPublicConsent: z.boolean().optional(),
+    bioPublicConsent: z.boolean().optional(),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), { message: '바꿀 필드를 하나 이상 보내 주세요.' });
 const uuid = new ZodPipe(z.uuid());
 
 // UC-30 for the applicant: file an application and follow it. Any signed-in account (ACCOUNT).
@@ -130,6 +154,48 @@ export class ClubStudioController {
   }
 }
 
+// UC-03. Roles: CLUB_MEMBER reads, OFFICER adds, edits and deletes (openapi.yaml x-stage-roles). The
+// service checks the role in the database.
+@Controller('studio/clubs/:clubId/artists')
+export class ArtistStudioController {
+  constructor(@Inject(ArtistService) private readonly artists: ArtistService) {}
+
+  @Get()
+  async listArtists(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
+    return (await this.artists.list(clubId, account.accountId)).map(artistResponse);
+  }
+
+  @Post()
+  @HttpCode(201)
+  async createArtist(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Body(new ZodPipe(artistCreateRequest)) body: z.output<typeof artistCreateRequest>,
+  ) {
+    return artistResponse(await this.artists.create(clubId, account.accountId, body));
+  }
+
+  @Patch(':artistId')
+  async updateArtist(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Param('artistId', uuid) artistId: string,
+    @Body(new ZodPipe(artistUpdateRequest)) body: z.output<typeof artistUpdateRequest>,
+  ) {
+    return artistResponse(await this.artists.update(clubId, account.accountId, artistId, body));
+  }
+
+  @Delete(':artistId')
+  @HttpCode(204)
+  async deleteArtist(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Param('artistId', uuid) artistId: string,
+  ) {
+    await this.artists.remove(clubId, account.accountId, artistId);
+  }
+}
+
 // UC-29 for any signed-in account (ACCOUNT): see what a join link opens, then join. The token comes in
 // the body so it stays out of access logs (docs/architecture/api.md, 경로 규칙).
 @Controller('studio/join-links')
@@ -177,6 +243,23 @@ export function myApplicationResponse(application: ClubApplicationRow) {
     clubId: application.clubId,
     createdAt: application.createdAt.toISOString(),
     decidedAt: application.decidedAt?.toISOString() ?? null,
+  };
+}
+
+// photoUrl stays null until photos can be uploaded (#29, docs/architecture/api.md 다시 볼 것).
+function artistResponse(artist: StudioArtist) {
+  const { artistId, slug, name, account, photoPublicConsent, bio, bioPublicConsent } = artist;
+  return {
+    artistId,
+    slug,
+    name,
+    account,
+    photoUrl: null,
+    photoPublicConsent,
+    bio,
+    bioPublicConsent,
+    createdAt: artist.createdAt.toISOString(),
+    updatedAt: artist.updatedAt.toISOString(),
   };
 }
 
