@@ -30,6 +30,40 @@ test('twenty visits a minute from one client to one show, then the wait until th
   assert.equal(throttle.take('203.0.113.5', show), 1);
 });
 
+test('a show id in any letter case is one show for the limit', () => {
+  const throttle = new VisitThrottle(() => at('2026-12-29T12:00:00Z'));
+  const show = uuidv7();
+  for (let i = 0; i < visitReferral.limit; i++) {
+    const spelling = i % 2 === 0 ? show.toUpperCase() : show;
+    assert.equal(throttle.take('203.0.113.5', spelling), 0);
+  }
+  assert.equal(throttle.take('203.0.113.5', show) > 0, true);
+  assert.equal(throttle.take('203.0.113.5', show.toUpperCase()) > 0, true);
+  assert.equal(throttle.size, 1);
+});
+
+test('a key leaves memory once its last visit is a minute old, with no further visit from it', () => {
+  let now = at('2026-12-29T12:00:00Z');
+  const throttle = new VisitThrottle(() => now);
+  const show = uuidv7();
+  throttle.take('a', show);
+  now = new Date(now.getTime() + 30_000);
+  throttle.take('b', show);
+  throttle.take('a', show);
+  // a was used again, so b is now the oldest key.
+  now = new Date(now.getTime() + 59_999);
+  throttle.sweep();
+  assert.equal(throttle.size, 2);
+  now = new Date(now.getTime() + 1);
+  throttle.sweep();
+  assert.equal(throttle.size, 0);
+  // A visit also sweeps first, so a later visit from someone else clears the old keys.
+  throttle.take('a', show);
+  now = new Date(now.getTime() + visitReferral.windowMs);
+  throttle.take('c', show);
+  assert.equal(throttle.size, 1);
+});
+
 test('the least recently used keys go past the limit, so memory stays bounded', () => {
   const throttle = new VisitThrottle(() => at('2026-12-29T12:00:00Z'), 3);
   const show = uuidv7();
@@ -79,6 +113,8 @@ test('the 21st visit from one forwarded client is 429 with Retry-After; other cl
   assert.equal(held.json().code, 'RATE_LIMITED');
   const wait = Number(held.headers['retry-after']);
   assert.ok(wait > 0 && wait <= 60, String(wait));
+  // The same show in capitals is the same show to PostgreSQL, so it is held too.
+  assert.equal((await visit('203.0.113.5', show.toUpperCase())).statusCode, 429);
   // The request is checked first: a broken one is 400 even past the limit.
   assert.equal((await visit('203.0.113.5', show, {})).statusCode, 400);
   assert.equal((await visit('198.51.100.7')).statusCode, 503);

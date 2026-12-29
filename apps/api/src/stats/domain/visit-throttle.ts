@@ -3,12 +3,15 @@
 export const visitReferral = {
   limit: 20,
   windowMs: 60 * 1000,
+  // How often keys whose window has passed are removed, so an address leaves memory within this
+  // long after its last visit is a minute old, even if nothing more is sent.
+  sweepMs: 10 * 1000,
 } as const;
 
 // Recent visit referrals per client address and show, kept in this process's memory only, so that
 // one client cannot send visits in a loop to swell a performer's count. Nothing here is written to
-// the database or to logs (R37): an address is forgotten once its window has passed and its key is
-// pushed out, or the process restarts.
+// the database or to logs (R37). sweep() forgets a key once its last visit has left the window; the
+// stats service runs it every sweepMs.
 export class VisitThrottle {
   private readonly visits = new Map<string, number[]>();
 
@@ -20,7 +23,9 @@ export class VisitThrottle {
   // Counts one visit and returns 0, or returns the seconds to wait if the client has already sent
   // the limit for this show within the window. A visit is counted before the show is looked up.
   take(client: string, showId: string): number {
-    const id = `${client}\n${showId}`;
+    this.sweep();
+    // PostgreSQL reads a uuid in any letter case as the same show, so the key does too.
+    const id = `${client}\n${showId.toLowerCase()}`;
     const now = this.now().getTime();
     const since = now - visitReferral.windowMs;
     // Kept oldest first, and never more than the limit.
@@ -37,6 +42,17 @@ export class VisitThrottle {
       this.visits.delete(oldest);
     }
     return 0;
+  }
+
+  // Forgets every key whose last visit has left the window. A key moves to the end of the Map on
+  // each counted visit, so the keys are in order of their last visit and this stops at the first
+  // one still in its window.
+  sweep(): void {
+    const since = this.now().getTime() - visitReferral.windowMs;
+    for (const [id, times] of this.visits) {
+      if (times[times.length - 1]! > since) break;
+      this.visits.delete(id);
+    }
   }
 
   get size(): number {

@@ -1,20 +1,33 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { ShowFacade } from '../show/show.facade.js';
-import { VisitThrottle } from './domain/visit-throttle.js';
+import { visitReferral, VisitThrottle } from './domain/visit-throttle.js';
 import { VisitReferralRepository } from './visit-referral.repository.js';
 
 // UC-22 step 3: a visit that came in by a performer link. The audience web sends it once, when the
 // page opens; with no email, IP, device or time stored (R37), the same visitor twice is two visits.
 @Injectable()
-export class VisitReferralService {
+export class VisitReferralService implements OnModuleInit, OnModuleDestroy {
+  private sweeping?: NodeJS.Timeout;
+
   constructor(
     @Inject(TransactionService) private readonly transactions: TransactionService,
     @Inject(ShowFacade) private readonly shows: ShowFacade,
     @Inject(VisitReferralRepository) private readonly referrals: VisitReferralRepository,
     @Inject(VisitThrottle) private readonly throttle: VisitThrottle,
   ) {}
+
+  // Client addresses leave memory soon after their minute even when no one sends another visit.
+  // unref() so the timer alone never keeps the process running.
+  onModuleInit() {
+    this.sweeping = setInterval(() => this.throttle.sweep(), visitReferral.sweepMs);
+    this.sweeping.unref();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.sweeping);
+  }
 
   // A show audiences can open (404 otherwise, a draft included) and an artist on one of its segments
   // (422). An artist taken off the show at the same time may still be counted once: the count is a
