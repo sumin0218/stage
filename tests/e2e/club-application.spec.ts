@@ -77,8 +77,15 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   await expect(facts).toContainText(schoolEmail);
   await expect(facts).toContainText("회장, 2027년 1학기");
   await expect(facts).toContainText(applicant.email);
-  // The boxes sit straight on the dark page, so their text must not take the page's white (#91).
-  await expect(facts.locator("dd").first()).toHaveCSS("color", "rgb(21, 20, 16)");
+  // Guard against unreadable text (#91), including a light box reappearing behind white text.
+  const colors = await facts.locator("dd").first().evaluate((value) => {
+    let surface: Element = value;
+    while (surface.parentElement && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") {
+      surface = surface.parentElement;
+    }
+    return [getComputedStyle(value).color, getComputedStyle(surface).backgroundColor];
+  });
+  expect(colors).toEqual(["rgb(255, 255, 255)", "rgb(18, 18, 20)"]);
   const link = adminPage.getByRole("link", { name: "https://instagram.com/stage_e2e" });
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   await noSideScroll(adminPage);
