@@ -12,6 +12,7 @@ import { ownerFieldsRefusal } from '../src/club/domain/artist.js';
 import { AppError } from '../src/common/app-error.js';
 import { uuidv7 } from '../src/database/uuid.js';
 import { accentAfterPoster, accentAfterPosterRemoved, posterColorOf } from '../src/show/domain/poster-color.js';
+import { uploadedImage } from '../src/storage/image-body.js';
 import { maxImageBytes, prepareImage, samplePixels, sniffImage } from '../src/storage/image.js';
 import { MissingImageStorage, S3ImageStorage, signedUrlLifetimeSeconds, type ImageStorage } from '../src/storage/image-storage.js';
 
@@ -225,4 +226,12 @@ test('an image body anywhere else is 400, and other routes keep their JSON bodie
     assert.equal(response.statusCode, 400, url);
     assert.equal(response.json().code, 'VALIDATION_FAILED');
   }
+});
+
+test('an image route takes only the parsed file: a string, an array or an empty body is no image', () => {
+  for (const body of ['ÿØÿ', ['ÿØÿ'], [0xff, 0xd8, 0xff], Buffer.alloc(0), {}, undefined, null]) {
+    assert.throws(() => uploadedImage(body), (error: unknown) => error instanceof AppError && error.code === 'VALIDATION_FAILED');
+  }
+  const file = Buffer.from([0xff, 0xd8, 0xff]);
+  assert.equal(uploadedImage(file), file);
 });

@@ -59,8 +59,11 @@ export function acceptImageBodies(fastify: FastifyInstance): void {
 }
 
 // The body of an image route as the parser above left it. An empty body, or one sent as JSON or
-// another type, is no image.
+// another type, is no image. Buffer.isBuffer alone rules out the strings and arrays a JSON body can
+// be; the typeof and Array.isArray checks say so in a form code scanning recognizes.
 export function uploadedImage(body: unknown): Buffer {
-  if (Buffer.isBuffer(body) && body.length > 0) return body;
-  throw new AppError('VALIDATION_FAILED', { errors: [{ field: 'body', message: '이미지 파일을 보내 주세요.' }] });
+  if (typeof body === 'string' || Array.isArray(body) || !Buffer.isBuffer(body) || body.length === 0) {
+    throw new AppError('VALIDATION_FAILED', { errors: [{ field: 'body', message: '이미지 파일을 보내 주세요.' }] });
+  }
+  return body;
 }
