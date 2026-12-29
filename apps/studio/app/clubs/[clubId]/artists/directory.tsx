@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { StudioArtist } from "../../../../lib/api";
-import { artistHref, readArtistQuery } from "./location";
+import { artistHref, readArtistQuery, type ArtistQuery } from "./location";
 
 const pageSize = 10;
 
@@ -55,8 +55,16 @@ export function Directory({ artists, path, clubName, canEdit }: {
   const start = (page - 1) * pageSize;
   const end = Math.min(start + pageSize, results.length);
 
+  function updateQuery(patch: ArtistQuery, push = false) {
+    // History updates synchronously while the App Router schedules the rerender.
+    const current = readArtistQuery(Object.fromEntries(new URLSearchParams(window.location.search)));
+    const href = artistHref(path, { ...current, ...patch });
+    if (push) window.history.pushState(null, "", href);
+    else window.history.replaceState(null, "", href);
+  }
+
   function changePage(next: number) {
-    window.history.pushState(null, "", artistHref(path, { ...query, page: String(next) }));
+    updateQuery({ page: String(next) }, true);
     const title = document.getElementById("artistListTitle");
     title?.focus({ preventScroll: true });
     title?.scrollIntoView({ block: "start" });
@@ -71,9 +79,9 @@ export function Directory({ artists, path, clubName, canEdit }: {
       <h2 id="artistListTitle" tabIndex={-1}>아티스트 목록 <small>{artists.length}개</small></h2>
       <div className="artist-filters">
         <input type="search" aria-label="아티스트 이름 검색" placeholder="활동명·팀명·본명 검색" maxLength={100}
-          value={query.q ?? ""} onChange={(event) => window.history.replaceState(null, "", artistHref(path, { ...query, q: event.target.value, page: undefined }))} />
+          value={query.q ?? ""} onChange={(event) => updateQuery({ q: event.target.value, page: undefined })} />
         <select aria-label="계정 연결 필터" value={query.filter ?? ""}
-          onChange={(event) => window.history.replaceState(null, "", artistHref(path, { ...query, filter: event.target.value, page: undefined }))}>
+          onChange={(event) => updateQuery({ filter: event.target.value, page: undefined })}>
           <option value="">전체</option><option value="linked">계정 연결</option><option value="guest">외부 게스트</option>
         </select>
       </div>
