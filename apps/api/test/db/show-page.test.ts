@@ -1,5 +1,5 @@
-// UC-07 against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db): the show page
-// preview and publishing (R9, R10). Most tests run inside one run() that ends by throwing, so nothing
+// UC-07 and UC-22 against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db): the show
+// page preview, publishing (R9, R10) and the audience show page. Most tests run inside one run() that ends by throwing, so nothing
 // is left behind. Races need committed rows and separate transactions: those tests delete what they made.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -363,6 +363,64 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
     const noBooking = await createShow(clubId, president, { ticketingMode: 'NONE' });
     const empty = (await call('GET', previewUrl(noBooking), president)).json() as Page;
     assert.deepEqual([empty.booking, empty.setlist, empty.performers, empty.startsAt], [null, [], [], null]);
+  });
+});
+
+const pageUrl = (clubSlug: string, showSlug: string) => `/public/clubs/${clubSlug}/shows/${showSlug}`;
+// An audience request: no session, no account.
+const anonymous = (url: string) => app.inject({ method: 'GET', url });
+
+test('UC-22: a published show opens by its address without a session; a draft or an address naming nothing is NOT_FOUND', async () => {
+  await rolledBack(async () => {
+    const president = await staff('손수민');
+    const clubId = await club(president);
+    const showId = await createShow(clubId, president);
+    const [{ clubSlug }] = await db().select({ clubSlug: clubs.slug }).from(clubs).where(eq(clubs.id, clubId));
+    const { slug: showSlug } = await showRow(showId);
+    const secret = `운영진만-${hex()}`;
+    await db().insert(segments).values({ showId, position: 1, title: '오프닝', expectedDuration: 600, staffNote: secret, soundFileName: secret });
+
+    // A draft answers like an address that names nothing.
+    const draft = await anonymous(pageUrl(clubSlug, showSlug));
+    const missing = await anonymous(pageUrl(clubSlug, 'no-such-show'));
+    for (const response of [draft, missing]) expectProblem(response, 404, 'NOT_FOUND');
+    assert.deepEqual(draft.json(), missing.json());
+
+    assert.equal((await call('POST', publishUrl(showId), president)).statusCode, 200);
+    const opened = await anonymous(pageUrl(clubSlug, showSlug));
+    assert.equal(opened.statusCode, 200, opened.body);
+    const page = opened.json() as Page;
+    assert.deepEqual(Object.keys(page).sort(), pageKeys);
+    assert.ok(!opened.body.includes(secret), 'no staff-only field');
+    assert.ok(!opened.body.includes(president.email));
+    // The page is the preview, so what was previewed is what went public (UC-07 step 2).
+    assert.deepEqual(page, (await call('GET', previewUrl(showId), president)).json());
+    assert.deepEqual([page.status, page.booking, page.setlist[0]?.title], [
+      'PUBLISHED',
+      { status: 'NOT_OPEN', opensAt: null },
+      '오프닝',
+    ]);
+
+    // The slug is one per club (R8): the same show slug under another club names nothing.
+    const otherClubId = await club(await staff('다른 대표'));
+    const [{ otherSlug }] = await db().select({ otherSlug: clubs.slug }).from(clubs).where(eq(clubs.id, otherClubId));
+    for (const url of [
+      pageUrl(otherSlug, showSlug),
+      pageUrl('no-such-club', showSlug),
+      // Not slugs: answered without a query, as 404 like any other address.
+      pageUrl(clubSlug.toUpperCase(), showSlug),
+      pageUrl(clubSlug, 'a%00b'),
+      pageUrl(clubSlug, '-'.repeat(61)),
+    ]) {
+      const response = await anonymous(url);
+      expectProblem(response, 404, 'NOT_FOUND');
+      assert.deepEqual(Object.keys(response.json() as object).sort(), ['code', 'status', 'title'], url);
+    }
+
+    // An ended show still opens; booking is closed.
+    await db().update(shows).set({ status: 'ENDED', endedAt: sql`now()` }).where(eq(shows.id, showId));
+    const ended = (await anonymous(pageUrl(clubSlug, showSlug))).json() as Page;
+    assert.deepEqual([ended.status, ended.booking], ['ENDED', { status: 'CLOSED', opensAt: null }]);
   });
 });
 

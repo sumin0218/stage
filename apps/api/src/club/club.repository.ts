@@ -51,6 +51,15 @@ export class ClubRepository {
       .where(inArray(clubs.id, [...clubIds]));
   }
 
+  async bySlug(slug: string): Promise<ClubSummary | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .select({ clubId: clubs.id, slug: clubs.slug, name: clubs.name })
+      .from(clubs)
+      .where(eq(clubs.slug, slug));
+    return row;
+  }
+
   // Names of this club's artists among the given ids. Ids of other clubs and unknown ids are left out.
   async artistRefs(clubId: string, artistIds: readonly string[]): Promise<ArtistRef[]> {
     if (artistIds.length === 0) return [];
