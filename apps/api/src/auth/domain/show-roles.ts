@@ -17,7 +17,17 @@ export function allowsShow(
   clubRole: ClubRoleName | undefined,
   required: readonly ShowAccess[],
 ): boolean {
-  return required.some((access) => {
+  return heldAccess(held, clubRole, required).length > 0;
+}
+
+// The required values the account holds, in the order given. A route that lets several roles do
+// different things, such as the cue sheet (UC-06), looks at which ones.
+export function heldAccess(
+  held: readonly ShowRoleName[],
+  clubRole: ClubRoleName | undefined,
+  required: readonly ShowAccess[],
+): ShowAccess[] {
+  return required.filter((access) => {
     if (access === 'SHOW_PARTICIPANT') return held.length > 0;
     if (access === 'OFFICER') return isOfficer(clubRole);
     if (access === 'PRESIDENT') return clubRole === 'PRESIDENT';
