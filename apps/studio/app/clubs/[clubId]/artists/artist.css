@@ -1,0 +1,130 @@
+.artist-screen {
+  min-height: 100dvh;
+  background: #121214;
+  color: #f7f7fa;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.45;
+}
+.artist-screen a { color: inherit; text-decoration: none; }
+.artist-screen button, .artist-screen input, .artist-screen select, .artist-screen textarea { font: inherit; }
+.artist-header {
+  min-height: 64px;
+  max-width: 1060px;
+  margin: auto;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.artist-header a { display: grid; place-items: center; min-height: 40px; }
+.artist-header h1 { font-size: 17px; font-weight: 800; margin: 0; min-width: 0; }
+.artist-avatar {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 50%;
+  background: #34343d;
+  color: #ececf3;
+  border: 1px solid #43434f;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.artist-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.artist-desktop { display: none; }
+.artist-directory { max-width: 960px; margin: auto; padding: 24px 20px 32px; }
+.artist-toolbar .artist-primary { min-width: 111.4px; letter-spacing: -0.02em; }
+.artist-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #c4c4cf; margin-bottom: 25px; }
+.artist-screen .artist-primary {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 52px; background: #ffdb36; color: #151410; font-size: 16px; font-weight: 800;
+  border-radius: 12px; border: 0; padding: 12px 14px; line-height: 1.35;
+}
+.artist-directory h2 { display: flex; align-items: baseline; gap: 9px; font-size: 20px; font-weight: 900; line-height: 1.28; margin: 0 0 6px; }
+.artist-directory h2 small { color: #adadb9; font-size: 13px; font-weight: 500; }
+#artistListTitle { scroll-margin-top: 112px; }
+.artist-filters { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.artist-filters input, .artist-filters select {
+  width: 100%; min-width: 0; min-height: 42px; height: 42px; margin: 0; border: 1px solid #3a3a43;
+  border-radius: 10px; background: #1e1e23; color: #f7f7fa; padding: 0 13px; font-size: 15px; font-weight: 500;
+}
+.artist-filters select { width: 115px; }
+.artist-range { font-size: 12px; line-height: 1.55; color: #b9b9c3; margin: 10px 0; }
+.artist-grid { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+.artist-grid li { min-width: 0; display: flex; }
+.artist-row {
+  min-height: 56px; padding: 12px 0; border-bottom: 1px solid #35353c;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+  font-size: 15px; font-weight: 700; overflow-wrap: anywhere;
+}
+.artist-row span { min-width: 0; }
+.artist-row small { display: block; margin-top: 4px; font-size: 13px; font-weight: 500; color: #b9b9c7; }
+.artist-row svg { flex: none; color: #9e9eaa; }
+.artist-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; font-size: 13px; color: #dddde6; }
+.artist-pager button, .artist-quiet {
+  background: #29292f; color: inherit; border: 1px solid #404047; padding: 9px 14px; border-radius: 8px;
+}
+.artist-screen button:disabled { opacity: .4; cursor: default; }
+.artist-footer {
+  max-width: 1020px; margin: auto; border-top: 1px solid #ffffff15; padding: 14px 20px 18px; color: #aaaab5; line-height: 1.5;
+}
+.artist-footer div { display: flex; flex-wrap: wrap; gap: 0 17px; font-size: 12px; }
+.artist-footer strong { color: #f2f2f4; }
+.artist-footer small { display: block; margin-top: 10px; font-size: 12px; }
+.artist-editor { display: grid; gap: 32px; max-width: 950px; margin: auto; padding: 24px 20px 32px; }
+.artist-confirm { max-width: 490px; margin: auto; padding: 24px 20px 32px; }
+.artist-editor h2, .artist-confirm h2 { font-size: 27px; margin: 0 0 10px; }
+.artist-editor p, .artist-confirm p { color: #b9b9c3; }
+.artist-photo { display: block; max-width: 100%; max-height: 360px; height: auto; object-fit: contain; border-radius: 14px; }
+.artist-form { display: grid; gap: 12px; margin: 12px 0; }
+.artist-check { display: flex; align-items: center; gap: 8px; }
+.artist-check input { width: auto; }
+.artist-screen .artist-text { text-align: center; display: block; padding: 10px; color: #c9c9d2; }
+.artist-note { background: #27272d; border-radius: 10px; padding: 12px; margin: 0; }
+.artist-screen .artist-error { margin: 0; font-size: 13px; color: #ffab97; }
+
+@media (min-width: 951px) {
+  .artist-desktop { display: block; position: sticky; top: 0; z-index: 2; background: #121214; border-bottom: 1px solid #303037; }
+  .artist-desktop-inner {
+    max-width: 1060px; margin: auto; padding: 0 20px; height: 76px;
+    display: flex; align-items: center; gap: 34px;
+  }
+  .artist-brand { display: inline-flex; align-items: center; gap: 12px; flex: none; }
+  .artist-brand .logo { width: 94px; height: auto; }
+  .artist-shell-search { flex: 1; max-width: 440px; position: relative; min-width: 0; }
+  .artist-shell-search input {
+    width: 100%; min-height: 46px; height: 46px; padding: 0 40px 0 18px; border-radius: 28px;
+    background: #222228; border: 1px solid #303037; color: #fff;
+  }
+  .artist-shell-search button {
+    position: absolute; right: 12px; top: 0; height: 46px;
+    border: 0; color: #ffdb36; background: transparent; font-size: 23px;
+  }
+  .artist-shell-results {
+    position: absolute; inset: calc(100% + 6px) 0 auto;
+    display: grid; gap: 2px; background: #222228; border: 1px solid #303037; border-radius: 12px; padding: 8px;
+  }
+  .artist-shell-results :is(a,p) { padding: 8px 10px; }
+  .artist-shell-results a:hover { background: #303037; }
+  .artist-desktop nav :is(a,span:not(.artist-avatar)) { display: inline-flex; align-items: center; gap: 6px; }
+  .artist-desktop nav { display: flex; gap: 18px; align-items: center; margin-left: auto; white-space: nowrap; font-weight: 700; }
+  .artist-header { min-height: 60px; }
+  .artist-header .artist-avatar { display: none; }
+  .artist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  .artist-row { padding-inline: 8px; }
+  .artist-editor { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
+  .artist-footer { padding-block: 16px 22px; }
+}
+
+.artist-editor .field { gap: 5px; }
+.artist-editor .field label { font-size: 14px; font-weight: 650; }
+.artist-editor .field :is(input,select,textarea) {
+  min-height: 48px; padding: 10px 13px; border: 1px solid #3a3a43; border-radius: 10px;
+  background: #1e1e23; color: #f7f7fa; font-size: 15px;
+}
+.artist-editor .field textarea { min-height: 100px; }
+.artist-header .app-pill { margin-left: auto; }
+.artist-editor-eyebrow { color: #ffdb36; font-size: 13px; font-weight: 750; margin-bottom: 8px; }
+.artist-delete-art { display: grid; place-items: center; padding: 22px 0; }
