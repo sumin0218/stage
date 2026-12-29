@@ -46,6 +46,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
 
   // The lead changes the basic info; the form keeps the saved values. The show page has its own
   // form below (UC-07), so the save button is the one of this section.
+  await page.locator("summary#edit-info").click();
   const saveInfo = page.getByRole("region", { name: "기본 정보 수정" }).getByRole("button", { name: "저장" });
   await page.getByLabel("공연 이름").fill("봄 정기공연 2027");
   await page.getByRole("radio", { name: /티켓 없는 공연/ }).check();
@@ -64,6 +65,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   const precise = await callApi("PATCH", showPath, token, { startsAt: "2027-03-14T19:00:45.123+09:00" });
   expect(precise.status).toBe(200);
   await page.reload();
+  await page.locator("summary#edit-info").click();
   await expect(page.getByLabel("일시 (선택)")).toHaveValue("2027-03-14T19:00");
   await page.getByLabel("공연장 (선택)").fill("소극장");
   await saveInfo.click();
@@ -120,6 +122,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await expect(officerCard.getByText("임원진", { exact: true })).toBeVisible();
   await officerCard.getByRole("link", { name: "봄 정기공연 2027" }).click();
   await expect(officerPage).toHaveURL(showUrl);
+  await officerPage.locator("summary#edit-info").click();
   await officerPage.getByLabel("공연 이름").fill("봄 정기공연 2027 앙코르");
   await officerPage.getByRole("region", { name: "기본 정보 수정" }).getByRole("button", { name: "저장" }).click();
   await expect(officerPage.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();

@@ -45,11 +45,17 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
 
   return (
     <Shell actions={<LogoutButton />} width="narrow">
-      <ColorCard tone="green" title={`${club.name}에 가입할까요?`} mascot="mic">
-        {club.description && <p className="form-note">{club.description}</p>}
-        <p className="form-note">가입하면 이 동아리의 부원이 돼요. 공연에서 맡을 역할은 임원진이 따로 정해요.</p>
-        <JoinForm token={token} />
-      </ColorCard>
+      <div className="invitation">
+        <div className="club-head">
+          <strong>{club.name}</strong>
+          {club.description && <p className="lead">{club.description}</p>}
+        </div>
+        <p className="eyebrow">CLUB INVITATION</p>
+        <ColorCard tone="green" title={`${club.name}에 가입할까요?`}>
+          <p className="form-note">가입하면 이 동아리의 부원이 돼요. 공연에서 맡을 역할은 임원진이 따로 정해요.</p>
+          <JoinForm token={token} />
+        </ColorCard>
+      </div>
     </Shell>
   );
 }

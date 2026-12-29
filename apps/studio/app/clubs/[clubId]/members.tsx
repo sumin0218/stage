@@ -72,6 +72,7 @@ function MemberRow({ clubId, member, self, viewerRole }: {
   return (
     <li className="member">
       <div className="member-top">
+        <span className="person-initial" aria-hidden="true">{Array.from(member.name)[0]}</span>
         <span className="member-name">{member.name}{self && " (나)"}</span>
         <span className="tag">{clubRoles[member.role]}</span>
       </div>

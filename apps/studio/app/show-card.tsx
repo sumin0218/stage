@@ -1,4 +1,4 @@
-import { ShowScene, showLook } from "@stage/ui";
+import { showLook } from "@stage/ui";
 import Link from "next/link";
 import { Fragment } from "react";
 import type { Me, ShowStatus } from "../lib/api";
@@ -30,6 +30,7 @@ export function ShowCards({ shows, clubs }: { shows: MyShow[]; clubs: Me["clubs"
         const club = clubsById.get(show.clubId);
         return (
           <li key={show.showId} className={`show-card tone-${look.tone}`}>
+            <div className="show-scene" aria-hidden="true" />
             <div className="show-card-head">
               <h3>
                 <Link href={`/shows/${encodeURIComponent(show.showId)}`} className="show-card-title">{show.name}</Link>
@@ -37,7 +38,7 @@ export function ShowCards({ shows, clubs }: { shows: MyShow[]; clubs: Me["clubs"
               <StatusSticker status={show.status} />
             </div>
             <div className="show-card-body">
-              <ShowScene scene={look.scene} />
+
               <dl className="facts">
                 <div>
                   <dt>일시</dt>
@@ -70,6 +71,7 @@ export function ShowCards({ shows, clubs }: { shows: MyShow[]; clubs: Me["clubs"
               <div className="show-card-foot">
                 <span>{club?.name ?? show.clubSlug}</span>
                 <span className="email">{show.slug}</span>
+                <span aria-hidden="true">공연 관리 ›</span>
               </div>
             </div>
           </li>

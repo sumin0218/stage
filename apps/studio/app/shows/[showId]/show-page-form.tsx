@@ -16,7 +16,7 @@ export interface ShowPageValues {
 }
 
 const themeChoices = [
-  { value: "UNDERGROUND", label: "언더그라운드", hint: "어두운 페이지에 공연 색 카드를 올려요. 지금은 이 테마 하나예요." },
+  { value: "UNDERGROUND", label: "언더그라운드", hint: "어두운 배경에 공연의 포인트 컬러를 더해요." },
 ];
 
 // No accent leaves the color picked by the show, as the show cards have it until now.
@@ -27,7 +27,7 @@ const accentChoices = [
     label: (
       <>
         <span className="swatch" style={{ "--swatch": color } as CSSProperties} aria-hidden="true" />
-        {name}
+        <span className="sr-only">{name}</span>
       </>
     ),
   })),

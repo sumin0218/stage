@@ -1,4 +1,4 @@
-import { Brand, Topbar } from "@stage/ui";
+import { Brand, ConcertArt, Topbar } from "@stage/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -14,7 +14,10 @@ export function Shell({ children, actions, width = "wide" }: {
       <Topbar brand={<Link href="/" className="topbar-brand" aria-label="STAGE STUDIO 홈"><Brand app="studio" /></Link>}>
         {actions}
       </Topbar>
-      <div className={width === "wide" ? "page" : `page page-${width}`}>{children}</div>
+      <div className="workspace">
+        {width === "narrow" && <ConcertArt />}
+        <div className={width === "wide" ? "page" : `page page-${width}`}>{children}</div>
+      </div>
     </main>
   );
 }
