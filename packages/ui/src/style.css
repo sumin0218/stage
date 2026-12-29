@@ -325,16 +325,7 @@ a {
   background: var(--paper);
 }
 
-/* A long form scrolls under its title, so the title keeps saying which form this is. The negative
-   margins keep the spacing the same as before when it does not stick. */
 .sheet-title {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  margin: -12px -24px -8px;
-  padding: 12px 24px 8px;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-  background: var(--paper);
   font-size: 26px;
 }
 
@@ -698,16 +689,9 @@ select:focus-visible {
   color: #dcdcd4;
 }
 
-/* A group that can no longer change, such as the ticketing of a published show. The chosen one
-   stays as it is; the others are dashed on sand instead of faded, so the black text keeps its
-   contrast. */
 .choices:disabled .choice {
   cursor: not-allowed;
-}
-
-.choices:disabled .choice:not(:has(input:checked)) {
-  border-style: dashed;
-  background: var(--sand);
+  opacity: 0.65;
 }
 
 .notice,
