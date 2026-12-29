@@ -1,0 +1,42 @@
+.account-frame {
+  min-height: 100dvh;
+  background: #121214;
+  color: #f8f8fb;
+}
+.account-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #121214;
+  border-bottom: 1px solid #303037;
+}
+.account-header a {
+  max-width: 1060px;
+  margin: auto;
+  padding: 0 20px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.account-header a > span:first-child { font: 30px/1 sans-serif; margin-right: 6px; }
+.account-header .logo { width: 90px; height: auto; }
+.account-columns { max-width: 1060px; margin: auto; padding: 20px 20px 32px; }
+.account-columns > .concert-art { display: none; }
+.account-content { min-width: 0; }
+.account-intro { margin: 20px 0 22px; }
+.account-intro svg { display: block; width: 92px; height: 92px; }
+.account-intro h1 { margin: 14px 0 0; font-size: 30px; line-height: 1.28; font-weight: 900; }
+.account-intro p { margin: 10px 0 0; color: #b3b4bd; font-size: 15px; line-height: 1.54; }
+.account-content .stage-form { display: grid; gap: 16px; }
+.account-content .stage-form input { min-height: 49px; background: #1e1e23; color: #f5f5fa; border: 1px solid #38383e; border-radius: 10px; }
+.account-content .stage-form .button { min-height: 52px; width: 100%; border-radius: 12px; }
+.account-content .form-links { margin-top: 18px; text-align: center; }
+@media (min-width: 951px) {
+  .account-columns { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); align-items: center; gap: 52px; }
+  .account-columns > .concert-art { display: flex; min-height: 557px; border-radius: 16px; }
+  .account-header a { height: 76px; }
+  .account-header a > span:first-child { display: none; }
+}
