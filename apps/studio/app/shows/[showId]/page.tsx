@@ -50,6 +50,11 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
   const roles = me.ok ? (me.data.shows.find((mine) => mine.showId === data.showId)?.roles ?? []) : [];
   const club = me.ok ? me.data.clubs.find((mine) => mine.clubId === data.clubId) : undefined;
   const officer = isOfficer(club?.role);
+  const liveOrigin = process.env.STAGE_LIVE_URL ??
+    (process.env.NODE_ENV === "development" ? "http://localhost:3000" : undefined);
+  const publicProgram = data.status !== "DRAFT" && club && liveOrigin
+    ? new URL(`/${encodeURIComponent(club.slug)}/${encodeURIComponent(data.slug)}`, liveOrigin).href
+    : undefined;
   const canEdit = roles.includes("LEAD") || officer;
   const published = data.status !== "DRAFT";
   const look = showLook(data.showId, data.accentColor);
@@ -112,6 +117,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
 
       <p className="panel-actions panel-actions-even">
         <Link href={`${showHref}/preview`} className="button button-quiet">공연 페이지 미리보기</Link>
+        {publicProgram && <a href={publicProgram} className="button button-quiet">관객 팸플릿 열기</a>}
         {officer && <Link href={`${showHref}/participants`} className="button button-quiet">공연 참여자 관리</Link>}
       </p>
 

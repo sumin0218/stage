@@ -1710,3 +1710,37 @@ input:not(.code-input):not([type=radio]), textarea, select, .code-cell, .choice 
   .page:has(#edit-page) > .sheet:has(#edit-page) { align-self: start; }
   .page:has(#my-shows) > [aria-labelledby=my-shows] { grid-row: span 2; }
 }
+
+.program-shell { min-height: 100dvh; background: #121214; }
+.program-shell > header { position: sticky; top: 0; z-index: 2; background: #121214; border-bottom: 1px solid #303037; }
+.program-shell > header > a { max-width: 1060px; min-height: 64px; margin: auto; padding: 0 20px; display: flex; gap: 8px; align-items: center; text-decoration: none; }
+.show-page.program-page { max-width: 1060px; margin: auto; display: grid; gap: 0; }
+.program-poster { overflow: hidden; background: #222227; }
+.program-poster > img, .program-poster > svg { display: block; width: 100%; height: auto; }
+.program-content { padding: 24px 20px; min-width: 0; overflow-wrap: anywhere; }
+.program-content h1 { font-size: clamp(30px, 4vw, 44px); line-height: 1.14; font-weight: 650; margin: 8px 0 20px; }
+.program-content dl.facts { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 12px 0; }
+.program-content .facts > div { display: grid; grid-template-columns: 76px minmax(0,1fr); align-items: baseline; gap: 12px; padding: 0; background: transparent; }
+.program-content .facts dt { color: #b3b4bd; }
+.program-content .facts dd { margin: 0; text-align: left; }
+.program-content .page-section { margin-top: 24px; }
+@media (min-width: 951px) {
+  .program-shell > header > a { min-height: 76px; }
+  .program-shell .program-page { padding: 32px 20px; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 52px; align-items: start; }
+  .program-poster { border-radius: 16px; }
+  .program-content { padding: 0; }
+}
+
+.program-shell { background: #0d0d17; }
+.program-content .facts > div { border: 0; }
+.program-shell .program-page { color: #f8f8fb; }
+.program-content .page-section { background: transparent; padding-inline: 0; }
+.program-content .show-page-club { color: var(--tone); }
+
+.program-shell header nav { display: none; }
+.program-content :is(h2,dl) { scroll-margin-top: 135px; }
+@media (min-width: 951px) {
+  .program-shell header nav { max-width: 1060px; padding: 0 20px; margin: auto; display: flex; align-items: center; gap: 24px; min-height: 44px; }
+  .program-shell header nav a { color: inherit; font-size: 14px; text-decoration: none; }
+  .program-shell .program-poster { padding: 16px; background: #141425; }
+}

@@ -12,12 +12,15 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   const admin = await stageAdmin();
   const owner = await signUp("페이지 대표", "page-owner");
   const artist = await signUp("무대 아티스트", "page-artist");
-  const clubId = await registerClub(owner, admin.token, { name: "E2E 페이지 동아리", slug: `e2e-${randomBytes(4).toString("hex")}` });
+  const clubSlug = `e2e-${randomBytes(4).toString("hex")}`;
+  const showSlug = `page-${randomBytes(4).toString("hex")}`;
+  const publicUrl = `http://127.0.0.1:3000/${clubSlug}/${showSlug}`;
+  const clubId = await registerClub(owner, admin.token, { name: "E2E 페이지 동아리", slug: clubSlug });
   const token = await apiSession(owner);
   const added = await callApi("POST", `/studio/clubs/${clubId}/members`, token, { email: artist.email });
   expect(added.status).toBe(201);
   const made = await callApi("POST", `/studio/clubs/${clubId}/shows`, token, {
-    slug: `page-${randomBytes(4).toString("hex")}`,
+    slug: showSlug,
     name: "여름 정기공연",
     ticketingMode: "FREE_GENERAL_ADMISSION",
   });
@@ -26,6 +29,9 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   const { accountId } = (await added.json()) as { accountId: string };
   expect((await callApi("PUT", `/studio/shows/${showId}/participants/${accountId}/roles/ARTIST`, token)).status).toBe(204);
   const showUrl = `${studio}/shows/${showId}`;
+
+  await page.goto(publicUrl);
+  await expect(page.getByRole("heading", { name: "공연을 찾을 수 없어요" })).toBeVisible();
 
   // The page settings: a pink accent, an introduction, a venue guide and a notice.
   await logIn(page, owner);
@@ -54,9 +60,9 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await expect(page.getByRole("note")).toContainText("공개하기 전이라 이 공연의 참여자와 임원진만 볼 수 있어요.");
   const audience = page.locator(".show-page");
   await expect(audience.locator("dl.facts")).toContainText("미정");
-  await expect(audience.locator("dl.facts")).toContainText("오픈 전");
+  await expect(audience.locator(".program-booking")).toContainText("오픈 전");
   await expect(page.getByRole("region", { name: "공연 소개" })).toContainText("세 팀이 함께해요.");
-  await expect(page.getByRole("region", { name: "공연장 안내" })).toContainText("정문에서 오른쪽 건물 2층");
+  await expect(audience.locator("dl.facts")).toContainText("정문에서 오른쪽 건물 2층");
   await expect(page.getByRole("region", { name: "유의사항" })).toContainText("음식물은 가지고 들어올 수 없어요.");
   // No segments yet, so no setlist or performers; nothing names the club's members.
   await expect(page.getByRole("region", { name: "셋리스트" })).toHaveCount(0);
@@ -105,4 +111,8 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   expect(((await again.json()) as { code: string }).code).toBe("INVALID_SHOW_STATUS");
   await page.goto(previewUrl);
   await expect(page.getByRole("note")).toContainText("공개한 공연이라 관객도 이 페이지를 봐요.");
+  await page.goto(publicUrl);
+  await expect(page.getByRole("heading", { name: "여름 정기공연" })).toBeVisible();
+  await expect(page.locator(".program-content dt")).toHaveText(["장소", "위치", "일시", "참여 동아리"]);
+  await noSideScroll(page);
 });
