@@ -17,7 +17,7 @@ Node.js 22.14 이상과 pnpm 10.32.1을 준비한다. 루트에서 `pnpm install
 | S3_ENDPOINT | 루트 .env 또는 API 프로세스 환경 | 미설정 시 AWS S3. 로컬은 http://127.0.0.1:9000 이고, 설정하면 경로 방식 주소를 쓴다 |
 | S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY | 루트 .env 또는 API 프로세스 환경 | 둘 다 미설정 시 AWS SDK의 기본 자격 증명(ECS 작업 역할 등). 로컬은 MinIO 계정 |
 | STORAGE_PORT, STORAGE_CONSOLE_PORT, STORAGE_PASSWORD | 루트 .env | 로컬 Compose의 MinIO 포트와 암호. 9000, 9001 |
-| TRUST_PROXY | 루트 .env 또는 API 프로세스 환경 | 미설정 시 API에 직접 연결한 주소를 클라이언트 주소로 본다. 배포에서는 운영진 웹 서버와 그 앞 프록시의 주소나 CIDR을 쉼표로 적는다. 로그인 시도 제한이 이 주소로 센다([API 설계](../architecture/api.md#운영진-로그인)) |
+| TRUST_PROXY | 루트 .env 또는 API 프로세스 환경 | 미설정 시 API에 직접 연결한 주소를 클라이언트 주소로 본다. 배포에서는 운영진 웹 서버, 관객 웹 서버와 그 앞 프록시의 주소나 CIDR을 쉼표로 적는다. 로그인 시도 제한과 방문 유입 제한이 이 주소로 센다([API 설계](../architecture/api.md#운영진-로그인)) |
 | STAGE_API_URL | 두 웹 앱의 .env.local 또는 프로세스 환경 | http://127.0.0.1:8080 |
 | MAILPIT_URL | e2e를 실행하는 셸 | http://127.0.0.1:8025 |
 

@@ -405,7 +405,7 @@ test('UC-03, UC-31, R45: officers set a guest photo; a linked profile takes its 
   assert.deepEqual([...storage.under(`artists/${guest}/`), ...storage.under(`artists/${linked}/`)], []);
 });
 
-test('UC-22: the audience page shows the poster, and an artist photo only with its consent (R45)', async (t) => {
+test('UC-20, UC-22: the show and performer pages show the poster, and an artist photo only with its consent (R45)', async (t) => {
   t.after(removeMade);
   const { clubId, clubSlug, president } = await club();
   const { showId, slug } = await createShow(clubId, president);
@@ -422,11 +422,20 @@ test('UC-22: the audience page shows the poster, and an artist photo only with i
   await db().insert(appearances).values([shown, hidden].map((artistId) => ({ segmentId: segment!.segmentId, artistId })));
   ok(await call('POST', `/studio/shows/${showId}/publish`, president));
 
-  const page = ok<{ posterUrl: string | null; performers: { artistId: string; photoUrl: string | null }[] }>(
+  const page = ok<{ posterUrl: string | null; performers: { artistId: string; slug: string; photoUrl: string | null }[] }>(
     await app.inject({ method: 'GET', url: `/public/clubs/${clubSlug}/shows/${slug}` }),
   );
   assert.equal(page.posterUrl, poster.posterUrl);
   const photos = new Map(page.performers.map((performer) => [performer.artistId, performer.photoUrl]));
   assert.equal(photos.get(shown), imageAddress(storage.under(`artists/${shown}/photo/`)[0]!));
   assert.equal(photos.get(hidden), null);
+
+  // The performer page gives the same addresses as the show page.
+  for (const performer of page.performers) {
+    const own = ok<{ show: { posterUrl: string | null }; performer: { photoUrl: string | null } }>(
+      await app.inject({ method: 'GET', url: `/public/clubs/${clubSlug}/shows/${slug}/performers/${performer.slug}` }),
+    );
+    assert.equal(own.show.posterUrl, poster.posterUrl);
+    assert.equal(own.performer.photoUrl, photos.get(performer.artistId));
+  }
 });

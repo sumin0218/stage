@@ -1,5 +1,6 @@
 import type { ImageStorage } from '../storage/image-storage.js';
-import type { ShowPage } from './show-page.service.js';
+import type { ArtistProfile, PageSegment } from './domain/show-page.js';
+import type { PerformerPage, ShowPage } from './show-page.service.js';
 
 export interface PageImages {
   posterUrl: string | null;
@@ -19,7 +20,32 @@ export async function showPageImages(storage: ImageStorage, { show, performers }
 // ShowPage, field by field, so that nothing staff-only reaches it by accident: no private memo, staff
 // note, contact, length or actual time (docs/architecture/contexts.md, 관객 응답에서 빼는 필드). The poster
 // color is staff-only too: the page has its accent.
-export function showPageResponse({ show, club, booking, setlist, performers }: ShowPage, images: PageImages) {
+export function showPageResponse(page: ShowPage, images: PageImages) {
+  const { show, performers, setlist } = page;
+  return {
+    ...showSummaryResponse(page, images),
+    venueGuide: show.venueGuide,
+    description: show.description,
+    notice: show.notice,
+    performers: performers.map((artist) => publicArtist(artist, images)),
+    setlist: setlist.map(setlistSegment),
+  };
+}
+
+// PerformerPage: the show as its summary, the performer, and the performer's segments in cue sheet
+// order (UC-21 step 1). Built from the same parts as the show page, so the two never disagree.
+export function performerPageResponse({ page, performer }: PerformerPage, images: PageImages) {
+  return {
+    show: showSummaryResponse(page, images),
+    performer: publicArtist(performer, images),
+    segments: page.setlist
+      .filter((segment) => segment.artists.some(({ artistId }) => artistId === performer.artistId))
+      .map(setlistSegment),
+  };
+}
+
+// ShowSummary.
+function showSummaryResponse({ show, club, booking }: ShowPage, images: PageImages) {
   return {
     showId: show.showId,
     clubSlug: club.slug,
@@ -34,24 +60,28 @@ export function showPageResponse({ show, club, booking, setlist, performers }: S
     accentColor: show.accentColor,
     ticketingMode: show.ticketingMode,
     booking: booking && { status: booking.status, opensAt: iso(booking.opensAt) },
-    venueGuide: show.venueGuide,
-    description: show.description,
-    notice: show.notice,
-    performers: performers.map((artist) => ({
-      artistId: artist.artistId,
-      slug: artist.slug,
-      name: artist.name,
-      photoUrl: images.photoUrls.get(artist.artistId) ?? null,
-      bio: artist.bio,
-    })),
-    setlist: setlist.map((segment) => ({
-      segmentId: segment.segmentId,
-      position: segment.position,
-      title: segment.title,
-      artists: segment.artists.map(({ artistId, slug, name }) => ({ artistId, slug, name })),
-      status: segment.status,
-      plannedStartAt: iso(segment.plannedStartAt),
-    })),
+  };
+}
+
+// PublicArtist. The profile's bio and photo are already empty without consent (R45).
+function publicArtist(artist: ArtistProfile, images: PageImages) {
+  return {
+    artistId: artist.artistId,
+    slug: artist.slug,
+    name: artist.name,
+    photoUrl: images.photoUrls.get(artist.artistId) ?? null,
+    bio: artist.bio,
+  };
+}
+
+function setlistSegment(segment: PageSegment) {
+  return {
+    segmentId: segment.segmentId,
+    position: segment.position,
+    title: segment.title,
+    artists: segment.artists.map(({ artistId, slug, name }) => ({ artistId, slug, name })),
+    status: segment.status,
+    plannedStartAt: iso(segment.plannedStartAt),
   };
 }
 
