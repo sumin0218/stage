@@ -123,7 +123,7 @@ sequenceDiagram
 | `ALREADY_EXISTS` | 409 | 주소(R6, R8, R43), 입구 이름, 구성원, 아티스트 프로필에 연결한 계정(R41)이 이미 있다 | `field` |
 | `RATE_LIMITED` | 429 | 요청이 너무 잦다 | `Retry-After` 헤더 |
 | `INTERNAL_ERROR` | 500 | 서버 오류 | — |
-| `SERVICE_UNAVAILABLE` | 503 | DB에 연결할 수 없다 | — |
+| `SERVICE_UNAVAILABLE` | 503 | DB나 이미지 저장소에 연결할 수 없다. 이미지 저장소를 설정하지 않은 서버에 이미지를 올려도 여기에 든다 | — |
 
 계정과 동아리
 
@@ -156,6 +156,14 @@ sequenceDiagram
 | `CUE_SHEET_VERSION_CONFLICT` | 409 | 요청자가 본 큐시트 버전이 최신이 아니다(R14) | `cueSheet` 또는 `live` |
 | `SEGMENT_ORDER_LOCKED` | 409 | 시작했거나 생략한 무대가 있는 공연에서 무대의 앞뒤를 바꾸거나, 그런 무대를 지우거나, 그 앞에 무대를 넣으려 한다(R13, D11) | — |
 | `PERFORMER_NOT_FOUND` | 404 | 그 공연에 출연이 없는 아티스트나 아무도 가리키지 않는 주소 이름으로 출연자 페이지를 연다(UC-20) | — |
+
+이미지
+
+| 코드 | HTTP | 언제 | 함께 담는 필드 |
+| --- | --- | --- | --- |
+| `IMAGE_TOO_LARGE` | 413 | 이미지 본문이 10MB를 넘는다 | — |
+| `IMAGE_TYPE_UNSUPPORTED` | 415 | 파일 앞부분이 JPEG, PNG, WebP가 아니다. `Content-Type`이 아니라 파일 내용으로 판단한다 | — |
+| `IMAGE_INVALID` | 422 | 이미지를 읽을 수 없거나 4,000만 화소를 넘는다 | — |
 
 실시간 진행
 
@@ -273,6 +281,18 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 - 운영진의 공연 페이지 미리보기(`GET /studio/shows/{showId}/preview`)도 `ShowPage`를 그대로 돌려준다. 미리보기에서 보이는 것이 공개한 뒤 관객이 보는 것과 같다.
 - `apps/api/test/openapi.test.ts`가 관객 경로의 응답에 빼야 할 필드 이름이 없는지, 운영 스키마를 참조하지 않는지 검사한다. 운영 경로에는 `x-stage-roles`와 세션 토큰 요구가 있는지도 본다.
 
+## 이미지
+
+포스터, 아티스트 사진, 계정 사진은 같은 방식으로 올린다. 고른 방식과 이유는 [ADR 0009](../adr/0009-image-upload.md)에 있다.
+
+- 이미지 파일 하나를 요청 본문 그대로 `PUT`으로 보낸다. `Content-Type`은 `image/`로 시작하고 본문은 10MB까지다. 세션 토큰이 없는 요청은 본문을 읽기 전에 401이다.
+- 서버는 파일 앞부분으로 JPEG, PNG, WebP인지 확인하고, 사진의 방향을 맞추고 긴 변을 줄여(포스터 2000px, 사진 1200px) 메타데이터 없이 다시 저장한다. 투명한 부분이 있으면 PNG, 없으면 JPEG다.
+- 성공하면 바꾼 대상을 돌려준다. 공연은 `StudioShow`, 아티스트는 `StudioArtist`, 계정은 `Account`다. `DELETE`는 이미지를 지우고 같은 응답을 돌려준다. 지울 이미지가 없어도 200이다.
+- 권한 확인 → 이미지 처리와 업로드 → 대상 행을 잠그고 키 바꾸기 → 커밋 뒤 이전 객체 지우기 순서다. 같은 대상의 이미지를 동시에 바꾸면 마지막에 커밋한 이미지가 남는다(R46).
+- 응답의 `posterUrl`, `photoUrl`은 비공개 버킷의 서명된 GET 주소다. 정시를 기준으로 한 시간 동안 같은 주소가 나오고 두 시간 뒤 만료된다. 웹은 이 주소가 담긴 응답을 한 시간보다 오래 캐시하지 않는다. 이미지 저장소를 설정하지 않은 서버에서는 주소가 `null`이다.
+- 아티스트 사진은 관객 응답에 공개 동의(`photoPublicConsent`)가 있을 때만 담는다. 동의를 거두면 다음 응답부터 빠지고, 이미 받은 주소는 만료될 때까지 열린다.
+- 포스터를 올리면 서버가 포스터 색 `posterColor`를 고른다. 포인트 컬러가 비었거나 이전 포스터 색과 같으면 포인트 컬러를 자동으로 둔 것으로 보고 `accentColor`도 새 포스터 색으로 바꾼다. 무채색 포스터면 둘 다 비운다. 직접 고른 색은 그대로 둔다(R47). 포스터를 지우면 포스터 색을 비우고, 포인트 컬러가 자동이었으면 그것도 비운다. 종료된 공연의 포스터는 바꾸지 않는다.
+
 ## 경로 목록
 
 모든 운영 경로와 관리자 경로는 세션 토큰이 필요하다. 계정 만들기와 로그인, 계정 인증만 예외다.
@@ -288,6 +308,8 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `POST /studio/accounts` | 계정 만들기 | — | UC-01 |
 | `POST /studio/sessions` | 로그인 | — | UC-01 |
 | `DELETE /studio/sessions/current` | 로그아웃 | `ACCOUNT` | UC-01 |
+| `PUT /studio/me/photo` | 계정 사진 올리기([이미지](#이미지)) | `ACCOUNT` | UC-31 |
+| `DELETE /studio/me/photo` | 계정 사진 지우기 | `ACCOUNT` | UC-31 |
 | `GET /studio/me` | 내 계정, STAGE 관리자 여부, 동아리, 역할이 있는 공연과 임원진인 동아리의 공연. `show` 모듈이 받는다([유스케이스 배정](contexts.md#유스케이스-배정)) | `ACCOUNT` | UC-01 |
 | `POST /studio/school-verifications` | 학교 메일 인증 코드 보내기 | `ACCOUNT` | UC-30 |
 | `POST /studio/school-verifications/{verificationId}/confirm` | 학교 메일 인증 코드 확인 | `ACCOUNT` | UC-30 |
@@ -322,6 +344,10 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `POST /studio/clubs/{clubId}/artists` | 아티스트 등록 | `OFFICER` | UC-03 |
 | `PATCH /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 수정 | `OFFICER` | UC-03 |
 | `DELETE /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 삭제 | `OFFICER` | UC-03 |
+| `PUT /studio/clubs/{clubId}/artists/{artistId}/photo` | 아티스트 사진 올리기([이미지](#이미지)) | `OFFICER` | UC-03 |
+| `DELETE /studio/clubs/{clubId}/artists/{artistId}/photo` | 아티스트 사진 지우기 | `OFFICER` | UC-03 |
+| `PUT /studio/me/artists/{artistId}/photo` | 내 계정에 연결된 아티스트 프로필의 사진 올리기 | `ACCOUNT` | UC-31 |
+| `DELETE /studio/me/artists/{artistId}/photo` | 내 계정에 연결된 아티스트 프로필의 사진 지우기 | `ACCOUNT` | UC-31 |
 
 - 동아리는 등록 신청이 승인될 때 만들어진다. 동아리를 바로 만드는 경로는 없다(D13).
 - 내 신청은 최근 순이다. 학교 메일과 신청 메모는 신청자 본인의 응답과 관리자 API에만 담고 동아리 응답에는 넣지 않는다([ADR 0008](../adr/0008-club-registration.md)).
@@ -331,6 +357,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 - 아티스트에 계정을 연결할 때는 그 구성원 행을 `FOR KEY SHARE`로 잠근 뒤 구성원인지 본다. 구성원이 아니면 `NOT_CLUB_MEMBER`, 이미 다른 프로필에 연결한 계정이면 `ALREADY_EXISTS`(`accountId`)다(R41, [동아리 역할과 공연 역할 변경](../domain/aggregates.md#동아리-역할과-공연-역할-변경)). `accountId`에 `null`을 보내면 연결을 끊는다.
 - 고친 뒤에도 다른 계정에 연결된 프로필이면 임원진은 이름, 주소, 계정 연결만 바꾼다. `bio`, `photoPublicConsent`, `bioPublicConsent`를 보내면 `ARTIST_LINKED`다. 연결된 계정 본인이 임원진이면 이 경로로도 바꾼다(R45). 부원은 마이페이지에서 고친다(UC-31).
 - 출연, 초대 한도, 초대 링크, 유입이 가리키는 아티스트는 그 외래 키가 삭제를 막고 `ARTIST_IN_USE`로 답한다(R7).
+- 아티스트 사진도 소개처럼 연결된 계정의 것이다. 다른 계정에 연결된 프로필의 사진을 임원진이 올리거나 지우면 `ARTIST_LINKED`이고, 연결된 부원은 `/studio/me/artists/{artistId}/photo`로 올린다. 내 계정에 연결되지 않은 프로필은 그 경로에서 404다(R45).
 
 ### 관리자 `club`
 
@@ -355,6 +382,8 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `POST /studio/clubs/{clubId}/shows` | 공연 만들기 | `PRESIDENT` | UC-04 |
 | `GET /studio/shows/{showId}` | 공연 정보 | `SHOW_PARTICIPANT`, `OFFICER` | UC-04, UC-07 |
 | `PATCH /studio/shows/{showId}` | 공연 정보와 공연 페이지 설정 수정 | `LEAD`, `OFFICER` | UC-04, UC-07 |
+| `PUT /studio/shows/{showId}/poster` | 포스터 올리기. 포스터 색을 고른다([이미지](#이미지)) | `LEAD`, `OFFICER` | UC-04 |
+| `DELETE /studio/shows/{showId}/poster` | 포스터 지우기 | `LEAD`, `OFFICER` | UC-04 |
 | `GET /studio/shows/{showId}/preview` | 공연 페이지 미리보기 | `SHOW_PARTICIPANT`, `OFFICER` | UC-07 |
 | `POST /studio/shows/{showId}/publish` | 공개 | `LEAD`, `OFFICER` | UC-07 |
 | `POST /studio/shows/{showId}/end` | 공연 종료 | `LEAD`, `OFFICER` | UC-13 |
@@ -430,11 +459,12 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | 오류 응답 형식과 코드([컨텍스트](contexts.md#관객-api와-운영-api)) | RFC 9457에 `code`를 더한 형식, [오류 코드](#오류-코드) 목록 | 표준 형식이라 Fastify와 클라이언트 도구가 그대로 다룬다. 화면은 문구가 아니라 코드로 분기한다 |
 | SSE 이벤트 형식([컨텍스트](contexts.md#관객-api와-운영-api)) | 전체 스냅숏 `snapshot`과 `ended` | 재접속과 이벤트 누락을 같은 방법으로 복구한다. 예상 시각 계산은 서버 한곳에 남는다 |
 | 관객 화면에 다시 보내는 주기([Aggregate](../domain/aggregates.md#예정-시각-예상-시각-지연)) | 30초 | 지연은 분 단위로 보여 준다. 연결 확인과 변경 신호 누락 복구를 같은 주기로 한다 |
+| 이미지 업로드와 주소([ADR 0009](../adr/0009-image-upload.md)) | API가 파일을 받아 다시 저장하고, 응답에는 비공개 버킷의 서명된 주소를 담는다 | 형식 확인과 메타데이터 제거를 한곳에서 한다. 공개 동의를 거두면 새 응답에서 빠지고 이미 받은 주소도 두 시간 안에 닫힌다 |
 
 ## 다시 볼 것
 
 - 과제 C에서 5,000개 연결에 30초마다 스냅숏을 보내는 부하를 측정한다. 부담이 크면 바뀌지 않은 스냅숏 대신 짧은 연결 확인만 보내는 방식을 검토한다.
-- 포스터와 아티스트 사진을 올리는 경로는 S3 구성 때 더한다. 지금 응답의 `posterUrl`과 `photoUrl`은 비어 있다.
+- 이전 이미지 객체를 지우다 실패하면 아무 행도 가리키지 않는 객체가 남는다. 운영 버킷을 만들 때(#58) 수명 주기 규칙과 함께 정리 방법을 정한다.
 - 리허설에서 수동 입장 기록 방식이 정해지면(UC-19) 대조 요청의 필드를 고친다. 지금은 QR 토큰으로 티켓을 찾는다.
 - 관객 계정은 D16으로 정했다. #33, #35에서 인증 토큰 대신 회원의 계정 세션으로 예매하고 내 티켓에서 연다.
 - 로그인 시도 기록은 API 프로세스마다 따로 센다. API를 여러 대로 늘리면 기록을 함께 세는 방법을 검토한다.

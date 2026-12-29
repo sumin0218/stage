@@ -583,6 +583,53 @@ paths:
                 $ref: '#/components/schemas/Me'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /studio/me/photo:
+    put:
+      tags: [auth]
+      operationId: putMyPhoto
+      summary: 계정 사진 올리기
+      description: 같은 동아리 구성원에게만 스튜디오에서 보이는 계정 사진이다(D15). 올리는 방식은 api.md의 이미지 절을 따른다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      requestBody:
+        $ref: '#/components/requestBodies/Image'
+      responses:
+        '200':
+          description: 사진을 바꾼 계정
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/ImageTooLarge'
+        '415':
+          $ref: '#/components/responses/ImageTypeUnsupported'
+        '422':
+          $ref: '#/components/responses/ImageInvalid'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    delete:
+      tags: [auth]
+      operationId: deleteMyPhoto
+      summary: 계정 사진 지우기
+      description: 사진이 없어도 200이다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      responses:
+        '200':
+          description: 사진을 지운 계정
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /studio/school-verifications:
     post:
       tags: [auth]
@@ -1325,6 +1372,132 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+  /studio/clubs/{clubId}/artists/{artistId}/photo:
+    put:
+      tags: [club]
+      operationId: putArtistPhoto
+      summary: 아티스트 사진 올리기
+      description: |
+        다른 계정에 연결된 프로필의 사진은 연결된 계정만 바꾸므로 ARTIST_LINKED다(R45). 연결된 부원은
+        /studio/me/artists/{artistId}/photo로 올린다. 관객에게는 photoPublicConsent가 true일 때만 보인다.
+      security:
+        - staffSession: []
+      x-stage-roles: [OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+        - $ref: '#/components/parameters/ArtistId'
+      requestBody:
+        $ref: '#/components/requestBodies/Image'
+      responses:
+        '200':
+          description: 사진을 바꾼 아티스트
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioArtist'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: FORBIDDEN, ARTIST_LINKED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/ImageTooLarge'
+        '415':
+          $ref: '#/components/responses/ImageTypeUnsupported'
+        '422':
+          $ref: '#/components/responses/ImageInvalid'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    delete:
+      tags: [club]
+      operationId: deleteArtistPhoto
+      summary: 아티스트 사진 지우기
+      description: 사진이 없어도 200이다. 다른 계정에 연결된 프로필이면 ARTIST_LINKED다(R45).
+      security:
+        - staffSession: []
+      x-stage-roles: [OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+        - $ref: '#/components/parameters/ArtistId'
+      responses:
+        '200':
+          description: 사진을 지운 아티스트
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioArtist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: FORBIDDEN, ARTIST_LINKED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /studio/me/artists/{artistId}/photo:
+    put:
+      tags: [club]
+      operationId: putMyArtistPhoto
+      summary: 내 계정에 연결된 아티스트 프로필의 사진 올리기
+      description: 내 계정에 연결되지 않은 프로필은 404다. 관객에게는 photoPublicConsent가 true일 때만 보인다(R45).
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      parameters:
+        - $ref: '#/components/parameters/ArtistId'
+      requestBody:
+        $ref: '#/components/requestBodies/Image'
+      responses:
+        '200':
+          description: 사진을 바꾼 아티스트
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioArtist'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/ImageTooLarge'
+        '415':
+          $ref: '#/components/responses/ImageTypeUnsupported'
+        '422':
+          $ref: '#/components/responses/ImageInvalid'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    delete:
+      tags: [club]
+      operationId: deleteMyArtistPhoto
+      summary: 내 계정에 연결된 아티스트 프로필의 사진 지우기
+      description: 사진이 없어도 200이다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      parameters:
+        - $ref: '#/components/parameters/ArtistId'
+      responses:
+        '200':
+          description: 사진을 지운 아티스트
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioArtist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   # 관리자 API
   /admin/club-applications:
@@ -1582,6 +1755,79 @@ paths:
                 $ref: '#/components/schemas/StudioProblem'
         '422':
           description: PUBLISH_REQUIREMENTS_MISSING
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /studio/shows/{showId}/poster:
+    put:
+      tags: [show]
+      operationId: putShowPoster
+      summary: 포스터 올리기
+      description: |
+        포스터 색(posterColor)을 함께 고른다. 포인트 컬러가 비었거나 이전 포스터 색과 같으면 accentColor도
+        새 포스터 색으로 바꾸고, 무채색 포스터면 둘 다 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+      security:
+        - staffSession: []
+      x-stage-roles: [LEAD, OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ShowId'
+      requestBody:
+        $ref: '#/components/requestBodies/Image'
+      responses:
+        '200':
+          description: 포스터를 바꾼 공연
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioShow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/ImageTooLarge'
+        '415':
+          $ref: '#/components/responses/ImageTypeUnsupported'
+        '422':
+          $ref: '#/components/responses/ImageInvalid'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+        '409':
+          description: INVALID_SHOW_STATUS
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+    delete:
+      tags: [show]
+      operationId: deleteShowPoster
+      summary: 포스터 지우기
+      description: 포스터가 없어도 200이다. 포스터 색을 비우고, 포인트 컬러가 포스터 색과 같았으면(자동) 그것도 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+      security:
+        - staffSession: []
+      x-stage-roles: [LEAD, OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ShowId'
+      responses:
+        '200':
+          description: 포스터를 지운 공연
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioShow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: INVALID_SHOW_STATUS
           content:
             application/problem+json:
               schema:
@@ -2703,6 +2949,50 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    ImageTooLarge:
+      description: IMAGE_TOO_LARGE. 본문이 10MB를 넘는다
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/StudioProblem'
+    ImageTypeUnsupported:
+      description: IMAGE_TYPE_UNSUPPORTED. 파일 앞부분으로 본 형식이 받는 이미지 형식이 아니다
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/StudioProblem'
+    ImageInvalid:
+      description: IMAGE_INVALID. 읽을 수 없는 이미지이거나 4,000만 화소를 넘는다
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/StudioProblem'
+    StorageUnavailable:
+      description: SERVICE_UNAVAILABLE. 이미지 저장소를 설정하지 않았거나 DB나 저장소에 연결할 수 없다
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/StudioProblem'
+
+  requestBodies:
+    Image:
+      required: true
+      description: |
+        이미지 파일 하나를 본문 그대로 보낸다. 10MB까지다. 형식은 파일 앞부분으로 판단하고, 서버가 방향을 맞추고
+        크기를 줄여 메타데이터 없이 다시 저장한다(ADR 0009).
+      content:
+        image/jpeg:
+          schema:
+            type: string
+            format: binary
+        image/png:
+          schema:
+            type: string
+            format: binary
+        image/webp:
+          schema:
+            type: string
+            format: binary
 
   schemas:
     Up:
@@ -2757,6 +3047,9 @@ components:
         - CUE_SHEET_VERSION_CONFLICT
         - SEGMENT_ORDER_LOCKED
         - PERFORMER_NOT_FOUND
+        - IMAGE_TOO_LARGE
+        - IMAGE_TYPE_UNSUPPORTED
+        - IMAGE_INVALID
         - NOT_NEXT_SEGMENT
         - LIVE_STATE_CONFLICT
         - SEGMENT_NOT_LIVE
@@ -2982,6 +3275,7 @@ components:
           type: string
           format: uri
           nullable: true
+          description: 공개 동의한 사진의 서명된 주소. 두 시간 뒤 만료된다. 동의가 없거나 사진이 없으면 null
         bio:
           type: string
           nullable: true
@@ -3027,6 +3321,7 @@ components:
           type: string
           format: uri
           nullable: true
+          description: 포스터의 서명된 주소. 두 시간 뒤 만료되므로 한 시간보다 오래 캐시하지 않는다
         theme:
           $ref: '#/components/schemas/ShowTheme'
         accentColor:
@@ -3347,7 +3642,7 @@ components:
           format: password
     Account:
       type: object
-      required: [accountId, email, name]
+      required: [accountId, email, name, photoUrl]
       properties:
         accountId:
           type: string
@@ -3356,6 +3651,11 @@ components:
           $ref: '#/components/schemas/Email'
         name:
           type: string
+        photoUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: 계정 사진의 서명된 주소. 두 시간 뒤 만료된다. 사진이 없거나 이미지 저장소를 설정하지 않았으면 null
     Session:
       type: object
       required: [sessionToken, expiresAt, account]
@@ -3783,6 +4083,7 @@ components:
           type: string
           format: uri
           nullable: true
+          description: 사진의 서명된 주소. 공개 동의와 상관없이 담는다. 두 시간 뒤 만료된다
         photoPublicConsent:
           type: boolean
         bio:
@@ -3862,7 +4163,7 @@ components:
           nullable: true
     StudioShow:
       type: object
-      required: [showId, clubId, slug, name, status, ticketingMode, startsAt, venueName, venueGuide, posterUrl, theme, accentColor, description, notice, publishedAt, endedAt, createdAt, updatedAt]
+      required: [showId, clubId, slug, name, status, ticketingMode, startsAt, venueName, venueGuide, posterUrl, posterColor, theme, accentColor, description, notice, publishedAt, endedAt, createdAt, updatedAt]
       properties:
         showId:
           type: string
@@ -3892,6 +4193,13 @@ components:
           type: string
           format: uri
           nullable: true
+          description: 포스터의 서명된 주소. 두 시간 뒤 만료된다
+        posterColor:
+          type: string
+          nullable: true
+          description: 포스터에서 고른 색. 포인트 컬러가 이 값과 같으면 화면은 자동으로 보여 준다(R47). 포스터가 없거나 무채색이면 null
+          allOf:
+            - $ref: '#/components/schemas/AccentColor'
         theme:
           $ref: '#/components/schemas/ShowTheme'
         accentColor:

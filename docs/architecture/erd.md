@@ -234,6 +234,7 @@ erDiagram
     text venue_name "공개할 때 필요"
     text venue_guide "장소와 교통편 안내"
     text poster_key "S3 객체 키"
+    text poster_color "포스터 색"
     show_theme theme
     text accent_color "포인트 컬러"
     text description "공연 소개"
@@ -302,6 +303,7 @@ erDiagram
 | `shows` | CHECK(`status = 'DRAFT'` 이거나 `starts_at`과 `venue_name`이 있다) | 공개 조건 |
 | `shows` | CHECK((`status = 'DRAFT'`) = (`published_at IS NULL`)), CHECK((`status = 'ENDED'`) = (`ended_at IS NOT NULL`)) | R9 |
 | `shows` | CHECK(`accent_color ~ '^#[0-9A-F]{6}$'`) | — |
+| `shows` | CHECK(`poster_color ~ '^#[0-9A-F]{6}$'`) | R47 |
 | `cue_sheets` | CHECK(`version >= 0`) | R14 |
 | `segments` | UNIQUE(`show_id`, `position`) DEFERRABLE INITIALLY DEFERRED, CHECK(`position > 0`) | R11 |
 | `segments` | 부분 UNIQUE(`show_id`) WHERE `status = 'LIVE'` | R12 |
@@ -319,6 +321,8 @@ erDiagram
 - 진행 이력의 `segment_id`와 `completed_segment_id`에는 외래 키를 두지 않는다. 정정으로 예정에 돌아간 무대는 지울 수 있고, 그 무대의 진행 이력은 남아야 한다(R18).
 - `sequence`는 공연마다 1부터 하나씩 는다. 진행 명령은 모두 큐시트 루트를 잠근 뒤 쓰므로 번호가 겹치거나 빠지지 않는다. 정정 요청에 담는 "요청자가 본 마지막 진행 이력"이 이 번호다(R20).
 - 인덱스: `appearances(artist_id)`. 출연자 페이지와 R7의 외래 키 검사가 쓴다.
+- `poster_key`, `artists.photo_key`, `accounts.photo_key`는 이미지 저장소의 객체 키다. 이미지를 바꿀 때마다 새 키를 쓰고, 이전 객체는 커밋한 뒤 지운다. 이미지 주소는 응답을 만들 때 서명한다(R46, [ADR 0009](../adr/0009-image-upload.md)).
+- `poster_color`는 포스터를 올릴 때 서버가 고른 색이다. 포스터를 지우면 함께 비우고, 자동이던 `accent_color`도 비운다. `accent_color`가 비었거나 이 값과 같으면 포인트 컬러를 자동으로 둔 것으로 보고, 새 포스터를 올릴 때 새 포스터 색으로 바꾼다(R47).
 
 ### 진행 이력의 종류
 
@@ -656,6 +660,7 @@ erDiagram
 | `artists` | `name`, `photo_key`, `bio`, `account_id` | 출연자 | 사진과 소개는 공개 동의가 있을 때만 관객 API에 넣는다. 연결한 계정은 운영 API에만 쓴다 |
 
 - 관객의 이름, 전화번호, IP, 기기 식별자는 어느 테이블에도 저장하지 않는다. 관객은 인증 이메일로만 구분한다.
+- 이미지는 메타데이터 없이 다시 저장한다. 휴대폰 사진에 담긴 위치(GPS)와 기기 정보는 이미지 저장소에 남지 않는다. 버킷은 공개하지 않고, 응답에는 두 시간 뒤 만료되는 서명된 주소만 담는다([ADR 0009](../adr/0009-image-upload.md)).
 - 진행 이력, 입장 기록, 수동 입장, 초대 링크, 가입 링크의 계정 열은 누가 기록했는지 남긴다. 운영 API에서만 쓴다.
 - 관객 정보를 지우는 일정은 [기획서 14장](../planning/README.md#남은-질문)의 남은 질문이다. 정하면 `tickets.verified_email`, `email_verifications`, 처리하지 못한 `outbox_events`, 요청 키를 정리하는 방법을 이 문서에 더한다. 인증 이메일을 비우면 `tickets`의 유형별 CHECK도 함께 고친다.
 - 결정이 난 신청의 학교 메일과 신청 메모를 언제 지울지도 같은 일정과 함께 정한다. 지우면 `club_applications`의 학교 메일 CHECK를 함께 고친다.

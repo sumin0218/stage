@@ -41,6 +41,11 @@ export const errorCatalog = {
   SEGMENT_ORDER_LOCKED: { status: 409, title: '공연을 시작한 뒤에는 무대 순서를 바꾸거나 시작한 무대를 지울 수 없습니다.' },
   PERFORMER_NOT_FOUND: { status: 404, title: '이 공연에 출연하지 않는 아티스트입니다.' },
 
+  // 이미지
+  IMAGE_TOO_LARGE: { status: 413, title: '이미지는 10MB까지 올릴 수 있습니다.' },
+  IMAGE_TYPE_UNSUPPORTED: { status: 415, title: 'JPG, PNG, WebP 이미지만 올릴 수 있습니다.' },
+  IMAGE_INVALID: { status: 422, title: '이미지를 읽을 수 없습니다.' },
+
   // 실시간 진행
   NOT_NEXT_SEGMENT: { status: 409, title: '다음 무대만 시작하거나 생략할 수 있습니다.' },
   LIVE_STATE_CONFLICT: { status: 409, title: '그 사이 진행 상태가 바뀌었습니다.' },

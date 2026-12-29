@@ -57,6 +57,13 @@
       "when": 1798528699817,
       "tag": "0007_artist_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798542944374,
+      "tag": "0008_images",
+      "breakpoints": true
     }
   ]
 }

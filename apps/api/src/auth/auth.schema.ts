@@ -18,6 +18,8 @@ export const accounts = pgTable(
     id: id(),
     email: text().notNull(),
     name: text().notNull(),
+    // The account photo's object key in image storage (UC-31, docs/adr/0009-image-upload.md).
+    photoKey: text(),
     passwordHash: text().notNull(),
     createdAt: createdAt(),
   },

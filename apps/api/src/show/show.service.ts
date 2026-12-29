@@ -3,6 +3,9 @@ import { AuthFacade } from '../auth/auth.facade.js';
 import { ClubFacade } from '../club/club.facade.js';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
+import { prepareImage, samplePixels } from '../storage/image.js';
+import { ImageUploads } from '../storage/image-uploads.js';
+import { accentAfterPoster, accentAfterPosterRemoved, posterColorOf } from './domain/poster-color.js';
 import { publishRefusal } from './domain/show-page.js';
 import { refusal, updateGuard, type ShowPatch } from './domain/show-update.js';
 import { ShowRepository, type NewShow, type ShowRow } from './show.repository.js';
@@ -19,6 +22,7 @@ export class ShowService {
     @Inject(ShowRepository) private readonly shows: ShowRepository,
     @Inject(AuthFacade) private readonly auth: AuthFacade,
     @Inject(ClubFacade) private readonly clubs: ClubFacade,
+    @Inject(ImageUploads) private readonly uploads: ImageUploads,
   ) {}
 
   // PRESIDENT: only the president makes a show (D9). The show, its empty cue sheet and its lead are
@@ -78,6 +82,43 @@ export class ShowService {
       const { code, ...fields } = reason;
       throw new AppError(code, fields);
     });
+  }
+
+  // LEAD or OFFICER, like a show update; an ended show keeps its poster. The role is checked before the
+  // image is read and again under the row lock. The poster color is picked from the new poster and
+  // becomes the accent if the accent was automatic (R46, R47, docs/architecture/api.md 이미지).
+  async setPoster(showId: string, accountId: string, upload: Buffer): Promise<ShowRow> {
+    await this.transactions.run(() => this.posterTarget(showId, accountId, false));
+    const image = await prepareImage(upload, 'poster');
+    const posterColor = posterColorOf(await samplePixels(image));
+    return this.uploads.store(`shows/${showId}/poster`, image, async (posterKey) => {
+      const show = await this.posterTarget(showId, accountId, true);
+      const accentColor = accentAfterPoster(show.accentColor, show.posterColor, posterColor);
+      const result = await this.shows.setPoster(showId, { posterKey, posterColor, accentColor });
+      return { result, replacedKey: show.posterKey };
+    });
+  }
+
+  // LEAD or OFFICER. Without a poster there is nothing to remove, and the show comes back as it is.
+  removePoster(showId: string, accountId: string): Promise<ShowRow> {
+    return this.transactions.run(async () => {
+      const show = await this.posterTarget(showId, accountId, true);
+      if (show.posterKey === null && show.posterColor === null) return show;
+      const accentColor = accentAfterPosterRemoved(show.accentColor, show.posterColor);
+      const updated = await this.shows.setPoster(showId, { posterKey: null, posterColor: null, accentColor });
+      if (show.posterKey) this.uploads.discardAfterCommit(show.posterKey);
+      return updated;
+    });
+  }
+
+  // The show whose poster changes: it exists (404), the account is its lead or an officer of its club
+  // (403), and it has not ended (409).
+  private async posterTarget(showId: string, accountId: string, lock: boolean): Promise<ShowRow> {
+    const show = lock ? await this.shows.lockForPoster(showId) : await this.shows.find(showId);
+    if (!show) throw new AppError('NOT_FOUND');
+    await this.auth.requireShowAccess(show, accountId, ['LEAD', 'OFFICER']);
+    if (show.status === 'ENDED') throw new AppError('INVALID_SHOW_STATUS', { showStatus: show.status });
+    return show;
   }
 
   private async existing(showId: string): Promise<ShowRow> {

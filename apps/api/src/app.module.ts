@@ -7,9 +7,13 @@ import { HealthController } from './health.controller.js';
 import { NotificationModule } from './notification/notification.module.js';
 import { ShowModule } from './show/show.module.js';
 import { StatsModule } from './stats/stats.module.js';
+import { StorageModule } from './storage/storage.module.js';
+
+// Every module but image storage. Database tests import these with an in-memory storage module.
+export const appModules = [DatabaseModule, CommitEventsModule, NotificationModule, AuthModule, ClubModule, ShowModule, StatsModule];
 
 @Module({
-  imports: [DatabaseModule, CommitEventsModule, NotificationModule, AuthModule, ClubModule, ShowModule, StatsModule],
+  imports: [...appModules, StorageModule],
   controllers: [HealthController],
 })
 export class AppModule {}

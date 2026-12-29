@@ -60,6 +60,27 @@ export class ArtistRepository {
     return this.transactions.executor().select(columns).from(artists).where(eq(artists.clubId, clubId));
   }
 
+  find(clubId: string, artistId: string): Promise<ArtistRow | undefined> {
+    return this.transactions
+      .executor()
+      .select(columns)
+      .from(artists)
+      .where(and(eq(artists.clubId, clubId), eq(artists.id, artistId)))
+      .then(([row]) => row);
+  }
+
+  // The profile linked to the account, in any club (UC-31). Undefined for an unknown id and for a
+  // profile linked to another account or to none. lock takes the same lock as lockForEdit.
+  async findLinked(artistId: string, accountId: string, lock: boolean): Promise<ArtistRow | undefined> {
+    const query = this.transactions
+      .executor()
+      .select(columns)
+      .from(artists)
+      .where(and(eq(artists.id, artistId), eq(artists.accountId, accountId)));
+    const [row] = lock ? await query.for('no key update') : await query;
+    return row;
+  }
+
   // Locks the profile before an edit reads its link, so two edits run one after the other and the
   // later one sees the link the earlier one set (R45). FOR NO KEY UPDATE does not block the FOR KEY
   // SHARE that foreign keys pointing at the artist take. Undefined for an unknown id and for an artist
@@ -100,6 +121,17 @@ export class ArtistRepository {
     } catch (error) {
       conflict(error);
     }
+  }
+
+  // Call after lockForEdit or findLinked with lock, so the key read before is still the one replaced.
+  async setPhoto(artistId: string, photoKey: string | null): Promise<ArtistRow> {
+    const [row] = await this.transactions
+      .executor()
+      .update(artists)
+      .set({ photoKey, updatedAt: sql`now()` })
+      .where(eq(artists.id, artistId))
+      .returning(columns);
+    return row!;
   }
 
   // Appearances, invite quotas, invite links and referrals point at the artist with foreign keys that

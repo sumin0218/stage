@@ -400,6 +400,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/studio/me/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 계정 사진 올리기
+         * @description 같은 동아리 구성원에게만 스튜디오에서 보이는 계정 사진이다(D15). 올리는 방식은 api.md의 이미지 절을 따른다.
+         */
+        put: operations["putMyPhoto"];
+        post?: never;
+        /**
+         * 계정 사진 지우기
+         * @description 사진이 없어도 200이다.
+         */
+        delete: operations["deleteMyPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/studio/school-verifications": {
         parameters: {
             query?: never;
@@ -734,6 +758,55 @@ export interface paths {
         patch: operations["updateArtist"];
         trace?: never;
     };
+    "/studio/clubs/{clubId}/artists/{artistId}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 아티스트 사진 올리기
+         * @description 다른 계정에 연결된 프로필의 사진은 연결된 계정만 바꾸므로 ARTIST_LINKED다(R45). 연결된 부원은
+         *     /studio/me/artists/{artistId}/photo로 올린다. 관객에게는 photoPublicConsent가 true일 때만 보인다.
+         */
+        put: operations["putArtistPhoto"];
+        post?: never;
+        /**
+         * 아티스트 사진 지우기
+         * @description 사진이 없어도 200이다. 다른 계정에 연결된 프로필이면 ARTIST_LINKED다(R45).
+         */
+        delete: operations["deleteArtistPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/me/artists/{artistId}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 내 계정에 연결된 아티스트 프로필의 사진 올리기
+         * @description 내 계정에 연결되지 않은 프로필은 404다. 관객에게는 photoPublicConsent가 true일 때만 보인다(R45).
+         */
+        put: operations["putMyArtistPhoto"];
+        post?: never;
+        /**
+         * 내 계정에 연결된 아티스트 프로필의 사진 지우기
+         * @description 사진이 없어도 200이다.
+         */
+        delete: operations["deleteMyArtistPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/club-applications": {
         parameters: {
             query?: never;
@@ -872,6 +945,31 @@ export interface paths {
          * @description 보낸 필드만 바꾼다. 공개한 뒤에는 예매 방식을 바꾸지 않고(R10) 일시와 공연장을 비우지 않는다. 종료된 공연은 고치지 않는다.
          */
         patch: operations["updateShow"];
+        trace?: never;
+    };
+    "/studio/shows/{showId}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 포스터 올리기
+         * @description 포스터 색(posterColor)을 함께 고른다. 포인트 컬러가 비었거나 이전 포스터 색과 같으면 accentColor도
+         *     새 포스터 색으로 바꾸고, 무채색 포스터면 둘 다 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+         */
+        put: operations["putShowPoster"];
+        post?: never;
+        /**
+         * 포스터 지우기
+         * @description 포스터가 없어도 200이다. 포스터 색을 비우고, 포인트 컬러가 포스터 색과 같았으면(자동) 그것도 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+         */
+        delete: operations["deleteShowPoster"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/studio/shows/{showId}/preview": {
@@ -1346,7 +1444,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1477,7 +1575,10 @@ export interface components {
             artistId: string;
             slug: components["schemas"]["Slug"];
             name: string;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description 공개 동의한 사진의 서명된 주소. 두 시간 뒤 만료된다. 동의가 없거나 사진이 없으면 null
+             */
             photoUrl: string | null;
             bio: string | null;
         };
@@ -1505,7 +1606,10 @@ export interface components {
             startsAt: string | null;
             /** @description 공연장. 공개한 공연에는 늘 있다 */
             venueName: string | null;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description 포스터의 서명된 주소. 두 시간 뒤 만료되므로 한 시간보다 오래 캐시하지 않는다
+             */
             posterUrl: string | null;
             theme: components["schemas"]["ShowTheme"];
             accentColor: (string & components["schemas"]["AccentColor"]) | null;
@@ -1698,6 +1802,11 @@ export interface components {
             accountId: string;
             email: components["schemas"]["Email"];
             name: string;
+            /**
+             * Format: uri
+             * @description 계정 사진의 서명된 주소. 두 시간 뒤 만료된다. 사진이 없거나 이미지 저장소를 설정하지 않았으면 null
+             */
+            photoUrl: string | null;
         };
         Session: {
             /** @description 세션 토큰. 웹 서버만 갖고 브라우저 스크립트와 URL에 넣지 않는다 */
@@ -1927,7 +2036,10 @@ export interface components {
             name: string;
             /** @description 프로필에 연결한 부원 계정. 외부 게스트의 프로필은 null이다(D12) */
             account: components["schemas"]["ArtistAccount"] | null;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description 사진의 서명된 주소. 공개 동의와 상관없이 담는다. 두 시간 뒤 만료된다
+             */
             photoUrl: string | null;
             photoPublicConsent: boolean;
             bio: string | null;
@@ -1976,8 +2088,13 @@ export interface components {
             startsAt: string | null;
             venueName: string | null;
             venueGuide: string | null;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description 포스터의 서명된 주소. 두 시간 뒤 만료된다
+             */
             posterUrl: string | null;
+            /** @description 포스터에서 고른 색. 포인트 컬러가 이 값과 같으면 화면은 자동으로 보여 준다(R47). 포스터가 없거나 무채색이면 null */
+            posterColor: (string & components["schemas"]["AccentColor"]) | null;
             theme: components["schemas"]["ShowTheme"];
             accentColor: (string & components["schemas"]["AccentColor"]) | null;
             description: string | null;
@@ -2409,6 +2526,42 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description IMAGE_TOO_LARGE. 본문이 10MB를 넘는다 */
+        ImageTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["StudioProblem"];
+            };
+        };
+        /** @description IMAGE_TYPE_UNSUPPORTED. 파일 앞부분으로 본 형식이 받는 이미지 형식이 아니다 */
+        ImageTypeUnsupported: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["StudioProblem"];
+            };
+        };
+        /** @description IMAGE_INVALID. 읽을 수 없는 이미지이거나 4,000만 화소를 넘는다 */
+        ImageInvalid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["StudioProblem"];
+            };
+        };
+        /** @description SERVICE_UNAVAILABLE. 이미지 저장소를 설정하지 않았거나 DB나 저장소에 연결할 수 없다 */
+        StorageUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["StudioProblem"];
+            };
+        };
     };
     parameters: {
         ShowId: string;
@@ -2428,7 +2581,19 @@ export interface components {
         /** @description 요청 키. 버튼을 누를 때 만든 UUID v4를 다시 보낼 때도 그대로 쓴다 */
         IdempotencyKey: string;
     };
-    requestBodies: never;
+    requestBodies: {
+        /**
+         * @description 이미지 파일 하나를 본문 그대로 보낸다. 10MB까지다. 형식은 파일 앞부분으로 판단하고, 서버가 방향을 맞추고
+         *     크기를 줄여 메타데이터 없이 다시 저장한다(ADR 0009).
+         */
+        Image: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+    };
     headers: {
         /** @description 다시 보낼 수 있을 때까지 남은 초 */
         RetryAfter: number;
@@ -3102,6 +3267,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    putMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["Image"];
+        responses: {
+            /** @description 사진을 바꾼 계정 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            413: components["responses"]["ImageTooLarge"];
+            415: components["responses"]["ImageTypeUnsupported"];
+            422: components["responses"]["ImageInvalid"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    deleteMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 사진을 지운 계정 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -3910,6 +4122,132 @@ export interface operations {
             };
         };
     };
+    putArtistPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["Image"];
+        responses: {
+            /** @description 사진을 바꾼 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description FORBIDDEN, ARTIST_LINKED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["ImageTooLarge"];
+            415: components["responses"]["ImageTypeUnsupported"];
+            422: components["responses"]["ImageInvalid"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    deleteArtistPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 사진을 지운 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description FORBIDDEN, ARTIST_LINKED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putMyArtistPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["Image"];
+        responses: {
+            /** @description 사진을 바꾼 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["ImageTooLarge"];
+            415: components["responses"]["ImageTypeUnsupported"];
+            422: components["responses"]["ImageInvalid"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    deleteMyArtistPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 사진을 지운 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArtist"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     listClubApplications: {
         parameters: {
             query?: {
@@ -4167,6 +4505,79 @@ export interface operations {
             };
             /** @description PUBLISH_REQUIREMENTS_MISSING */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    putShowPoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["Image"];
+        responses: {
+            /** @description 포스터를 바꾼 공연 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            413: components["responses"]["ImageTooLarge"];
+            415: components["responses"]["ImageTypeUnsupported"];
+            422: components["responses"]["ImageInvalid"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    deleteShowPoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 포스터를 지운 공연 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INVALID_SHOW_STATUS */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

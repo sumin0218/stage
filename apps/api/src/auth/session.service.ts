@@ -12,6 +12,8 @@ export interface OpenedSession {
   sessionToken: string;
   expiresAt: Date;
   account: AccountSummary;
+  // The account photo's object key; a new account has none.
+  photoKey: string | null;
 }
 
 const sessionToken = /^[A-Za-z0-9_-]{43}$/;
@@ -41,15 +43,15 @@ export class SessionService {
     const summary = { accountId: account.accountId, email: account.email, name: account.name };
     return this.transactions.run(async () => {
       await this.sessions.removeEnded(summary.accountId);
-      return this.open(summary);
+      return this.open(summary, account.photoKey);
     });
   }
 
   // Starts a session for an account that just signed up or logged in. Joins the caller's transaction.
-  async open(account: AccountSummary): Promise<OpenedSession> {
+  async open(account: AccountSummary, photoKey: string | null = null): Promise<OpenedSession> {
     const token = newSessionToken();
     const stored = await this.sessions.create(account.accountId, tokenHash(token));
-    return { sessionToken: token, expiresAt: sessionEndsAt(stored.lastUsedAt, stored.expiresAt), account };
+    return { sessionToken: token, expiresAt: sessionEndsAt(stored.lastUsedAt, stored.expiresAt), account, photoKey };
   }
 
   // The account behind a session token, or nothing if the token is missing, malformed, unknown or ended.

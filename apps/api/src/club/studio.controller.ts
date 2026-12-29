@@ -1,9 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { isOfficer, type ClubMember, type JoinLink } from '../auth/auth.facade.js';
 import { CurrentAccount, type SignedInAccount } from '../common/current-account.js';
 import { emailField, slugField, ZodPipe } from '../common/validation.js';
+import { uploadedImage } from '../storage/image-body.js';
+import { ImageStorage } from '../storage/image-storage.js';
 import { ArtistService, type StudioArtist } from './artist.service.js';
 import type { ClubApplicationRow } from './club-application.repository.js';
 import { ClubApplicationService } from './club-application.service.js';
@@ -158,11 +160,15 @@ export class ClubStudioController {
 // service checks the role in the database.
 @Controller('studio/clubs/:clubId/artists')
 export class ArtistStudioController {
-  constructor(@Inject(ArtistService) private readonly artists: ArtistService) {}
+  constructor(
+    @Inject(ArtistService) private readonly artists: ArtistService,
+    @Inject(ImageStorage) private readonly storage: ImageStorage,
+  ) {}
 
   @Get()
   async listArtists(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
-    return (await this.artists.list(clubId, account.accountId)).map(artistResponse);
+    const artists = await this.artists.list(clubId, account.accountId);
+    return Promise.all(artists.map((artist) => artistResponse(this.storage, artist)));
   }
 
   @Post()
@@ -172,7 +178,7 @@ export class ArtistStudioController {
     @Param('clubId', uuid) clubId: string,
     @Body(new ZodPipe(artistCreateRequest)) body: z.output<typeof artistCreateRequest>,
   ) {
-    return artistResponse(await this.artists.create(clubId, account.accountId, body));
+    return artistResponse(this.storage, await this.artists.create(clubId, account.accountId, body));
   }
 
   @Patch(':artistId')
@@ -182,7 +188,28 @@ export class ArtistStudioController {
     @Param('artistId', uuid) artistId: string,
     @Body(new ZodPipe(artistUpdateRequest)) body: z.output<typeof artistUpdateRequest>,
   ) {
-    return artistResponse(await this.artists.update(clubId, account.accountId, artistId, body));
+    return artistResponse(this.storage, await this.artists.update(clubId, account.accountId, artistId, body));
+  }
+
+  // The body is the image file itself (docs/architecture/api.md, 이미지).
+  @Put(':artistId/photo')
+  async putArtistPhoto(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Param('artistId', uuid) artistId: string,
+    @Body() body: unknown,
+  ) {
+    const artist = await this.artists.setPhoto(clubId, account.accountId, artistId, uploadedImage(body));
+    return artistResponse(this.storage, artist);
+  }
+
+  @Delete(':artistId/photo')
+  async deleteArtistPhoto(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Param('artistId', uuid) artistId: string,
+  ) {
+    return artistResponse(this.storage, await this.artists.removePhoto(clubId, account.accountId, artistId));
   }
 
   @Delete(':artistId')
@@ -193,6 +220,29 @@ export class ArtistStudioController {
     @Param('artistId', uuid) artistId: string,
   ) {
     await this.artists.remove(clubId, account.accountId, artistId);
+  }
+}
+
+// UC-31 for any signed-in account (ACCOUNT): the photo of a profile linked to it, in any of its clubs.
+@Controller('studio/me/artists/:artistId/photo')
+export class MyArtistStudioController {
+  constructor(
+    @Inject(ArtistService) private readonly artists: ArtistService,
+    @Inject(ImageStorage) private readonly storage: ImageStorage,
+  ) {}
+
+  @Put()
+  async putMyArtistPhoto(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('artistId', uuid) artistId: string,
+    @Body() body: unknown,
+  ) {
+    return artistResponse(this.storage, await this.artists.setOwnPhoto(account.accountId, artistId, uploadedImage(body)));
+  }
+
+  @Delete()
+  async deleteMyArtistPhoto(@CurrentAccount() account: SignedInAccount, @Param('artistId', uuid) artistId: string) {
+    return artistResponse(this.storage, await this.artists.removeOwnPhoto(account.accountId, artistId));
   }
 }
 
@@ -246,15 +296,15 @@ export function myApplicationResponse(application: ClubApplicationRow) {
   };
 }
 
-// photoUrl stays null until photos can be uploaded (#29, docs/architecture/api.md 다시 볼 것).
-function artistResponse(artist: StudioArtist) {
+// Club members see the photo whatever the consent, which decides only what audiences see (R45).
+async function artistResponse(storage: ImageStorage, artist: StudioArtist) {
   const { artistId, slug, name, account, photoPublicConsent, bio, bioPublicConsent } = artist;
   return {
     artistId,
     slug,
     name,
     account,
-    photoUrl: null,
+    photoUrl: await storage.urlOf(artist.photoKey),
     photoPublicConsent,
     bio,
     bioPublicConsent,
