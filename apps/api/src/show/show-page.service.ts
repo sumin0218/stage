@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AuthFacade } from '../auth/auth.facade.js';
 import { ClubFacade, type ClubSummary } from '../club/club.facade.js';
 import { AppError } from '../common/app-error.js';
+import { slugField } from '../common/validation.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { bookingInfo, setlistAndPerformers, type ArtistProfile, type BookingInfo, type PageSegment } from './domain/show-page.js';
 import { ShowRepository, type ShowRow } from './show.repository.js';
@@ -14,9 +15,9 @@ export interface ShowPage {
   performers: ArtistProfile[];
 }
 
-// UC-07 step 2: the show page as audiences will see it, for the show's participants and the officers of
-// its club, drafts included. It is the same page the audience route gives once the show is published
-// (docs/architecture/api.md, 관객 응답), so what is previewed is what goes public.
+// The show page (docs/architecture/api.md, 관객 응답). UC-22: audiences open it by its address once the
+// show is published, without an account. UC-07 step 2: the show's participants and the officers of its
+// club preview the same page, drafts included, so what is previewed is what goes public.
 @Injectable()
 export class ShowPageService {
   constructor(
@@ -25,6 +26,21 @@ export class ShowPageService {
     @Inject(AuthFacade) private readonly auth: AuthFacade,
     @Inject(ClubFacade) private readonly clubs: ClubFacade,
   ) {}
+
+  // No role: a published or ended show. A draft and an address that names nothing are both NOT_FOUND,
+  // so a draft's address tells nothing about it. A value that is not a slug cannot name anything and
+  // never reaches the query.
+  published(clubSlug: string, showSlug: string): Promise<ShowPage> {
+    return this.transactions.run(async () => {
+      if (!slugField.safeParse(clubSlug).success || !slugField.safeParse(showSlug).success) {
+        throw new AppError('NOT_FOUND');
+      }
+      const club = await this.clubs.bySlug(clubSlug);
+      const show = club && (await this.shows.bySlug(club.clubId, showSlug));
+      if (!show || show.status === 'DRAFT') throw new AppError('NOT_FOUND');
+      return this.page(show);
+    });
+  }
 
   // SHOW_PARTICIPANT or OFFICER.
   preview(showId: string, accountId: string): Promise<ShowPage> {
