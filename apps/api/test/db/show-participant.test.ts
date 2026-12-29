@@ -281,6 +281,8 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     'changeShowLead',
     'grantShowRole',
     'removeShowRole',
+    'getCueSheet',
+    'saveCueSheet',
   ]) {
     assert.ok(names.includes(id), `${id} is served`);
   }
@@ -301,6 +303,7 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     const bodies: Record<string, object> = {
       updateShow: { name: '바꾼 이름' },
       changeShowLead: { accountId: member.accountId },
+      saveCueSheet: { cueSheetVersion: 0, segments: [] },
     };
     const params: Record<string, string> = { showId, accountId: member.accountId, role: 'STAFF' };
     for (const { path, method, op } of showRoutes) {

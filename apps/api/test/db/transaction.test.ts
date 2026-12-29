@@ -113,6 +113,51 @@ test('concurrent runs get their own transactions', async () => {
   assert.equal(await clubCount(slug), 0);
 });
 
-test('savepoint needs an open transaction', () => {
-  assert.throws(() => transactions.savepoint(async () => undefined), /inside run\(\)/);
+test('savepoint needs an open transaction', async () => {
+  await assert.rejects(transactions.savepoint(async () => undefined), /inside run\(\)/);
+});
+
+// These runs commit, but write nothing.
+test('afterCommit runs once the outermost run commits, in the order given, and never on rollback', async () => {
+  const ran: string[] = [];
+  const result = await transactions.run(async () => {
+    transactions.afterCommit(() => ran.push('outer'));
+    await transactions.run(async () => {
+      transactions.afterCommit(() => ran.push('nested'));
+    });
+    assert.deepEqual(ran, [], 'nothing runs before the commit');
+    return 'done';
+  });
+  assert.equal(result, 'done');
+  assert.deepEqual(ran, ['outer', 'nested']);
+
+  await assert.rejects(
+    transactions.run(async () => {
+      transactions.afterCommit(() => ran.push('rolled back'));
+      throw new Rollback();
+    }),
+    Rollback,
+  );
+  assert.deepEqual(ran, ['outer', 'nested']);
+});
+
+test('afterCommit given in an undone savepoint is dropped with it', async () => {
+  const ran: string[] = [];
+  await transactions.run(async () => {
+    await transactions.savepoint(async () => {
+      transactions.afterCommit(() => ran.push('kept'));
+    });
+    await assert.rejects(
+      transactions.savepoint(async () => {
+        transactions.afterCommit(() => ran.push('undone'));
+        throw new Rollback();
+      }),
+      Rollback,
+    );
+  });
+  assert.deepEqual(ran, ['kept']);
+});
+
+test('afterCommit needs an open transaction', () => {
+  assert.throws(() => transactions.afterCommit(() => undefined), /inside run\(\)/);
 });

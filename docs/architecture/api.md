@@ -207,7 +207,7 @@ sequenceDiagram
 ## 큐시트 버전
 
 - 큐시트 조회(`GET /studio/shows/{showId}/cue-sheet`)는 `cueSheetVersion`을 함께 준다.
-- 큐시트 저장(`PUT /studio/shows/{showId}/cue-sheet`)은 요청자가 본 `cueSheetVersion`과 무대 전체를 보낸다. 배열 순서가 순번이다. `segmentId`가 없는 무대는 새 무대이고, 보내지 않은 기존 무대는 지운다.
+- 큐시트 저장(`PUT /studio/shows/{showId}/cue-sheet`)은 요청자가 본 `cueSheetVersion`과 무대 전체를 보낸다. 배열 순서가 순번이다. `segmentId`가 없는 무대는 새 무대이고, 보내지 않은 기존 무대는 지운다. 무대마다 운영 전용 정보도 모두 보낸다. 뺀 값은 비운다.
 - 서버는 큐시트 루트를 잠근 뒤 버전을 비교하고, 같으면 R13을 지금 상태로 검사한 뒤 반영하며 버전을 하나 올린다(R14). 다르면 `CUE_SHEET_VERSION_CONFLICT`와 최신 큐시트(`cueSheet`)를 돌려준다.
 - 응답을 받지 못해 같은 저장을 다시 보내면 버전이 이미 올라 충돌이 된다. 화면은 받은 최신 큐시트에서 자기 변경이 반영됐는지 확인한다.
 - 공연 중에는 순서를 바꾸지 않는다(D11). 시작했거나 생략한 무대가 있으면 큐시트 저장은 무대의 앞뒤를 바꾸지 못한다(`SEGMENT_ORDER_LOCKED`). 그 무대들 뒤에 새 무대를 넣거나, 시작하지 않은 무대를 지우거나, 내용을 고치는 저장은 된다.

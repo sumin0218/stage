@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { AccountRepository, type AccountSummary } from './account.repository.js';
 import { ClubMembershipService } from './club-membership.service.js';
-import { allowsShow, sortRoles, type ShowAccess } from './domain/show-roles.js';
+import { heldAccess, sortRoles, type ShowAccess } from './domain/show-roles.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { JoinLinkService, type JoinLink, type JoinResult } from './join-link.service.js';
 import { MembershipRepository, type ClubRole, type MemberRow, type ShowRole } from './membership.repository.js';
@@ -119,17 +119,20 @@ export class AuthFacade {
 
   // A show route's x-stage-roles, checked against the database on every request (docs/architecture/api.md,
   // 공연별 권한). show.clubId is the club that runs the show: an officer there may use the routes that
-  // allow OFFICER. Roles in other shows and other clubs do not count. Throws FORBIDDEN.
+  // allow OFFICER. Roles in other shows and other clubs do not count. Returns the required values the
+  // account holds, in the order given. Throws FORBIDDEN if it holds none.
   async requireShowAccess(
     show: { showId: string; clubId: string },
     accountId: string,
     required: readonly ShowAccess[],
-  ): Promise<void> {
+  ): Promise<ShowAccess[]> {
     const [held, clubRole] = await Promise.all([
       this.memberships.rolesInShow(show.showId, accountId),
       this.memberships.roleIn(show.clubId, accountId),
     ]);
-    if (!allowsShow(held, clubRole, required)) throw new AppError('FORBIDDEN');
+    const access = heldAccess(held, clubRole, required);
+    if (access.length === 0) throw new AppError('FORBIDDEN');
+    return access;
   }
 
   // UC-30 step 4: the approved applicant is the new club's first president (D13).

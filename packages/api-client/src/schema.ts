@@ -2035,7 +2035,7 @@ export interface components {
             /** @description 순번 순 */
             segments: components["schemas"]["StudioSegment"][];
         };
-        /** @description 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다 */
+        /** @description 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다. 운영 전용 정보는 빼면 비운다 */
         SegmentInput: {
             /**
              * Format: uuid
@@ -2058,7 +2058,7 @@ export interface components {
         CueSheetSaveRequest: {
             /** @description 요청자가 본 큐시트 버전 */
             cueSheetVersion: number;
-            /** @description 배열 순서가 순번이다 */
+            /** @description 배열 순서가 순번이다. 무대 ID는 한 번씩만 쓴다 */
             segments: components["schemas"]["SegmentInput"][];
         };
         /** @description 운영 화면의 진행 상태. 관객 스냅숏에 마지막 진행 이력 번호를 더했다 */
