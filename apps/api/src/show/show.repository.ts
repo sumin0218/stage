@@ -99,6 +99,16 @@ export class ShowRepository {
     return row;
   }
 
+  // The show a page address names: its slug is one per club (R8).
+  async bySlug(clubId: string, slug: string): Promise<ShowRow | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .select(columns)
+      .from(shows)
+      .where(and(eq(shows.clubId, clubId), eq(shows.slug, slug)));
+    return row;
+  }
+
   // A draft show. Returns nothing if the club already has a show with this slug: shows_club_id_slug_key
   // decides, so two requests for one slug at once make one show (R8).
   async create(clubId: string, values: NewShow): Promise<ShowRow | undefined> {

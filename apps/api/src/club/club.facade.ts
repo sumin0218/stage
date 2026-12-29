@@ -13,6 +13,11 @@ export class ClubFacade {
     return this.clubs.summaries(clubIds);
   }
 
+  // UC-22: the club a show page address names (docs/architecture/api.md, 경로 규칙).
+  bySlug(slug: string): Promise<ClubSummary | undefined> {
+    return this.clubs.bySlug(slug);
+  }
+
   // UC-06: the club's artists among the given ids, with their names. The cue sheet names them, and a
   // save checks with it that every artist it casts belongs to the club that runs the show (R17).
   artistRefs(clubId: string, artistIds: readonly string[]): Promise<ArtistRef[]> {
