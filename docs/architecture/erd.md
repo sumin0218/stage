@@ -601,6 +601,7 @@ erDiagram
 | DB 시각 비교 | `inventories.booking_opens_at` | R26 |
 | advisory lock | 동아리마다 하나인 구성원 변경 잠금. 역할과 구성원을 바꾸는 요청이 역할을 읽기 전에 얻는다 | R2–R4, R38–R40 |
 | 행 잠금 | 아티스트에 연결할 `club_members` 행(`FOR KEY SHARE`) | R41 |
+| 행 잠금 | 고칠 `artists` 행 | R45 |
 | 행 잠금 | 결정할 `club_applications` 행 | R44 |
 | 행 잠금 | `cue_sheets` 행 | R12, R13, R15, R16, R20, R21 |
 | 행 잠금 | `inventories` 행 | R22 |
@@ -610,7 +611,7 @@ erDiagram
 | 같은 트랜잭션 | `tickets.status`와 `check_ins` | R32 |
 | 같은 트랜잭션 | 티켓, 이메일 인증, 신청 결정과 `outbox_events` | R35 |
 | 같은 트랜잭션 | 신청 승인과 `clubs`, 대표 `club_members` | R2, R44 |
-| 서비스 코드 | 계정에 연결한 `artists` 행을 고치는 요청의 계정과 `artists.account_id` | R45 |
+| 서비스 코드 | 계정에 연결한 `artists` 행을 고치는 요청의 계정과 `artists.account_id`. 그 행을 잠근 뒤 비교한다 | R45 |
 
 이 문서에서 더한 제약조건도 있다. 코드가 틀려도 상태와 값이 어긋나지 않게 한다.
 
@@ -628,7 +629,7 @@ erDiagram
 
 ## 잠금과 외래 키
 
-- 잠그는 행(큐시트 루트, 재고 루트, 유형 행)은 `SELECT ... FOR NO KEY UPDATE`로 잠근다. 다른 테이블에 행을 넣을 때 외래 키 검사는 가리키는 행에 `FOR KEY SHARE` 잠금을 건다. 이 잠금은 `FOR UPDATE`와 부딪히고 `FOR NO KEY UPDATE`와는 부딪히지 않는다.
+- 잠그는 행(큐시트 루트, 재고 루트, 유형 행, 고칠 아티스트 프로필)은 `SELECT ... FOR NO KEY UPDATE`로 잠근다. 다른 테이블에 행을 넣을 때 외래 키 검사는 가리키는 행에 `FOR KEY SHARE` 잠금을 건다. 이 잠금은 `FOR UPDATE`와 부딪히고 `FOR NO KEY UPDATE`와는 부딪히지 않는다.
 - 예: 회수가 일반 예매 유형 행을 잠근 동안에도 일반 예매는 그 행을 가리키는 티켓을 넣고, 마지막 조건부 UPDATE에서만 기다린다. `FOR UPDATE`로 잠그면 티켓을 넣는 순간부터 기다린다.
 - 역할과 구성원을 바꾸는 요청(구성원 추가, 가입 링크 만들기·끄기·가입, 임원진 지정·해제, 대표 넘기기, 방출, 공연 만들기, 공연 대표 바꾸기, 공연 참여자 지정·해제)은 동아리마다 하나인 트랜잭션 단위 advisory lock을 먼저 얻고 역할을 읽는다. 잠금을 기다리는 동안 역할이 바뀐 행은 그 전에 시작한 쿼리의 결과에 반영되지 않기 때문이다([동아리 역할과 공연 역할 변경](../domain/aggregates.md#동아리-역할과-공연-역할-변경)).
 - 대표 넘기기는 대표 행을 `OFFICER`로 바꾼 뒤 대상 행을 `PRESIDENT`로 바꾼다. 부분 UNIQUE 인덱스는 행을 바꿀 때마다 바로 검사하므로, 순서를 거꾸로 하면 대표가 둘이 되는 순간 거부된다. 공연 대표 바꾸기도 이전 `LEAD` 행을 지운 뒤 새 행을 넣는다.
