@@ -34,6 +34,8 @@ export const shows = pgTable(
     venueName: text(),
     venueGuide: text(),
     posterKey: text(),
+    // The color taken from the poster (R47). Cleared with the poster.
+    posterColor: text(),
     theme: showTheme().notNull().default('UNDERGROUND'),
     accentColor: text(),
     description: text(),
@@ -56,6 +58,7 @@ export const shows = pgTable(
     check('shows_status_published_at_check', sql`(${t.status} = 'DRAFT') = (${t.publishedAt} IS NULL)`),
     check('shows_status_ended_at_check', sql`(${t.status} = 'ENDED') = (${t.endedAt} IS NOT NULL)`),
     check('shows_accent_color_check', sql`${t.accentColor} ~ '^#[0-9A-F]{6}$'`),
+    check('shows_poster_color_check', sql`${t.posterColor} ~ '^#[0-9A-F]{6}$'`),
   ],
 );
 

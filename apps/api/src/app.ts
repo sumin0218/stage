@@ -5,6 +5,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { AppModule } from './app.module.js';
 import { ProblemFilter } from './common/problem.filter.js';
 import { readConfig } from './config.js';
+import { acceptImageBodies } from './storage/image-body.js';
 
 // Tests pass their own root module to get the same adapter, filter and settings as the real app.
 export async function createApp(rootModule: Type = AppModule, options: NestApplicationOptions = {}) {
@@ -15,5 +16,6 @@ export async function createApp(rootModule: Type = AppModule, options: NestAppli
     { abortOnError: false, ...options },
   );
   app.useGlobalFilters(new ProblemFilter());
+  acceptImageBodies(app.getHttpAdapter().getInstance());
   return app;
 }

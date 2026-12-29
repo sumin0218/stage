@@ -15,6 +15,7 @@ import {
   ClubApplicationStudioController,
   ClubJoinStudioController,
   ClubStudioController,
+  MyArtistStudioController,
 } from './studio.controller.js';
 
 // club calls notification for the application decision mail (UC-30, ADR 0008).
@@ -23,6 +24,7 @@ import {
   controllers: [
     ClubStudioController,
     ArtistStudioController,
+    MyArtistStudioController,
     ClubApplicationStudioController,
     ClubJoinStudioController,
     ClubAdminController,
