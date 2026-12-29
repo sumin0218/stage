@@ -501,6 +501,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | #155 계정 프로필 | 가입 프로필 설정, `GET`·`PATCH /studio/me/profile`(사진, 본명, 휴대전화 번호, 생년월일, 학교 소속), `Me`의 보완 필요 여부 | 항목별 필수 여부와 보관 기간, 휴대전화 소유 인증 |
 | #156 구성원 목록 | `GET /studio/clubs/{clubId}/members`의 사진 주소, 동아리 내부 소속(학교, 학과, 학번), 열 명씩 나누기, 이름 검색, 역할 필터. 아티스트 목록 `account`의 소속(나누기와 검색은 화면에서 한다) | — |
 | #157 소셜 로그인 | 카카오·Google 로그인과 계정 연결 | 도입 여부와 연결 정책 |
+| #163 공연 위치 | 공연 만들기·수정 요청과 `ShowSummary`, `StudioShow`의 `venueLocation`(주소나 건물·층, NULL 허용). 공연 팸플릿의 위치 칸이다(D29) | 공용 공연장(#118)을 고른 공연에서 공연장 주소와 어떻게 합칠지 |
 
 ## 정한 것
 
