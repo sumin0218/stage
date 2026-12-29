@@ -99,6 +99,18 @@ export class ShowRepository {
     return row;
   }
 
+  // Whether the artist is on a segment of the show (UC-22).
+  async appears(showId: string, artistId: string): Promise<boolean> {
+    const rows = await this.transactions
+      .executor()
+      .select({ artistId: appearances.artistId })
+      .from(appearances)
+      .innerJoin(segments, eq(segments.id, appearances.segmentId))
+      .where(and(eq(segments.showId, showId), eq(appearances.artistId, artistId)))
+      .limit(1);
+    return rows.length > 0;
+  }
+
   // The show a page address names: its slug is one per club (R8).
   async bySlug(clubId: string, slug: string): Promise<ShowRow | undefined> {
     const [row] = await this.transactions

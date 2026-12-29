@@ -15,6 +15,12 @@ export interface ShowPage {
   performers: ArtistProfile[];
 }
 
+// A performer page is its show page seen from one performer.
+export interface PerformerPage {
+  page: ShowPage;
+  performer: ArtistProfile;
+}
+
 // The show page (docs/architecture/api.md, 관객 응답). UC-22: audiences open it by its address once the
 // show is published, without an account. UC-07 step 2: the show's participants and the officers of its
 // club preview the same page, drafts included, so what is previewed is what goes public.
@@ -39,6 +45,18 @@ export class ShowPageService {
       const show = club && (await this.shows.bySlug(club.clubId, showSlug));
       if (!show || show.status === 'DRAFT') throw new AppError('NOT_FOUND');
       return this.page(show);
+    });
+  }
+
+  // UC-20, UC-22: no role, as for the show page, whose rules come first. The performer is an artist on a
+  // segment of the show; any other slug, an artist taken off every segment included, is
+  // PERFORMER_NOT_FOUND, and the audience web sends the visitor on to the show page.
+  performer(clubSlug: string, showSlug: string, artistSlug: string): Promise<PerformerPage> {
+    return this.transactions.run(async () => {
+      const page = await this.published(clubSlug, showSlug);
+      const performer = page.performers.find((artist) => artist.slug === artistSlug);
+      if (!performer) throw new AppError('PERFORMER_NOT_FOUND');
+      return { page, performer };
     });
   }
 

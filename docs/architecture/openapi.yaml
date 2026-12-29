@@ -88,7 +88,9 @@ paths:
       operationId: getPerformerPage
       security: []
       summary: 출연자 페이지
-      description: 그 출연자의 무대를 모아 보여 준다. 출연이 없는 아티스트이면 PERFORMER_NOT_FOUND로 답하고 화면은 공연 페이지로 안내한다(UC-20).
+      description: |
+        그 출연자의 무대를 순번 순으로 모아 보여 준다. 공연은 공연 페이지와 같은 규칙으로 먼저 찾는다.
+        출연이 없는 아티스트와 아무도 가리키지 않는 주소 이름은 PERFORMER_NOT_FOUND로 답하고, 화면은 공연 페이지로 안내한다(UC-20).
       parameters:
         - $ref: '#/components/parameters/ClubSlug'
         - $ref: '#/components/parameters/ShowSlug'

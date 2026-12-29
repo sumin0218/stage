@@ -155,7 +155,7 @@ sequenceDiagram
 | `TICKETING_DISABLED` | 409 | 티켓 없는 공연에서 티켓 기능을 부른다 | — |
 | `CUE_SHEET_VERSION_CONFLICT` | 409 | 요청자가 본 큐시트 버전이 최신이 아니다(R14) | `cueSheet` 또는 `live` |
 | `SEGMENT_ORDER_LOCKED` | 409 | 시작했거나 생략한 무대가 있는 공연에서 무대의 앞뒤를 바꾸거나, 그런 무대를 지우거나, 그 앞에 무대를 넣으려 한다(R13, D11) | — |
-| `PERFORMER_NOT_FOUND` | 404 | 그 공연에 출연이 없는 아티스트의 출연자 페이지를 연다(UC-20) | — |
+| `PERFORMER_NOT_FOUND` | 404 | 그 공연에 출연이 없는 아티스트나 아무도 가리키지 않는 주소 이름으로 출연자 페이지를 연다(UC-20) | — |
 
 실시간 진행
 
