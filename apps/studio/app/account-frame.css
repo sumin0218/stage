@@ -40,3 +40,24 @@
   .account-header a { height: 76px; }
   .account-header a > span:first-child { display: none; }
 }
+.account-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.account-steps li {
+  display: flex;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: #27272b;
+  color: #b3b4bd;
+  font-size: 12px;
+  font-weight: 700;
+}
+.account-steps li[aria-current="step"],
+.account-steps li[data-complete="true"] { background: #ffdb36; color: #151410; }
+.account-steps .step-number, .account-steps .step-label { all: unset; }
