@@ -114,7 +114,13 @@ export class MembershipRepository {
   // Locks one member's row. 'update' also waits out and then blocks show_participants inserts that point at
   // it, so no show role can be granted to a member while it is being expelled (R4). 'no key update'
   // changes the role and does not block those inserts, whose foreign key check takes FOR KEY SHARE.
-  async lockMember(clubId: string, accountId: string, strength: 'update' | 'no key update'): Promise<ClubRole | undefined> {
+  // 'key share' is that foreign key lock taken ahead: linking an artist to the member waits out an
+  // expel and then holds it off, but lets role changes through (R41, docs/architecture/erd.md).
+  async lockMember(
+    clubId: string,
+    accountId: string,
+    strength: 'update' | 'no key update' | 'key share',
+  ): Promise<ClubRole | undefined> {
     const [row] = await this.transactions
       .executor()
       .select({ role: clubMembers.role })

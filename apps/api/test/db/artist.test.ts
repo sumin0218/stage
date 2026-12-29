@@ -1,0 +1,443 @@
+// UC-03 against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db). Clubs and members
+// are inserted directly; their routes are club.test.ts's. Most tests run inside one run() that ends by
+// throwing, so nothing is left behind. Races need committed rows and separate transactions: those
+// tests delete what they made.
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { after, test } from 'node:test';
+import { eq, inArray, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { createApp } from '../../src/app.js';
+import { AuthFacade } from '../../src/auth/auth.facade.js';
+import { MembershipRepository } from '../../src/auth/membership.repository.js';
+import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
+import { ArtistRepository } from '../../src/club/artist.repository.js';
+import { requireDatabaseUrl } from '../../src/config.js';
+import {
+  accounts,
+  accountSessions,
+  appearances,
+  artists,
+  clubMembers,
+  clubs,
+  cueSheets,
+  segments,
+  shows,
+} from '../../src/database/schema.js';
+import { TransactionService } from '../../src/database/transaction.service.js';
+import { uuidv7 } from '../../src/database/uuid.js';
+
+requireDatabaseUrl();
+const app = await createApp(undefined, { logger: false });
+await app.init();
+await (app.getHttpAdapter().getInstance() as FastifyInstance).ready();
+const transactions = app.get(TransactionService);
+const db = () => transactions.executor();
+after(() => app.close());
+
+class Rollback extends Error {
+  constructor() {
+    super('rollback');
+  }
+}
+
+async function rolledBack(work: () => Promise<void>) {
+  await assert.rejects(
+    transactions.run(async () => {
+      await work();
+      throw new Rollback();
+    }),
+    Rollback,
+  );
+}
+
+const hex = () => randomBytes(5).toString('hex');
+const passwordHash = await slowHash('correct horse battery');
+
+interface Staff {
+  accountId: string;
+  name: string;
+  token: string;
+}
+
+// An account with an open session. Sign-up and login are UC-01's tests; here the rows are made directly.
+async function staff(name: string): Promise<Staff> {
+  const email = `uc03-${hex()}@example.com`;
+  const [row] = await db().insert(accounts).values({ email, name, passwordHash }).returning({ id: accounts.id });
+  const token = newSessionToken();
+  await db().insert(accountSessions).values({
+    accountId: row.id,
+    tokenHash: tokenHash(token),
+    expiresAt: sql`statement_timestamp() + interval '30 days'`,
+  });
+  return { accountId: row.id, name, token };
+}
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+function call(method: Method, url: string, who: Staff, payload?: object) {
+  return app.inject({ method, url, payload, headers: { authorization: `Bearer ${who.token}` } });
+}
+
+const artistsUrl = (clubId: string) => `/studio/clubs/${clubId}/artists`;
+const artistUrl = (clubId: string, artistId: string) => `${artistsUrl(clubId)}/${artistId}`;
+const memberUrl = (clubId: string, accountId: string) => `/studio/clubs/${clubId}/members/${accountId}`;
+
+interface Term {
+  clubId: string;
+  president: Staff;
+  officer: Staff;
+  member: Staff;
+}
+
+// A club with a president, an officer and a member, as approval and UC-02 leave it.
+async function term(make: (name: string) => Promise<Staff> = staff): Promise<Term> {
+  const [president, officer, member] = [await make('손수민'), await make('가람'), await make('나래')];
+  const [club] = await db().insert(clubs).values({ slug: `uc03-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
+  await db().insert(clubMembers).values([
+    { clubId: club.id, accountId: president.accountId, role: 'PRESIDENT' },
+    { clubId: club.id, accountId: officer.accountId, role: 'OFFICER' },
+    { clubId: club.id, accountId: member.accountId, role: 'MEMBER' },
+  ]);
+  return { clubId: club.id, president, officer, member };
+}
+
+type Artist = {
+  artistId: string;
+  slug: string;
+  name: string;
+  account: { accountId: string; name: string } | null;
+  photoUrl: string | null;
+  photoPublicConsent: boolean;
+  bio: string | null;
+  bioPublicConsent: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+async function create(clubId: string, who: Staff, body: object): Promise<Artist> {
+  const response = await call('POST', artistsUrl(clubId), who, body);
+  assert.equal(response.statusCode, 201, response.body);
+  return response.json() as Artist;
+}
+
+function expectProblem(response: { statusCode: number; json: () => unknown; body: string }, status: number, code: string) {
+  assert.equal(response.statusCode, status, response.body);
+  assert.equal((response.json() as { code: string }).code, code);
+  return response.json() as Record<string, unknown>;
+}
+
+async function stored(artistId: string) {
+  const [row] = await db()
+    .select({ accountId: artists.accountId, bio: artists.bio, bioPublicConsent: artists.bioPublicConsent, name: artists.name })
+    .from(artists)
+    .where(eq(artists.id, artistId));
+  return row;
+}
+
+test('UC-03: an officer adds a guest and a member profile; every member reads them by name', async () => {
+  await rolledBack(async () => {
+    const { clubId, officer, member } = await term();
+    const guest = await create(clubId, officer, {
+      slug: 'guest-dj',
+      name: '  게스트 DJ ',
+      bio: '   ',
+      photoPublicConsent: true,
+    });
+    assert.deepEqual(Object.keys(guest).sort(), [
+      'account', 'artistId', 'bio', 'bioPublicConsent', 'createdAt', 'name', 'photoPublicConsent', 'photoUrl', 'slug', 'updatedAt',
+    ]);
+    // A blank bio is stored as none; photos come with uploads (#29).
+    assert.deepEqual(
+      { name: guest.name, account: guest.account, bio: guest.bio, photoUrl: guest.photoUrl, photo: guest.photoPublicConsent, bioConsent: guest.bioPublicConsent },
+      { name: '게스트 DJ', account: null, bio: null, photoUrl: null, photo: true, bioConsent: false },
+    );
+
+    // D12: a member's profile is linked to its account. The bio and consent stay that member's to set.
+    const linked = await create(clubId, officer, { slug: 'naerae', name: '엠씨 나래', accountId: member.accountId });
+    assert.deepEqual(linked.account, { accountId: member.accountId, name: '나래' });
+    assert.deepEqual([linked.bio, linked.photoPublicConsent, linked.bioPublicConsent], [null, false, false]);
+
+    // Any member reads the list, by name: ㄱ before ㅇ.
+    const list = await call('GET', artistsUrl(clubId), member);
+    assert.equal(list.statusCode, 200, list.body);
+    assert.deepEqual(
+      (list.json() as Artist[]).map((artist) => [artist.slug, artist.account?.accountId ?? null]),
+      [['guest-dj', null], ['naerae', member.accountId]],
+    );
+  });
+});
+
+test('UC-03: members read but do not change artists; outsiders are 403 and an unknown club is 404', async () => {
+  await rolledBack(async () => {
+    const { clubId, officer, member } = await term();
+    const outsider = await staff('다온');
+    const artist = await create(clubId, officer, { slug: 'guest', name: '게스트' });
+    expectProblem(await call('POST', artistsUrl(clubId), member, { slug: 'mine', name: '나' }), 403, 'FORBIDDEN');
+    expectProblem(await call('PATCH', artistUrl(clubId, artist.artistId), member, { name: '바꿈' }), 403, 'FORBIDDEN');
+    expectProblem(await call('DELETE', artistUrl(clubId, artist.artistId), member), 403, 'FORBIDDEN');
+    expectProblem(await call('GET', artistsUrl(clubId), outsider), 403, 'FORBIDDEN');
+    expectProblem(await call('GET', artistsUrl(uuidv7()), officer), 404, 'NOT_FOUND');
+    expectProblem(await call('POST', artistsUrl(uuidv7()), officer, { slug: 'x', name: 'x' }), 404, 'NOT_FOUND');
+  });
+});
+
+test('UC-03: PATCH changes only the fields sent and needs one; another club\'s artist is 404', async () => {
+  await rolledBack(async () => {
+    const one = await term();
+    const two = await term();
+    const artist = await create(one.clubId, one.officer, { slug: 'guest', name: '게스트', bio: '소개' });
+    const renamed = await call('PATCH', artistUrl(one.clubId, artist.artistId), one.officer, { name: '새 이름' });
+    assert.equal(renamed.statusCode, 200, renamed.body);
+    assert.deepEqual([(renamed.json() as Artist).name, (renamed.json() as Artist).bio], ['새 이름', '소개']);
+    expectProblem(await call('PATCH', artistUrl(one.clubId, artist.artistId), one.officer, {}), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('PATCH', artistUrl(one.clubId, artist.artistId), one.officer, { color: 'red' }), 400, 'VALIDATION_FAILED');
+    // The artist exists, but in another club than the path names.
+    expectProblem(await call('PATCH', artistUrl(two.clubId, artist.artistId), two.officer, { name: 'x' }), 404, 'NOT_FOUND');
+    expectProblem(await call('DELETE', artistUrl(two.clubId, artist.artistId), two.officer), 404, 'NOT_FOUND');
+    expectProblem(await call('PATCH', artistUrl(one.clubId, uuidv7()), one.officer, { name: 'x' }), 404, 'NOT_FOUND');
+  });
+});
+
+test('R6: an artist slug is unique within its club only', async () => {
+  await rolledBack(async () => {
+    const one = await term();
+    const two = await term();
+    const first = await create(one.clubId, one.officer, { slug: 'guest', name: '게스트' });
+    assert.equal(expectProblem(await call('POST', artistsUrl(one.clubId), one.officer, { slug: 'guest', name: '또' }), 409, 'ALREADY_EXISTS').field, 'slug');
+    await create(two.clubId, two.officer, { slug: 'guest', name: '다른 동아리의 게스트' });
+    const second = await create(one.clubId, one.officer, { slug: 'other', name: '다른 게스트' });
+    assert.equal(
+      expectProblem(await call('PATCH', artistUrl(one.clubId, second.artistId), one.officer, { slug: 'guest' }), 409, 'ALREADY_EXISTS').field,
+      'slug',
+    );
+    // The refused writes were undone in their savepoints; the request's transaction went on.
+    assert.equal((await stored(first.artistId)).name, '게스트');
+  });
+});
+
+test('R41: only a member of the club is linked, and to one profile of that club', async () => {
+  await rolledBack(async () => {
+    const { clubId, officer, member } = await term();
+    const other = await term();
+    const outsider = await staff('다온');
+    for (const accountId of [outsider.accountId, other.member.accountId, uuidv7()]) {
+      expectProblem(await call('POST', artistsUrl(clubId), officer, { slug: `x-${hex()}`, name: 'x', accountId }), 422, 'NOT_CLUB_MEMBER');
+    }
+    await create(clubId, officer, { slug: 'naerae', name: '나래', accountId: member.accountId });
+    const conflict = await call('POST', artistsUrl(clubId), officer, { slug: 'naerae-2', name: '나래 2', accountId: member.accountId });
+    assert.equal(expectProblem(conflict, 409, 'ALREADY_EXISTS').field, 'accountId');
+    const guest = await create(clubId, officer, { slug: 'guest', name: '게스트' });
+    const relink = await call('PATCH', artistUrl(clubId, guest.artistId), officer, { accountId: member.accountId });
+    assert.equal(expectProblem(relink, 409, 'ALREADY_EXISTS').field, 'accountId');
+    expectProblem(await call('PATCH', artistUrl(clubId, guest.artistId), officer, { accountId: outsider.accountId }), 422, 'NOT_CLUB_MEMBER');
+    // The same member may have a profile in another club.
+    await create(other.clubId, other.officer, { slug: 'naerae', name: '나래', accountId: other.member.accountId });
+  });
+});
+
+test('R45: officers keep the name, slug and link of a linked profile; its bio and consent are the member\'s', async () => {
+  await rolledBack(async () => {
+    const { clubId, president, officer, member } = await term();
+    // Linking another account and setting its bio or consent at once is refused, false and null included.
+    for (const fields of [{ bio: '소개' }, { photoPublicConsent: false }, { bioPublicConsent: true }]) {
+      const response = await call('POST', artistsUrl(clubId), officer, { slug: `m-${hex()}`, name: '나래', accountId: member.accountId, ...fields });
+      expectProblem(response, 403, 'ARTIST_LINKED');
+    }
+    const linked = await create(clubId, officer, { slug: 'naerae', name: '나래', accountId: member.accountId });
+    const url = artistUrl(clubId, linked.artistId);
+    for (const fields of [{ bio: '임원진이 쓴 소개' }, { bio: null }, { photoPublicConsent: true }, { bioPublicConsent: false }]) {
+      expectProblem(await call('PATCH', url, officer, fields), 403, 'ARTIST_LINKED');
+    }
+    const renamed = await call('PATCH', url, president, { name: '엠씨 나래', slug: 'mc-naerae' });
+    assert.equal(renamed.statusCode, 200, renamed.body);
+
+    // A guest profile that the request links takes no bio either: the state after the request counts.
+    const guest = await create(clubId, officer, { slug: 'guest', name: '게스트', bio: '게스트 소개' });
+    expectProblem(await call('PATCH', artistUrl(clubId, guest.artistId), officer, { accountId: president.accountId, bio: 'x' }), 403, 'ARTIST_LINKED');
+
+    // Taking the link off gives the profile back to the officers, in the same request too.
+    const unlinked = await call('PATCH', url, officer, { accountId: null, bio: '이제 게스트', bioPublicConsent: true });
+    assert.equal(unlinked.statusCode, 200, unlinked.body);
+    assert.deepEqual(
+      [(unlinked.json() as Artist).account, (unlinked.json() as Artist).bio, (unlinked.json() as Artist).bioPublicConsent],
+      [null, '이제 게스트', true],
+    );
+
+    // An officer's own profile is its own to fill in; the president may not touch it.
+    const own = await create(clubId, officer, { slug: 'garam', name: '가람', accountId: officer.accountId, bio: '가람 소개', bioPublicConsent: true });
+    assert.deepEqual([own.account?.accountId, own.bio], [officer.accountId, '가람 소개']);
+    expectProblem(await call('PATCH', artistUrl(clubId, own.artistId), president, { bio: '대표가 쓴 소개' }), 403, 'ARTIST_LINKED');
+    const edited = await call('PATCH', artistUrl(clubId, own.artistId), officer, { bio: '고친 소개' });
+    assert.equal(edited.statusCode, 200, edited.body);
+    assert.equal((await stored(own.artistId)).bio, '고친 소개');
+  });
+});
+
+test('R41: expelling a member takes the link off and keeps the profile', async () => {
+  await rolledBack(async () => {
+    const { clubId, officer, member } = await term();
+    const linked = await create(clubId, officer, { slug: 'naerae', name: '나래', accountId: member.accountId });
+    const expelled = await call('DELETE', memberUrl(clubId, member.accountId), officer);
+    assert.equal(expelled.statusCode, 204, expelled.body);
+    assert.deepEqual(await stored(linked.artistId), { accountId: null, bio: null, bioPublicConsent: false, name: '나래' });
+    const list = await call('GET', artistsUrl(clubId), officer);
+    assert.deepEqual((list.json() as Artist[]).map((artist) => [artist.slug, artist.account]), [['naerae', null]]);
+  });
+});
+
+test('R7: an artist with an appearance stays; one without is deleted', async () => {
+  await rolledBack(async () => {
+    const { clubId, officer } = await term();
+    const performer = await create(clubId, officer, { slug: 'performer', name: '출연자' });
+    const unused = await create(clubId, officer, { slug: 'unused', name: '아직 출연 없음' });
+    const [show] = await db().insert(shows).values({ clubId, slug: `show-${hex()}`, name: '정기 공연', ticketingMode: 'NONE' }).returning({ id: shows.id });
+    await db().insert(cueSheets).values({ showId: show.id });
+    const [segment] = await db().insert(segments).values({ showId: show.id, position: 1, title: '첫 무대', expectedDuration: 300 }).returning({ id: segments.id });
+    await db().insert(appearances).values({ segmentId: segment.id, artistId: performer.artistId });
+
+    expectProblem(await call('DELETE', artistUrl(clubId, performer.artistId), officer), 409, 'ARTIST_IN_USE');
+    assert.ok(await stored(performer.artistId));
+    const deleted = await call('DELETE', artistUrl(clubId, unused.artistId), officer);
+    assert.equal(deleted.statusCode, 204, deleted.body);
+    assert.equal(await stored(unused.artistId), undefined);
+    expectProblem(await call('DELETE', artistUrl(clubId, unused.artistId), officer), 404, 'NOT_FOUND');
+  });
+});
+
+// The races below commit, so they make their own rows and delete them afterwards.
+const made = { accounts: [] as string[], clubs: [] as string[] };
+
+async function committedTerm(): Promise<Term> {
+  const created = await term(async (name) => {
+    const who = await staff(name);
+    made.accounts.push(who.accountId);
+    return who;
+  });
+  made.clubs.push(created.clubId);
+  return created;
+}
+
+// Registered with t.after in each race test, so it runs before the app closes.
+async function removeCommitted() {
+  const clubIds = made.clubs.splice(0);
+  if (clubIds.length > 0) {
+    await db().delete(artists).where(inArray(artists.clubId, clubIds));
+    await db().delete(clubMembers).where(inArray(clubMembers.clubId, clubIds));
+    await db().delete(clubs).where(inArray(clubs.id, clubIds));
+  }
+  const accountIds = made.accounts.splice(0);
+  if (accountIds.length > 0) {
+    await db().delete(accountSessions).where(inArray(accountSessions.accountId, accountIds));
+    await db().delete(accounts).where(inArray(accounts.id, accountIds));
+  }
+}
+
+const statuses = (responses: { statusCode: number }[]) =>
+  responses.map((response) => response.statusCode).sort((a, b) => a - b);
+
+// Waits until at least one backend of this database is blocked on a lock.
+async function someoneWaitsOnLock() {
+  for (let i = 0; i < 100; i++) {
+    const result = await db().execute<{ waiting: number }>(sql`
+      SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+    if (result.rows[0].waiting >= 1) return;
+    await sleep(50);
+  }
+  assert.fail('no request waited on a lock');
+}
+
+// Runs work in its own transaction and keeps it open, with its locks, until the returned commit()
+// is called. A test sends requests while it holds them.
+async function hold(work: () => Promise<void>) {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let holding!: () => void;
+  const held = new Promise<void>((resolve) => (holding = resolve));
+  const done = transactions.run(async () => {
+    await work();
+    holding();
+    await released;
+  });
+  await held;
+  return async () => {
+    release();
+    await done;
+  };
+}
+
+test('R6, R41: two officers saving one slug or linking one member at once leave one row', async (t) => {
+  t.after(removeCommitted);
+  for (let round = 0; round < 6; round++) {
+    const { clubId, president, officer, member } = await committedTerm();
+    const slugs = await Promise.all([
+      call('POST', artistsUrl(clubId), officer, { slug: 'same', name: '하나' }),
+      call('POST', artistsUrl(clubId), president, { slug: 'same', name: '둘' }),
+    ]);
+    assert.deepEqual(statuses(slugs), [201, 409], `round ${round}: ${slugs.map((r) => r.body).join(' ')}`);
+    const links = await Promise.all([
+      call('POST', artistsUrl(clubId), officer, { slug: 'naerae-a', name: '나래', accountId: member.accountId }),
+      call('POST', artistsUrl(clubId), president, { slug: 'naerae-b', name: '나래', accountId: member.accountId }),
+    ]);
+    assert.deepEqual(statuses(links), [201, 409], `round ${round}: ${links.map((r) => r.body).join(' ')}`);
+    const linked = await db().select({ id: artists.id }).from(artists).where(eq(artists.accountId, member.accountId));
+    assert.equal(linked.length, 1);
+  }
+});
+
+test('scenario "부원을 방출하는 사이 그 부원을 아티스트에 연결한다": a link behind the expel is refused', async (t) => {
+  t.after(removeCommitted);
+  const { clubId, officer, member } = await committedTerm();
+  const guest = await create(clubId, officer, { slug: 'guest', name: '게스트' });
+  // The expel, taken the way ClubMembershipService takes it, has deleted the member and not committed.
+  const memberships = app.get(MembershipRepository);
+  const commit = await hold(async () => {
+    await memberships.lockClubMembers(clubId);
+    await memberships.lockMember(clubId, member.accountId, 'update');
+    await memberships.deleteMember(clubId, member.accountId);
+  });
+  const link = call('PATCH', artistUrl(clubId, guest.artistId), officer, { accountId: member.accountId });
+  await someoneWaitsOnLock();
+  await commit();
+  expectProblem(await link, 422, 'NOT_CLUB_MEMBER');
+  assert.equal((await stored(guest.artistId)).accountId, null);
+});
+
+test('scenario "아티스트에 연결하는 사이 그 부원을 방출한다": the expel waits and then takes the new link off', async (t) => {
+  t.after(removeCommitted);
+  const { clubId, officer, member } = await committedTerm();
+  const guest = await create(clubId, officer, { slug: 'guest', name: '게스트' });
+  // The link, taken the way ArtistService takes it, has not committed.
+  const repository = app.get(ArtistRepository);
+  const auth = app.get(AuthFacade);
+  const commit = await hold(async () => {
+    await repository.lockForEdit(clubId, guest.artistId);
+    await auth.lockMemberToLink(clubId, member.accountId);
+    await repository.update(clubId, guest.artistId, { accountId: member.accountId });
+  });
+  const expel = call('DELETE', memberUrl(clubId, member.accountId), officer);
+  await someoneWaitsOnLock();
+  await commit();
+  assert.equal((await expel).statusCode, 204);
+  // The profile stays without its link (R41).
+  assert.deepEqual(await stored(guest.artistId), { accountId: null, bio: null, bioPublicConsent: false, name: '게스트' });
+});
+
+test('R45: an officer\'s bio waiting behind another officer\'s link sees the link and is refused', async (t) => {
+  t.after(removeCommitted);
+  const { clubId, president, officer, member } = await committedTerm();
+  const guest = await create(clubId, officer, { slug: 'guest', name: '게스트', bio: '처음 소개' });
+  const repository = app.get(ArtistRepository);
+  const auth = app.get(AuthFacade);
+  const commit = await hold(async () => {
+    await repository.lockForEdit(clubId, guest.artistId);
+    await auth.lockMemberToLink(clubId, member.accountId);
+    await repository.update(clubId, guest.artistId, { accountId: member.accountId });
+  });
+  const edit = call('PATCH', artistUrl(clubId, guest.artistId), president, { bio: '대표가 쓴 소개' });
+  await someoneWaitsOnLock();
+  await commit();
+  expectProblem(await edit, 403, 'ARTIST_LINKED');
+  assert.deepEqual(await stored(guest.artistId), { accountId: member.accountId, bio: '처음 소개', bioPublicConsent: false, name: '게스트' });
+});

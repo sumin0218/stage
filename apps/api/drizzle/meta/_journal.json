@@ -50,6 +50,13 @@
       "when": 1798463486847,
       "tag": "0006_show_participants",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798528699817,
+      "tag": "0007_artist_accounts",
+      "breakpoints": true
     }
   ]
 }

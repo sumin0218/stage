@@ -99,6 +99,14 @@ export class AuthFacade {
     return this.clubMembers.lockAsPresident(clubId, accountId);
   }
 
+  // UC-03: the account an officer links to an artist profile is a member of the club (R41). Locks the
+  // member row FOR KEY SHARE before the check, so an expel either has run and the link is refused, or
+  // waits until the link commits and then clears it with the ON DELETE SET NULL of the profile's key
+  // (docs/domain/aggregates.md, 동아리 역할과 공연 역할 변경). Throws NOT_CLUB_MEMBER.
+  async lockMemberToLink(clubId: string, accountId: string): Promise<void> {
+    if (!(await this.memberships.lockMember(clubId, accountId, 'key share'))) throw new AppError('NOT_CLUB_MEMBER');
+  }
+
   // UC-04 step 3: the lead the president names is a member of the club. Throws NOT_CLUB_MEMBER.
   requireClubMember(clubId: string, accountId: string): Promise<void> {
     return this.participants.requireMember(clubId, accountId);
