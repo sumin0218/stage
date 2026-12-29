@@ -12,6 +12,11 @@ Node.js 22.14 이상과 pnpm 10.32.1을 준비한다. 루트에서 `pnpm install
 | SMTP_URL | 루트 .env 또는 알림 작업자 환경 | 미설정 시 알림 작업자가 시작하지 않는다. 로컬은 smtp://127.0.0.1:1025 |
 | MAIL_FROM | 루트 .env 또는 알림 작업자 환경 | STAGE <no-reply@stage.localhost> |
 | MAILPIT_SMTP_PORT, MAILPIT_UI_PORT | 루트 .env | 로컬 Compose의 메일 서버 포트. 1025, 8025 |
+| S3_BUCKET | 루트 .env 또는 API 프로세스 환경 | 미설정 시 이미지 업로드가 503이고 이미지 주소는 비어 있다. 로컬은 stage-images |
+| S3_REGION | 루트 .env 또는 API 프로세스 환경 | ap-northeast-2 |
+| S3_ENDPOINT | 루트 .env 또는 API 프로세스 환경 | 미설정 시 AWS S3. 로컬은 http://127.0.0.1:9000 이고, 설정하면 경로 방식 주소를 쓴다 |
+| S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY | 루트 .env 또는 API 프로세스 환경 | 둘 다 미설정 시 AWS SDK의 기본 자격 증명(ECS 작업 역할 등). 로컬은 MinIO 계정 |
+| STORAGE_PORT, STORAGE_CONSOLE_PORT, STORAGE_PASSWORD | 루트 .env | 로컬 Compose의 MinIO 포트와 암호. 9000, 9001 |
 | TRUST_PROXY | 루트 .env 또는 API 프로세스 환경 | 미설정 시 API에 직접 연결한 주소를 클라이언트 주소로 본다. 배포에서는 운영진 웹 서버와 그 앞 프록시의 주소나 CIDR을 쉼표로 적는다. 로그인 시도 제한이 이 주소로 센다([API 설계](../architecture/api.md#운영진-로그인)) |
 | STAGE_API_URL | 두 웹 앱의 .env.local 또는 프로세스 환경 | http://127.0.0.1:8080 |
 | MAILPIT_URL | e2e를 실행하는 셸 | http://127.0.0.1:8025 |
@@ -40,6 +45,18 @@ pnpm --filter @stage/api admin:revoke <계정 이메일>
 
 컨테이너에서는 API 이미지에서 `node dist/cli/stage-admin.js grant <계정 이메일>`을 한 번 실행한다. 관리자 여부는 요청마다 DB에서 확인하므로, 해제하면 다음 요청부터 관리자 API가 403이다.
 
+## 이미지 저장소
+
+포스터와 사진은 S3 호환 저장소에 둔다([ADR 0009](../adr/0009-image-upload.md)). 로컬에서는 Compose의 MinIO를 쓴다.
+
+1. `pnpm infra:up`으로 MinIO를 함께 띄운다. 관리 화면은 http://127.0.0.1:9001 이고 계정은 `stage`와 STORAGE_PASSWORD다.
+2. 루트 .env에 S3_BUCKET, S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY를 넣고 `pnpm storage:init`으로 버킷을 만든다. 버킷이 이미 있으면 그대로 둔다.
+3. API를 다시 시작한다. 업로드한 이미지는 응답의 서명된 주소로 열린다. 주소를 바꾸거나 서명 없이 열면 403이다.
+
+- MinIO는 공식 이미지 배포를 멈췄으므로 Chainguard가 빌드한 이미지를 쓴다. 무료로 받는 태그는 `latest`뿐이다.
+- 이 이미지의 기본 사용자로는 Compose 볼륨에 쓰지 못해 컨테이너를 root로 실행한다. 로컬 개발용이고 127.0.0.1에만 연다.
+- `pnpm infra:down`은 이미지 볼륨을 유지한다. 운영 버킷과 권한은 AWS 배포 구성(#58)에서 만든다.
+
 ## 메일과 알림 작업자
 
 인증 메일과 티켓 안내 메일은 API가 보내지 않는다. API는 발송 대기 이벤트를 기록하고, 따로 실행하는 알림 작업자가 메일을 보낸다([ERD](../architecture/erd.md#검표-알림-통계)). 로컬에서는 Compose의 Mailpit이 모든 메일을 받아 두므로 실제 주소로 메일이 나가지 않는다. 작업자가 보내는 메일은 인증 메일(계정, 학교 메일, 관객)과 동아리 등록 신청의 결과 메일이다.
@@ -62,7 +79,7 @@ pnpm --filter @stage/api admin:revoke <계정 이메일>
 
 ~~~sh
 POSTGRES_PORT=55432 POSTGRES_PASSWORD=stage-test MAILPIT_SMTP_PORT=51025 MAILPIT_UI_PORT=58025 \
-  docker compose -p stage-test -f infra/compose.yaml up -d --wait
+  docker compose -p stage-test -f infra/compose.yaml up -d --wait postgres mailpit
 DATABASE_URL=postgresql://stage:stage-test@127.0.0.1:55432/stage pnpm db:migrate
 DATABASE_URL=postgresql://stage:stage-test@127.0.0.1:55432/stage SMTP_URL=smtp://127.0.0.1:51025 \
   MAILPIT_URL=http://127.0.0.1:58025 pnpm e2e

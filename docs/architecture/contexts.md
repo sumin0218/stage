@@ -226,6 +226,7 @@ apps/api/src/
 ├── config.ts             환경값 검증
 ├── database/             DB 연결과 트랜잭션. schema.ts가 컨텍스트별 테이블을 모아 내보낸다
 ├── common/               로그인한 계정, 오류 응답 형식, 커밋 뒤 이벤트 전달
+├── storage/              이미지 저장소(S3)와 이미지 처리. 컨텍스트가 아니라 database처럼 함께 쓰는 기반이다
 ├── auth/
 ├── club/
 ├── show/
