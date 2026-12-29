@@ -1172,6 +1172,7 @@ paths:
       tags: [club]
       operationId: listArtists
       summary: 아티스트 목록
+      description: 이름 순이다. 구성원은 프로필에 연결한 계정의 본명을 함께 본다(D15)
       security:
         - staffSession: []
       x-stage-roles: [CLUB_MEMBER]
@@ -1196,6 +1197,10 @@ paths:
       tags: [club]
       operationId: createArtist
       summary: 아티스트 등록
+      description: |
+        accountId를 보내면 그 동아리 구성원의 계정을 연결한다(D12, R41). 연결한 프로필의 소개와 공개 동의는
+        연결된 계정만 정하므로, 다른 계정을 연결하면서 bio, photoPublicConsent, bioPublicConsent를 함께 보내면
+        ARTIST_LINKED다(R45).
       security:
         - staffSession: []
       x-stage-roles: [OFFICER]
@@ -1219,11 +1224,21 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: FORBIDDEN, ARTIST_LINKED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: ALREADY_EXISTS(slug)
+          description: ALREADY_EXISTS(slug, accountId)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: NOT_CLUB_MEMBER
           content:
             application/problem+json:
               schema:
@@ -1233,6 +1248,9 @@ paths:
       tags: [club]
       operationId: updateArtist
       summary: 아티스트 수정
+      description: |
+        accountId에 null을 보내면 연결을 끊는다. 고친 뒤에도 다른 계정에 연결된 프로필이면 bio,
+        photoPublicConsent, bioPublicConsent를 보낼 때 ARTIST_LINKED다(R45). 연결된 부원은 마이페이지에서 고친다(UC-31).
       security:
         - staffSession: []
       x-stage-roles: [OFFICER]
@@ -1257,11 +1275,21 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: FORBIDDEN, ARTIST_LINKED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: ALREADY_EXISTS(slug)
+          description: ALREADY_EXISTS(slug, accountId)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: NOT_CLUB_MEMBER
           content:
             application/problem+json:
               schema:
@@ -2711,6 +2739,7 @@ components:
         - TARGET_NOT_OFFICER
         - TARGET_IS_LEAD
         - ARTIST_IN_USE
+        - ARTIST_LINKED
         - NOT_SCHOOL_EMAIL
         - APPLICATION_PENDING
         - APPLICATION_DECIDED
@@ -3670,6 +3699,16 @@ components:
           $ref: '#/components/schemas/Club'
         role:
           $ref: '#/components/schemas/ClubRole'
+    ArtistAccount:
+      type: object
+      required: [accountId, name]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: 본명
     ArtistCreateRequest:
       type: object
       required: [slug, name]
@@ -3680,6 +3719,10 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+        accountId:
+          description: 연결할 부원 계정. 외부 게스트의 프로필이면 보내지 않는다
+          type: string
+          format: uuid
         bio:
           type: string
           maxLength: 1000
@@ -3700,6 +3743,11 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+        accountId:
+          description: 연결할 부원 계정. null이면 연결을 끊는다
+          type: string
+          format: uuid
+          nullable: true
         bio:
           type: string
           maxLength: 1000
@@ -3710,7 +3758,7 @@ components:
           type: boolean
     StudioArtist:
       type: object
-      required: [artistId, slug, name, photoUrl, photoPublicConsent, bio, bioPublicConsent, createdAt, updatedAt]
+      required: [artistId, slug, name, account, photoUrl, photoPublicConsent, bio, bioPublicConsent, createdAt, updatedAt]
       properties:
         artistId:
           type: string
@@ -3719,6 +3767,12 @@ components:
           $ref: '#/components/schemas/Slug'
         name:
           type: string
+          description: 아티스트 이름. 무대에서 쓰는 이름이다
+        account:
+          description: 프로필에 연결한 부원 계정. 외부 게스트의 프로필은 null이다(D12)
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ArtistAccount'
         photoUrl:
           type: string
           format: uri

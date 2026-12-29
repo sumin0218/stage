@@ -118,7 +118,7 @@ sequenceDiagram
 | `FORBIDDEN` | 403 | 그 동아리나 공연에서 필요한 역할이 없다 | — |
 | `NOT_FOUND` | 404 | 경로의 대상이 없거나 관객에게 보이지 않는다 | — |
 | `REFERENCE_NOT_FOUND` | 422 | 본문이 가리키는 대상이 없다. 동아리에 없는 아티스트, 공연에 없는 무대나 입구, 출연자가 아닌 아티스트 | `field` |
-| `ALREADY_EXISTS` | 409 | 주소(R6, R8, R43), 입구 이름, 구성원이 이미 있다 | `field` |
+| `ALREADY_EXISTS` | 409 | 주소(R6, R8, R43), 입구 이름, 구성원, 아티스트 프로필에 연결한 계정(R41)이 이미 있다 | `field` |
 | `RATE_LIMITED` | 429 | 요청이 너무 잦다 | `Retry-After` 헤더 |
 | `INTERNAL_ERROR` | 500 | 서버 오류 | — |
 | `SERVICE_UNAVAILABLE` | 503 | DB에 연결할 수 없다 | — |
@@ -131,12 +131,13 @@ sequenceDiagram
 | `VERIFICATION_CODE_MISMATCH` | 422 | 인증 코드가 틀렸다 | `remainingAttempts` |
 | `VERIFICATION_EXPIRED` | 410 | 인증 코드가 만료됐거나 시도 횟수를 넘었거나 이미 확인했다(R5). 새 코드를 요청한다 | — |
 | `ACCOUNT_NOT_FOUND` | 422 | 계정이 없는 이메일을 구성원으로 추가하려 한다(UC-02) | — |
-| `NOT_CLUB_MEMBER` | 422 | 그 동아리 구성원이 아닌 계정에 공연 역할을 주려 한다(R4) | — |
+| `NOT_CLUB_MEMBER` | 422 | 그 동아리 구성원이 아닌 계정에 공연 역할을 주거나 아티스트 프로필을 연결하려 한다(R4, R41) | — |
 | `TARGET_IS_PRESIDENT` | 409 | 대표를 해제하거나 방출하려 한다. 대표는 넘기기로만 바뀐다(R2) | — |
 | `TARGET_IS_OFFICER` | 409 | 임원진을 방출하려 한다. 대표가 먼저 부원으로 해제한다(R39) | — |
 | `TARGET_NOT_OFFICER` | 409 | 임원진이 아닌 구성원에게 대표를 넘기려 한다(R38) | — |
 | `TARGET_IS_LEAD` | 409 | 공연 대표인 구성원을 방출하려 한다. 대표가 먼저 공연 대표를 다른 구성원으로 바꾼다(R3) | `showIds` |
 | `ARTIST_IN_USE` | 409 | 출연, 초대 한도, 초대 링크, 유입이 남은 아티스트를 지우려 한다(R7) | — |
+| `ARTIST_LINKED` | 403 | 다른 계정에 연결한 아티스트 프로필의 소개나 공개 동의를 임원진이 바꾸려 한다. 연결된 계정만 바꾼다(R45) | — |
 | `NOT_SCHOOL_EMAIL` | 422 | `.ac.kr`로 끝나지 않는 주소로 학교 메일 인증을 요청한다(UC-30) | — |
 | `APPLICATION_PENDING` | 409 | 대기 중인 동아리 등록 신청이 있는 계정이 또 신청한다(R42) | — |
 | `APPLICATION_DECIDED` | 409 | 이미 승인했거나 반려한 신청을 결정하려 한다(R44) | — |
@@ -322,6 +323,10 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 - 내 신청은 최근 순이다. 학교 메일과 신청 메모는 신청자 본인의 응답과 관리자 API에만 담고 동아리 응답에는 넣지 않는다([ADR 0008](../adr/0008-club-registration.md)).
 - 켜진 가입 링크는 동아리마다 하나라 `/cue-sheet`처럼 단수 경로다(R40). 토큰은 만들 때 응답에만 담고 서버에는 SHA-256 해시만 남긴다. 그래서 켜진 링크 보기에는 토큰이 없고, 잃어버리면 새로 만든다([ERD](erd.md#표기-규칙)).
 - 가입은 새로 부원이 되면 201, 이미 구성원이면 역할을 바꾸지 않고 200이다. 없는 토큰은 404, 꺼진 링크는 410 `JOIN_LINK_DISABLED`다.
+- 아티스트 목록은 이름 순이고 구성원이면 누구나 본다. 프로필에 연결한 계정은 본명과 함께 `account`에 담고, 외부 게스트의 프로필은 `null`이다(D12, D15).
+- 아티스트에 계정을 연결할 때는 그 구성원 행을 `FOR KEY SHARE`로 잠근 뒤 구성원인지 본다. 구성원이 아니면 `NOT_CLUB_MEMBER`, 이미 다른 프로필에 연결한 계정이면 `ALREADY_EXISTS`(`accountId`)다(R41, [동아리 역할과 공연 역할 변경](../domain/aggregates.md#동아리-역할과-공연-역할-변경)). `accountId`에 `null`을 보내면 연결을 끊는다.
+- 고친 뒤에도 다른 계정에 연결된 프로필이면 임원진은 이름, 주소, 계정 연결만 바꾼다. `bio`, `photoPublicConsent`, `bioPublicConsent`를 보내면 `ARTIST_LINKED`다. 연결된 계정 본인이 임원진이면 이 경로로도 바꾼다(R45). 부원은 마이페이지에서 고친다(UC-31).
+- 출연, 초대 한도, 초대 링크, 유입이 가리키는 아티스트는 그 외래 키가 삭제를 막고 `ARTIST_IN_USE`로 답한다(R7).
 
 ### 관리자 `club`
 
