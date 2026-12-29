@@ -42,7 +42,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <span className="count-badge">{applications.data.length}<span className="sr-only">건</span></span>
           )}
         </h2>
-        <nav aria-label="신청 상태" className="form-row">
+        <nav aria-label="신청 상태" className="panel-actions">
           {statuses.map((value) => (
             <Link
               key={value} href={value === "PENDING" ? "/admin" : `/admin?status=${value}`}
@@ -58,20 +58,20 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         ) : applications.data.length === 0 ? (
           <p className="empty">{status === "PENDING" ? "확인을 기다리는 신청이 없어요." : "이 상태의 신청이 없어요."}</p>
         ) : (
-          <ul className="club-cards">
+          <ul className="member-list">
             {applications.data.map((application) => (
-              <li key={application.applicationId} className="club-card tone-yellow">
-                <div className="club-card-text">
+              <li key={application.applicationId} className="row-link">
+                <div className="row-link-text">
                   <h3>
                     <Link
                       href={`/admin/club-applications/${encodeURIComponent(application.applicationId)}`}
-                      className="club-card-title"
+                      className="row-link-title"
                     >
                       {application.name}
                     </Link>
                   </h3>
-                  <span className="club-card-meta email">/{application.slug}</span>
-                  <span className="club-card-meta">
+                  <span className="member-email email">/{application.slug}</span>
+                  <span className="row-link-meta">
                     {application.schoolName} · {application.applicant.name} · {formatShowTime(application.createdAt)}
                   </span>
                   <span className="tag">{applicationStatuses[application.status]}</span>

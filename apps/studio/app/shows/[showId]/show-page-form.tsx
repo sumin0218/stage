@@ -49,15 +49,15 @@ export function ShowPageForm({ showId, initial, published }: { showId: string; i
         hint="공연 카드와 공연 페이지의 색이에요. 자동이면 공연마다 정해진 색을 써요." error={state.fields?.accentColor}
       />
       <TextArea
-        label="공연 소개 (선택)" name="description" rows={5} maxLength={5000}
+        label="공연 소개" optional name="description" rows={5} maxLength={5000}
         defaultValue={value("description")} error={state.fields?.description}
       />
       <TextArea
-        label="공연장 안내 (선택)" name="venueGuide" rows={3} maxLength={2000}
+        label="공연장 안내" optional name="venueGuide" rows={3} maxLength={2000}
         hint="찾아오는 길, 교통편, 입장 위치를 적어요." defaultValue={value("venueGuide")} error={state.fields?.venueGuide}
       />
       <TextArea
-        label="유의사항 (선택)" name="notice" rows={3} maxLength={2000}
+        label="유의사항" optional name="notice" rows={3} maxLength={2000}
         defaultValue={value("notice")} error={state.fields?.notice}
       />
       <Submit pending={pending} idle="저장" busy="저장하는 중" />

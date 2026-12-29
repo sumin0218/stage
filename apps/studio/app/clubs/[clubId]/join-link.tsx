@@ -83,7 +83,7 @@ export function JoinLinkSheet({ clubId, live, unknown }: {
         </div>
       ) : live ? (
         <div className="member-actions">
-          <button type="button" className="button" onClick={() => setConfirming("new")} disabled={pending}>
+          <button type="button" className="button button-quiet" onClick={() => setConfirming("new")} disabled={pending}>
             새 링크 만들기
           </button>
           <button type="button" className="link-button" onClick={() => setConfirming("off")} disabled={pending}>
@@ -123,7 +123,7 @@ function FreshLink({ token }: { token: string }) {
         이 주소는 지금만 보여요. 복사해서 들어올 사람들에게 보내 주세요.
       </span>
       <div className="member-actions">
-        <button type="button" className="button button-quiet" onClick={copy}>주소 복사</button>
+        <button type="button" className="button" onClick={copy}>주소 복사</button>
         {copied === "yes" && <span role="status">복사했어요.</span>}
         {copied === "no" && <span role="status">복사하지 못했어요. 주소 칸을 눌러 직접 복사해 주세요.</span>}
       </div>
