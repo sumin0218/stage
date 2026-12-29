@@ -4,14 +4,20 @@ import Link from "next/link";
 import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import type { FormState } from "../lib/messages";
 
-type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; name: string; hint?: string; error?: string };
+// `optional` adds "(선택)" after the label, drawn lighter so it reads as a note. Screen readers still
+// hear "이름 (선택)".
+function Optional() {
+  return <span className="field-optional">{" (선택)"}</span>;
+}
 
-export function Field({ label, hint, error, ...input }: FieldProps) {
+type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; name: string; optional?: boolean; hint?: string; error?: string };
+
+export function Field({ label, optional, hint, error, ...input }: FieldProps) {
   const id = useId();
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>{label}{optional && <Optional />}</label>
       <input id={id} aria-invalid={error ? true : undefined} aria-describedby={described} {...input} />
       {hint && <span id={`${id}-hint`} className="field-hint">{hint}</span>}
       {error && <span id={`${id}-error`} className="field-error">{error}</span>}
@@ -19,14 +25,20 @@ export function Field({ label, hint, error, ...input }: FieldProps) {
   );
 }
 
-type TextAreaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; name: string; hint?: string; error?: string };
+type TextAreaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  label: string;
+  name: string;
+  optional?: boolean;
+  hint?: string;
+  error?: string;
+};
 
-export function TextArea({ label, hint, error, ...textarea }: TextAreaProps) {
+export function TextArea({ label, optional, hint, error, ...textarea }: TextAreaProps) {
   const id = useId();
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>{label}{optional && <Optional />}</label>
       <textarea id={id} aria-invalid={error ? true : undefined} aria-describedby={described} {...textarea} />
       {hint && <span id={`${id}-hint`} className="field-hint">{hint}</span>}
       {error && <span id={`${id}-error`} className="field-error">{error}</span>}
@@ -38,17 +50,18 @@ type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
   label: string;
   name: string;
   options: { value: string; label: string }[];
+  optional?: boolean;
   hint?: string;
   error?: string;
 };
 
 // One of many options, such as a member of the club, as a native select.
-export function SelectField({ label, hint, error, options, ...select }: SelectProps) {
+export function SelectField({ label, optional, hint, error, options, ...select }: SelectProps) {
   const id = useId();
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>{label}{optional && <Optional />}</label>
       <select id={id} aria-invalid={error ? true : undefined} aria-describedby={described} {...select}>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
