@@ -175,8 +175,28 @@ test('a malformed verification token is 401 without a database lookup', async (t
 });
 
 const spec = parse(readFileSync(new URL('../../../docs/architecture/openapi.yaml', import.meta.url), 'utf8')) as {
-  paths: Record<string, Record<string, { security?: unknown[] }>>;
+  paths: Record<string, Record<string, { security?: unknown[]; 'x-stage-status'?: string }>>;
 };
+
+// ADR 0010: an operation marked implemented is served, and a served route is never marked planned.
+// Retiring operations may still be served until #153 removes them.
+test('the served routes are the implemented operations, plus retiring ones not yet removed', async (t) => {
+  const { routes } = await appWithoutDatabase(t);
+  const served = new Set(
+    routes.filter((route) => route.method !== 'HEAD').map(({ method, url }) => `${method} ${url.replaceAll(/:(\w+)/g, '{$1}')}`),
+  );
+  const declared = Object.entries(spec.paths).flatMap(([path, item]) =>
+    Object.entries(item).map(([method, operation]) => ({ key: `${method.toUpperCase()} ${path}`, status: operation['x-stage-status'] })),
+  );
+  for (const key of served) {
+    const operation = declared.find((entry) => entry.key === key);
+    assert.ok(operation, `${key} is served but not in openapi.yaml`);
+    assert.notEqual(operation.status, 'planned', `${key} is served but marked planned`);
+  }
+  for (const { key, status } of declared) {
+    if (status === 'implemented') assert.ok(served.has(key), `${key} is marked implemented but not served`);
+  }
+});
 
 test('every studio and admin route is in openapi.yaml and needs a session unless the spec says security: []', async (t) => {
   const { app, routes } = await appWithoutDatabase(t);
