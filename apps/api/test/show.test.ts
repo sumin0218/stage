@@ -287,6 +287,9 @@ test('R13, D11: once a segment has started, the order is fixed; later segments m
   assert.deepEqual(save([fresh('오프닝'), sent(done), sent(skipped), sent(c), sent(d)]), locked);
   assert.deepEqual(save([sent(done), fresh('사이'), sent(skipped), sent(c), sent(d)]), locked);
   assert.deepEqual(save([sent(done), sent(c), sent(d)]), locked);
+  // A request shorter than the started segments leaves the later ones out: still a delete (#130 review).
+  assert.deepEqual(save([]), locked);
+  assert.deepEqual(save([sent(done)]), locked);
   // After the started ones: a new segment anywhere, deleting one that has not started, editing any.
   const plan = asPlan(save([{ ...sent(done), title: '오프닝 (고침)' }, sent(skipped), fresh('앵콜 전'), sent(d)]));
   assert.deepEqual(plan.deleted, ['c']);

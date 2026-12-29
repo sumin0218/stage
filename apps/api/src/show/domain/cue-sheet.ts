@@ -175,8 +175,8 @@ function onlyStagePlan(
 function keepsStartedOrder(ordered: readonly StoredSegment[], request: readonly SegmentInput[]): boolean {
   const started = ordered.filter((segment) => segment.status !== 'SCHEDULED');
   if (started.length === 0) return true;
-  const head = request.slice(0, started.length);
-  if (head.some((segment, index) => segment.segmentId !== started[index].segmentId)) return false;
+  // Walked over the started segments, so a request shorter than them, which would delete the rest, fails.
+  if (started.some((segment, index) => request[index]?.segmentId !== segment.segmentId)) return false;
   const sent = request.flatMap((segment) => (segment.segmentId ? [segment.segmentId] : []));
   const sentSet = new Set(sent);
   const storedOrder = ordered.filter((segment) => sentSet.has(segment.segmentId)).map((segment) => segment.segmentId);

@@ -374,6 +374,8 @@ test('R13, D11: once a segment starts, a save keeps the order; later segments ar
       [back(first), back(third), back(second)],
       [back(second), back(third)],
       [segment('오프닝 영상'), back(first), back(second), back(third)],
+      // Leaving out every segment would delete the started one too (#130 review).
+      [],
     ]) {
       expectProblem(await call('PUT', cueSheetUrl(showId), officer, { cueSheetVersion: 1, segments: list }), 409, 'SEGMENT_ORDER_LOCKED');
     }
