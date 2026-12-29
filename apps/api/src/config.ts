@@ -13,8 +13,8 @@ const environment = z.object({
   // A single header line: a line break here could add headers to every mail.
   MAIL_FROM: z.string().regex(/^[^\r\n]*@[^\r\n]*$/).default('STAGE <no-reply@stage.localhost>'),
   // Proxies whose X-Forwarded-For the API believes: comma-separated addresses and CIDR ranges
-  // (Fastify trustProxy). Login throttling keys on the client address, so list the studio server and
-  // the proxy in front of it. Unset, the address of the direct peer is used.
+  // (Fastify trustProxy). Login throttling and the visit referral limit key on the client address, so
+  // list both web servers and the proxies in front of them. Unset, the address of the direct peer is used.
   TRUST_PROXY: z.string().regex(/^[0-9A-Fa-f.:/]+(\s*,\s*[0-9A-Fa-f.:/]+)*$/).optional(),
 });
 

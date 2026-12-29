@@ -12,6 +12,7 @@ import { requireDatabaseUrl } from '../../src/config.js';
 import { accounts, accountSessions, appearances, artists, clubMembers, clubs, segments, shows, visitReferrals } from '../../src/database/schema.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
+import { visitReferral } from '../../src/stats/domain/visit-throttle.js';
 
 requireDatabaseUrl();
 const app = await createApp(undefined, { logger: false });
@@ -284,6 +285,29 @@ test('UC-22, R37: a visit by a performer link keeps the show and the performer, 
     expectProblem(await call('DELETE', `/studio/clubs/${s.clubId}/artists/${s.nare.artistId}`, s.president), 409, 'ARTIST_IN_USE');
     const [kept] = await db().select({ id: artists.id }).from(artists).where(and(eq(artists.id, s.nare.artistId)));
     assert.ok(kept);
+  });
+});
+
+test('UC-22: one client address records the limit of visits a minute; past it 429 keeps no row', async () => {
+  await rolledBack(async () => {
+    const s = await stage();
+    await publish(s);
+    const from = (remoteAddress: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/public/shows/${s.showId}/visit-referrals`,
+        payload: { artistId: s.nare.artistId },
+        remoteAddress,
+      });
+    for (let i = 0; i < visitReferral.limit; i++) assert.equal((await from('203.0.113.9')).statusCode, 204);
+    const held = await from('203.0.113.9');
+    expectProblem(held, 429, 'RATE_LIMITED');
+    const wait = Number(held.headers['retry-after']);
+    assert.ok(wait > 0 && wait <= 60, String(wait));
+    assert.equal((await referralsOf(s.showId)).length, visitReferral.limit);
+    // Another address behind the same show is counted on its own.
+    assert.equal((await from('198.51.100.9')).statusCode, 204);
+    assert.equal((await referralsOf(s.showId)).length, visitReferral.limit + 1);
   });
 });
 

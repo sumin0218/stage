@@ -134,6 +134,7 @@ export interface paths {
         /**
          * 방문 유입 기록
          * @description 출연자 링크로 들어온 페이지를 처음 열 때 한 번 보낸다. 공연과 출연자만 남긴다(R37).
+         *     같은 클라이언트 주소에서 같은 공연에 1분 동안 20번까지 받는다. 주소는 그 1분 동안 API 프로세스의 메모리에만 둔다.
          */
         post: operations["recordVisitReferral"];
         delete?: never;
@@ -2628,6 +2629,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["RateLimited"];
         };
     };
     requestAttendeeVerification: {

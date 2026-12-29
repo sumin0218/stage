@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ShowModule } from '../show/show.module.js';
+import { VisitThrottle } from './domain/visit-throttle.js';
 import { StatsPublicController } from './public.controller.js';
 import { VisitReferralRepository } from './visit-referral.repository.js';
 import { VisitReferralService } from './visit-referral.service.js';
@@ -9,6 +10,10 @@ import { VisitReferralService } from './visit-referral.service.js';
 @Module({
   imports: [ShowModule],
   controllers: [StatsPublicController],
-  providers: [VisitReferralRepository, VisitReferralService],
+  providers: [
+    VisitReferralRepository,
+    VisitReferralService,
+    { provide: VisitThrottle, useFactory: () => new VisitThrottle() },
+  ],
 })
 export class StatsModule {}
