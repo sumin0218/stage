@@ -67,12 +67,6 @@
   background: #29292f; color: inherit; border: 1px solid #404047; padding: 9px 14px; border-radius: 8px;
 }
 .artist-screen button:disabled { opacity: .4; cursor: default; }
-.artist-footer {
-  max-width: 1020px; margin: auto; border-top: 1px solid #ffffff15; padding: 14px 20px 18px; color: #aaaab5; line-height: 1.5;
-}
-.artist-footer div { display: flex; flex-wrap: wrap; gap: 0 17px; font-size: 12px; }
-.artist-footer strong { color: #f2f2f4; }
-.artist-footer small { display: block; margin-top: 10px; font-size: 12px; }
 .artist-editor { display: grid; gap: 32px; max-width: 950px; margin: auto; padding: 24px 20px 32px; }
 .artist-confirm { max-width: 490px; margin: auto; padding: 24px 20px 32px; }
 .artist-editor h2, .artist-confirm h2 { font-size: 27px; margin: 0 0 10px; }
@@ -115,7 +109,6 @@
   .artist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
   .artist-row { padding-inline: 8px; }
   .artist-editor { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
-  .artist-footer { padding-block: 16px 22px; }
 }
 
 .artist-editor .field { gap: 5px; }

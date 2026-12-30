@@ -48,10 +48,6 @@ function ArtistFrame({ title, back, clubHref, account, children }: {
           : <Avatar account={account} />}
       </header>
       {children}
-      <footer className="artist-footer">
-        <div><span>이용약관</span><strong>개인정보처리방침</strong><span>예매·취소 안내</span><span>고객센터</span><span>운영자 정보</span></div>
-        <small>© 2027 STAGE</small>
-      </footer>
     </main>
   );
 }
