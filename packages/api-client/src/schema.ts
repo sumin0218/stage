@@ -1309,11 +1309,20 @@ export interface paths {
         /**
          * 재고 조회
          * @description 정원, 유형별 배정량·유효 티켓 수·확보분·잔량, 출연자별 초대 한도다. 티켓 배정 설정 전이면 404다(UC-08, UC-10).
+         *     유형은 GENERAL, PERFORMER_INVITE, GUEST_INVITE, WALK_IN 순서다. 초대 한도는 라인업 순서로 라인업의 아티스트를 모두 담고(한도를 주지 않았으면 0),
+         *     그 뒤에 라인업에서 빠졌지만 한도 행이 남은 아티스트를 이름 순으로 담는다.
+         *     확보분은 사용 전이고 만료 시각이 지나지 않은 초대 링크의 수이고, 잔량은 0 아래로 내려가지 않는다.
          */
         get: operations["getInventory"];
         /**
          * 티켓 배정 설정
          * @description 정원, 네 유형의 배정량, 초대 한도, 예매 오픈을 한 번에 저장한다. 처음 저장할 때 재고를 만든다(UC-08, R22–R24).
+         *     재고 루트와 네 유형 행을 잠근 뒤 판단하므로, 같은 공연의 예매·초대 링크 만들기·회수와 차례로 처리된다.
+         *     판단 순서: 공연(404), 역할(403), 티켓 있는 공연인지(409 TICKETING_DISABLED), 공연 종료가 아닌지(409 INVALID_SHOW_STATUS),
+         *     초대 한도의 아티스트(422 REFERENCE_NOT_FOUND, `field = artistId`와 그 `artistId`), 배정량 합(422 CAPACITY_EXCEEDED),
+         *     초대 한도 합(422 INVITE_QUOTA_OVER_ALLOCATION), 유형별 사용량(409 ALLOCATION_BELOW_USAGE, `ticketType`, `minimum`).
+         *     새로 한도를 주는 아티스트는 라인업에 있어야 한다. 라인업에서 빠진 아티스트도 한도 행이 남아 있으면 보낼 수 있다.
+         *     한 출연자의 한도를 그 출연자가 이미 쓴 수보다 낮춰도 거부하지 않는다. 그 출연자의 잔량이 0이 되고, 초대 링크는 유형 잔량 안에서만 만들어진다(R23).
          */
         put: operations["saveInventory"];
         post?: never;
@@ -2518,7 +2527,7 @@ export interface components {
             bookingOpensAt: string | null;
             /** @description 네 티켓 유형을 한 번씩 */
             allocations: components["schemas"]["AllocationInput"][];
-            /** @description 출연자별 초대 한도. 빠진 출연자의 한도는 0이다 */
+            /** @description 출연자별 초대 한도. 출연자마다 한 번씩. 빠진 출연자의 한도는 0이다 */
             inviteQuotas: components["schemas"]["InviteQuotaInput"][];
         };
         AllocationStatus: {
