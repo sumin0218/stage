@@ -47,7 +47,7 @@ export interface paths {
         };
         /**
          * 공연 페이지
-         * @description 공개되었거나 종료된 공연만 연다. 작성 중인 공연은 404다(UC-22).
+         * @description 공개한 공연만 연다. 공연 종료가 된 뒤에도 열린다. 작성 중인 공연은 404다(UC-22).
          */
         get: operations["getShowPage"];
         put?: never;
@@ -88,6 +88,7 @@ export interface paths {
         };
         /**
          * 진행 상태 한 번 받기
+         * @deprecated
          * @description 실시간 진행 화면 스트림의 snapshot과 같은 내용이다. 첫 화면을 그리거나 폴링과 비교할 때 쓴다(UC-27).
          */
         get: operations["getLiveView"];
@@ -108,6 +109,7 @@ export interface paths {
         };
         /**
          * 실시간 진행 화면 SSE
+         * @deprecated
          * @description `snapshot` 이벤트의 데이터는 LiveView, `ended` 이벤트의 데이터는 LiveEnded다.
          *     snapshot은 연결 직후, 진행 명령과 큐시트 저장이 커밋된 뒤, 그리고 30초마다 보낸다.
          *     다시 연결하면 처음 받는 snapshot이 재동기화다. `retry`는 연결마다 2–8초 사이의 임의 값이다.
@@ -154,6 +156,7 @@ export interface paths {
         put?: never;
         /**
          * 관객 인증 코드 보내기
+         * @deprecated
          * @description 인증 메일로 여섯 자리 인증 코드를 보낸다. 그 이메일에 티켓이 있는지와 관계없이 202로 답한다.
          *     같은 이메일은 60초에 한 번, 24시간에 열 번까지 받고, 새 코드를 보내면 확인 전 코드는 만료된다.
          */
@@ -175,6 +178,7 @@ export interface paths {
         put?: never;
         /**
          * 관객 인증 코드 확인
+         * @deprecated
          * @description 인증 코드가 맞으면 30분 동안 쓰는 인증 토큰을 준다(R5).
          */
         post: operations["confirmAttendeeVerification"];
@@ -719,7 +723,7 @@ export interface paths {
         };
         /**
          * 아티스트 목록
-         * @description 이름 순이다. 구성원은 프로필에 연결한 계정의 본명을 함께 본다(D15)
+         * @description 이름 순이다. 구성원은 프로필에 연결한 계정의 본명을 함께 본다(D15). 나누지 않고 동아리의 아티스트를 모두 준다. 아티스트 관리 화면(S102)은 이 응답으로 전체 수, 활동명·팀명과 본명 검색, 계정 연결 필터, 나눠 보기를 한다. 연결된 계정의 학교 소속은 #156에서 더한다
          */
         get: operations["listArtists"];
         put?: never;
@@ -942,7 +946,11 @@ export interface paths {
         head?: never;
         /**
          * 공연 정보와 공연 페이지 설정 수정
-         * @description 보낸 필드만 바꾼다. 공개한 뒤에는 예매 방식을 바꾸지 않고(R10) 일시와 공연장을 비우지 않는다. 종료된 공연은 고치지 않는다.
+         * @description 보낸 필드만 바꾼다. 공개한 뒤에는 예매 방식을 바꾸지 않고(R10) 공연 일정과 공연장을 비우지 않는다.
+         *     종료 예정 시각은 시작 예정 시각보다 늦어야 하고, 한쪽만 보내면 저장된 다른 쪽과 비교한다(R48).
+         *     공개한 공연은 공연 진행 상태가 ENDED가 되면(종료 예정 시각 정각부터) 고치지 않는다(정할 것 16). 409
+         *     INVALID_SHOW_STATUS에 showPhase가 ENDED로 온다. 종료 예정 시각을 지금보다 이르게 저장하면 그때부터
+         *     공연 종료다. 작성 중인 공연은 지난 일정이어도 고친다.
          */
         patch: operations["updateShow"];
         trace?: never;
@@ -958,13 +966,13 @@ export interface paths {
         /**
          * 포스터 올리기
          * @description 포스터 색(posterColor)을 함께 고른다. 포인트 컬러가 비었거나 이전 포스터 색과 같으면 accentColor도
-         *     새 포스터 색으로 바꾸고, 무채색 포스터면 둘 다 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+         *     새 포스터 색으로 바꾸고, 무채색 포스터면 둘 다 비운다(R47). 공연 종료가 된 공연은 INVALID_SHOW_STATUS다.
          */
         put: operations["putShowPoster"];
         post?: never;
         /**
          * 포스터 지우기
-         * @description 포스터가 없어도 200이다. 포스터 색을 비우고, 포인트 컬러가 포스터 색과 같았으면(자동) 그것도 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+         * @description 포스터가 없어도 200이다. 포스터 색을 비우고, 포인트 컬러가 포스터 색과 같았으면(자동) 그것도 비운다(R47). 공연 종료가 된 공연은 INVALID_SHOW_STATUS다.
          */
         delete: operations["deleteShowPoster"];
         options?: never;
@@ -1003,7 +1011,9 @@ export interface paths {
         put?: never;
         /**
          * 공개
-         * @description 공연 페이지와 출연자 페이지를 연다. 예매 방식이 고정된다(UC-07, R9, R10).
+         * @description 공연 페이지와 출연자 페이지를 연다. 예매 방식이 고정된다(UC-07, R9, R10). 시작 예정 시각과 공연장이
+         *     있어야 하고, 빠진 것은 422 PUBLISH_REQUIREMENTS_MISSING의 missingFields로 온다. 종료 예정 시각은
+         *     STUDIO가 그 입력을 갖춘 뒤 공개 조건에 더한다(정할 것 15, #167).
          */
         post: operations["publishShow"];
         delete?: never;
@@ -1023,6 +1033,7 @@ export interface paths {
         put?: never;
         /**
          * 공연 종료
+         * @deprecated
          * @description 시작하지 않은 무대를 생략으로 바꾸고 예매, 검표, 진행을 닫는다. 실시간 진행 화면에 ended를 보낸다(UC-13, R16).
          */
         post: operations["endShow"];
@@ -1039,10 +1050,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 큐시트 조회 */
+        /**
+         * 큐시트 조회
+         * @deprecated
+         */
         get: operations["getCueSheet"];
         /**
          * 큐시트 저장
+         * @deprecated
          * @description 요청자가 본 큐시트 버전과 무대 전체를 보낸다. 배열 순서가 순번이고, segmentId가 없는 무대는 새 무대,
          *     보내지 않은 기존 무대는 삭제다. 버전이 최신이면 반영하고 하나 올린다(UC-06, R13, R14).
          *     시작했거나 생략한 무대가 있으면 무대의 앞뒤를 바꾸지 못한다(SEGMENT_ORDER_LOCKED, D11).
@@ -1065,6 +1080,7 @@ export interface paths {
         };
         /**
          * 운영 진행 상태
+         * @deprecated
          * @description 실시간 진행 화면의 스냅숏에 마지막 진행 이력 번호를 더했다. 진행 명령과 정정 요청에 담을 값이 있다.
          */
         get: operations["getLiveStatus"];
@@ -1087,6 +1103,7 @@ export interface paths {
         put?: never;
         /**
          * 무대 시작
+         * @deprecated
          * @description 다음 무대를 시작한다. 공연 중이던 무대는 완료가 된다. 이미 공연 중이면 기록을 더하지 않고 지금 상태를 돌려준다.
          *     요청자가 본 현재 무대가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-14, R12, R15).
          */
@@ -1108,6 +1125,7 @@ export interface paths {
         put?: never;
         /**
          * 무대 종료
+         * @deprecated
          * @description 공연 중인 무대를 완료로 바꾼다. 이미 완료면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14).
          */
         post: operations["endSegment"];
@@ -1128,6 +1146,7 @@ export interface paths {
         put?: never;
         /**
          * 생략
+         * @deprecated
          * @description 다음 무대를 생략으로 바꾼다. 이미 생략이면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14, D7, R15).
          */
         post: operations["skipSegment"];
@@ -1146,6 +1165,7 @@ export interface paths {
         };
         /**
          * 진행 이력
+         * @deprecated
          * @description 진행 이력 번호 순이다(UC-16).
          */
         get: operations["listLiveLogs"];
@@ -1168,6 +1188,7 @@ export interface paths {
         put?: never;
         /**
          * 정정
+         * @deprecated
          * @description effectiveAt이 없으면 그 기록의 상태를 되돌리고(R20), 있으면 시각만 고친다(R21).
          *     요청자가 본 마지막 진행 이력 번호가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-16).
          */
@@ -1474,6 +1495,8 @@ export interface components {
             bookingOpensAt?: string | null;
             /** @description INVALID_SHOW_STATUS. 지금 공연 상태 */
             showStatus?: components["schemas"]["ShowStatus"];
+            /** @description INVALID_SHOW_STATUS. 공연 일정 때문에 거부했을 때 지금 공연 진행 상태 */
+            showPhase?: (string & components["schemas"]["ShowPhase"]) | null;
         };
         /** @description 운영 API의 오류. Problem에 운영 화면이 쓰는 필드를 더했다 */
         StudioProblem: components["schemas"]["Problem"] & {
@@ -1504,15 +1527,31 @@ export interface components {
             /** @description 진행 명령의 충돌. 최신 진행 상태 */
             live?: components["schemas"]["StudioLiveStatus"];
         };
-        /** @enum {string} */
+        /**
+         * @description 저장하는 공연 상태. `ENDED`는 정리 대상이다(#153에서 지운다). 공연이 끝났는지는 `ShowPhase`로 본다
+         * @enum {string}
+         */
         ShowStatus: "DRAFT" | "PUBLISHED" | "ENDED";
+        /**
+         * @description 공연 진행 상태. 저장하지 않고 응답할 때 공연 일정으로 계산한다(R49).
+         *     반열린 구간 [startsAt, endsAt)을 UTC 시각으로 비교한다. 시작 전은 SCHEDULED, 시작 정각부터
+         *     종료 정각 전까지 IN_PROGRESS, 종료 정각부터 ENDED다. 작성 중인 공연에는 없다(null).
+         * @enum {string}
+         */
+        ShowPhase: "SCHEDULED" | "IN_PROGRESS" | "ENDED";
         /** @enum {string} */
         TicketingMode: "FREE_GENERAL_ADMISSION" | "NONE";
         /** @enum {string} */
         ShowTheme: "UNDERGROUND";
-        /** @enum {string} */
+        /**
+         * @deprecated
+         * @enum {string}
+         */
         SegmentStatus: "SCHEDULED" | "LIVE" | "DONE" | "SKIPPED";
-        /** @enum {string} */
+        /**
+         * @deprecated
+         * @enum {string}
+         */
         LiveLogKind: "START" | "END" | "SKIP" | "CORRECTION";
         /** @enum {string} */
         TicketType: "GENERAL" | "PERFORMER_INVITE" | "GUEST_INVITE" | "WALK_IN";
@@ -1550,7 +1589,7 @@ export interface components {
          */
         ClubApplicationStatus: "PENDING" | "APPROVED" | "REJECTED";
         /**
-         * @description NOT_OPEN 오픈 전, OPEN 예매 중, SOLD_OUT 매진, CLOSED 마감(종료된 공연)
+         * @description NOT_OPEN 오픈 전, OPEN 예매 중, SOLD_OUT 매진, CLOSED 마감(공연 진행 상태가 ENDED)
          * @enum {string}
          */
         BookingStatus: "NOT_OPEN" | "OPEN" | "SOLD_OUT" | "CLOSED";
@@ -1601,11 +1640,20 @@ export interface components {
             status: components["schemas"]["ShowStatus"];
             /**
              * Format: date-time
-             * @description 공연 시작 시각. 공개한 공연에는 늘 있다
+             * @description 공연 시작 예정 시각. 공개한 공연에는 늘 있다
              */
             startsAt: string | null;
+            /**
+             * Format: date-time
+             * @description 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48). 정하지 않았으면 null이고, 그 공연은 공연 종료가 되지 않는다
+             */
+            endsAt: string | null;
+            /** @description 응답을 만든 API 서버의 시각으로 계산한 공연 진행 상태(R49). 작성 중인 공연(미리보기)이면 null */
+            phase: (string & components["schemas"]["ShowPhase"]) | null;
             /** @description 공연장. 공개한 공연에는 늘 있다 */
             venueName: string | null;
+            /** @description 공연 위치. 주소나 건물·층 안내(D29). 적지 않았으면 null이고 팸플릿은 위치 행을 보이지 않는다 */
+            venueLocation: string | null;
             /**
              * Format: uri
              * @description 포스터의 서명된 주소. 두 시간 뒤 만료되므로 한 시간보다 오래 캐시하지 않는다
@@ -1617,7 +1665,10 @@ export interface components {
             /** @description 티켓 없는 공연이면 null */
             booking: components["schemas"]["BookingInfo"] | null;
         };
-        /** @description 셋리스트의 무대 */
+        /**
+         * @deprecated
+         * @description (정리 대상, #153) 셋리스트의 무대. 무대는 범위에서 뺐다(ADR 0010)
+         */
         SetlistSegment: {
             /** Format: uuid */
             segmentId: string;
@@ -1640,16 +1691,25 @@ export interface components {
             /** @description 유의사항 */
             notice: string | null;
             performers: components["schemas"]["PublicArtist"][];
-            /** @description 순번 순 */
+            /**
+             * @deprecated
+             * @description (정리 대상, #153) 순번 순. 라인업은 performers가 대신한다
+             */
             setlist: components["schemas"]["SetlistSegment"][];
         };
         PerformerPage: {
             show: components["schemas"]["ShowSummary"];
             performer: components["schemas"]["PublicArtist"];
-            /** @description 그 출연자의 무대. 순번 순 */
+            /**
+             * @deprecated
+             * @description (정리 대상, #153) 그 출연자의 무대. 순번 순
+             */
             segments: components["schemas"]["SetlistSegment"][];
         };
-        /** @description 실시간 진행 화면의 무대 */
+        /**
+         * @deprecated
+         * @description 실시간 진행 화면의 무대
+         */
         LiveSegment: {
             /** Format: uuid */
             segmentId: string;
@@ -1668,7 +1728,10 @@ export interface components {
              */
             estimatedStartAt: string | null;
         };
-        /** @description 실시간 진행 화면의 스냅숏. 지금 진행 상태 전체다 */
+        /**
+         * @deprecated
+         * @description 실시간 진행 화면의 스냅숏. 지금 진행 상태 전체다
+         */
         LiveView: {
             /** Format: uuid */
             showId: string;
@@ -1694,7 +1757,10 @@ export interface components {
             /** @description 순번 순 */
             segments: components["schemas"]["LiveSegment"][];
         };
-        /** @description 실시간 진행 화면 스트림의 이벤트 하나. event 줄이 이름이고 data 줄이 JSON이다 */
+        /**
+         * @deprecated
+         * @description 실시간 진행 화면 스트림의 이벤트 하나. event 줄이 이름이고 data 줄이 JSON이다
+         */
         LiveStreamEvent: {
             /** @enum {string} */
             event: "snapshot";
@@ -1704,7 +1770,10 @@ export interface components {
             event: "ended";
             data: components["schemas"]["LiveEnded"];
         };
-        /** @description 실시간 진행 화면 스트림의 ended 이벤트 */
+        /**
+         * @deprecated
+         * @description 실시간 진행 화면 스트림의 ended 이벤트
+         */
         LiveEnded: {
             /** Format: uuid */
             showId: string;
@@ -1836,6 +1905,13 @@ export interface components {
             status: components["schemas"]["ShowStatus"];
             /** Format: date-time */
             startsAt: string | null;
+            /**
+             * Format: date-time
+             * @description 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48). 정하지 않았으면 null이고, 그 공연은 공연 종료가 되지 않는다
+             */
+            endsAt: string | null;
+            /** @description 응답을 만든 API 서버의 시각으로 계산한 공연 진행 상태(R49). 작성 중인 공연이면 null */
+            phase: (string & components["schemas"]["ShowPhase"]) | null;
             ticketingMode: components["schemas"]["TicketingMode"];
             venueName: string | null;
             /** @description 포인트 컬러. 공연 카드의 색을 정한다 */
@@ -2053,9 +2129,19 @@ export interface components {
             slug: components["schemas"]["Slug"];
             name: string;
             ticketingMode: components["schemas"]["TicketingMode"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description 공연 시작 예정 시각. 오프셋이 있는 ISO 8601(예 2026-12-26T19:00:00+09:00)
+             */
             startsAt?: string;
+            /**
+             * Format: date-time
+             * @description 공연 종료 예정 시각. 오프셋이 있는 ISO 8601. startsAt과 함께 보내면 startsAt보다 늦어야 한다. 같거나 이르면 400 VALIDATION_FAILED(endsAt)
+             */
+            endsAt?: string;
             venueName?: string;
+            /** @description 공연 위치. 주소나 건물·층 안내(예 스테이지대학교 학생회관 2층). 빈 문자열은 null로 저장한다. 공개 조건이 아니다 */
+            venueLocation?: string;
             /**
              * Format: uuid
              * @description 공연 대표로 정할 그 동아리 구성원. 보내지 않으면 만든 대표다
@@ -2068,7 +2154,14 @@ export interface components {
             ticketingMode?: components["schemas"]["TicketingMode"];
             /** Format: date-time */
             startsAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 공연 종료 예정 시각. 저장된 값과 합쳐 startsAt보다 늦어야 한다. 시작만 바꿔도 검사한다. 같거나 이르면 400 VALIDATION_FAILED(endsAt)
+             */
+            endsAt?: string | null;
             venueName?: string | null;
+            /** @description 공연 위치. null이나 빈 문자열은 비운다. 공개한 뒤에도 비울 수 있다 */
+            venueLocation?: string | null;
             venueGuide?: string | null;
             theme?: components["schemas"]["ShowTheme"];
             accentColor?: (string & components["schemas"]["AccentColor"]) | null;
@@ -2086,7 +2179,16 @@ export interface components {
             ticketingMode: components["schemas"]["TicketingMode"];
             /** Format: date-time */
             startsAt: string | null;
+            /**
+             * Format: date-time
+             * @description 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48). 정하지 않았으면 null이고, 그 공연은 공연 종료가 되지 않는다
+             */
+            endsAt: string | null;
+            /** @description 응답을 만든 API 서버의 시각으로 계산한 공연 진행 상태(R49). 작성 중인 공연이면 null */
+            phase: (string & components["schemas"]["ShowPhase"]) | null;
             venueName: string | null;
+            /** @description 공연 위치. 주소나 건물·층 안내(D29) */
+            venueLocation: string | null;
             venueGuide: string | null;
             /**
              * Format: uri
@@ -2101,7 +2203,11 @@ export interface components {
             notice: string | null;
             /** Format: date-time */
             publishedAt: string | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @deprecated
+             * @description (정리 대상) 공연 종료 명령의 시각. 종료 명령은 만들지 않았고 #153에서 지운다
+             */
             endedAt: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -2113,7 +2219,10 @@ export interface components {
             artistId: string;
             name: string;
         };
-        /** @description 큐시트의 무대. 운영 전용 정보를 담는다 */
+        /**
+         * @deprecated
+         * @description 큐시트의 무대. 운영 전용 정보를 담는다
+         */
         StudioSegment: {
             /** Format: uuid */
             segmentId: string;
@@ -2145,6 +2254,7 @@ export interface components {
             rehearsalPosition: number | null;
             performerReady: boolean;
         };
+        /** @deprecated */
         StudioCueSheet: {
             /** Format: uuid */
             showId: string;
@@ -2154,7 +2264,10 @@ export interface components {
             /** @description 순번 순 */
             segments: components["schemas"]["StudioSegment"][];
         };
-        /** @description 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다. 운영 전용 정보는 빼면 비운다 */
+        /**
+         * @deprecated
+         * @description 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다. 운영 전용 정보는 빼면 비운다
+         */
         SegmentInput: {
             /**
              * Format: uuid
@@ -2174,17 +2287,22 @@ export interface components {
             rehearsalPosition?: number | null;
             performerReady: boolean;
         };
+        /** @deprecated */
         CueSheetSaveRequest: {
             /** @description 요청자가 본 큐시트 버전 */
             cueSheetVersion: number;
             /** @description 배열 순서가 순번이다. 무대 ID는 한 번씩만 쓴다 */
             segments: components["schemas"]["SegmentInput"][];
         };
-        /** @description 운영 화면의 진행 상태. 관객 스냅숏에 마지막 진행 이력 번호를 더했다 */
+        /**
+         * @deprecated
+         * @description 운영 화면의 진행 상태. 관객 스냅숏에 마지막 진행 이력 번호를 더했다
+         */
         StudioLiveStatus: components["schemas"]["LiveView"] & {
             /** @description 마지막 진행 이력 번호. 진행 이력이 없으면 0 */
             lastSequence: number;
         };
+        /** @deprecated */
         SegmentStartRequest: {
             /**
              * Format: uuid
@@ -2192,6 +2310,7 @@ export interface components {
              */
             currentSegmentId: string | null;
         };
+        /** @deprecated */
         LiveLog: {
             /** Format: uuid */
             logId: string;
@@ -2217,6 +2336,7 @@ export interface components {
             /** @description 상태를 되돌리는 정정이 이 기록을 가리킨다 */
             reverted: boolean;
         };
+        /** @deprecated */
         LiveCorrectionRequest: {
             /** @description 요청자가 본 마지막 진행 이력 번호 */
             lastSequence: number;
