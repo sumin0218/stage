@@ -3,11 +3,16 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import "./account-frame.css";
 
-export function AccountFrame({ children }: { children: ReactNode }) {
+export function AccountFrame({ children, signup = false }: { children: ReactNode; signup?: boolean }) {
   return (
     <main className="account-frame">
       <header className="account-header">
-        <Link href="/" aria-label="STAGE STUDIO 홈"><span aria-hidden="true">‹</span><Brand app="studio" /></Link>
+        <div className="account-top-inner"><Link href="/" aria-label="STAGE STUDIO 홈"><span aria-hidden="true">‹</span><Brand app="studio" /></Link>
+        <nav aria-label="계정 메뉴">
+          {process.env.STAGE_LIVE_URL ? <a href={process.env.STAGE_LIVE_URL}>LIVE</a> : <span>LIVE</span>}
+          <button type="button" disabled title="계정 연결 준비 중">마이</button>
+          {signup && <Link href="/login">로그인</Link>}
+        </nav></div>
       </header>
       <div className="account-columns">
         <ConcertArt />

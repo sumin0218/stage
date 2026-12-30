@@ -10,7 +10,7 @@ export default async function SignupPage() {
   const signup = await readSignup();
   const step = !signup ? 1 : signup.verificationToken ? 3 : 2;
   return (
-    <AccountFrame>
+    <AccountFrame signup>
       <Steps current={step} />
       {!signup ? (
         <EmailStep />
