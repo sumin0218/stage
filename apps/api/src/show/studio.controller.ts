@@ -9,6 +9,7 @@ import { scheduleIsValid, scheduleMessage, showPhase } from './domain/show-phase
 import { MeService } from './me.service.js';
 import { showPageImages, showPageResponse } from './show-page.response.js';
 import { ShowPageService } from './show-page.service.js';
+import { ShowArtistService, type ShowArtist } from './show-artist.service.js';
 import type { ShowRow } from './show.repository.js';
 import { ShowService } from './show.service.js';
 
@@ -179,6 +180,78 @@ export class ShowStudioController {
 
   private async respond(show: ShowRow) {
     return showResponse(show, await this.storage.urlOf(show.posterKey));
+  }
+}
+
+// The whole lineup in its new order: each artist once (UC-05 step 2). No cap of its own: the list must
+// be the whole lineup, which assigning does not limit, so a cap here would leave a long lineup unorderable.
+const showArtistOrderRequest = z.object({
+  artistIds: z
+    .array(z.uuid())
+    .superRefine((ids, context) => {
+      const seen = new Set<string>();
+      ids.forEach((artistId, index) => {
+        if (seen.has(artistId)) context.addIssue({ code: 'custom', path: [index], message: '같은 아티스트가 두 번 있습니다.' });
+        seen.add(artistId);
+      });
+    }),
+});
+
+// UC-05 step 2: the show's lineup. Roles: SHOW_PARTICIPANT or OFFICER for reading it, OFFICER for
+// changing it (openapi.yaml x-stage-roles). Each change answers with the lineup as it now is. The
+// static order route is registered before the artist route so that it is never read as an id.
+@Controller('studio/shows/:showId/artists')
+export class ShowArtistStudioController {
+  constructor(
+    @Inject(ShowArtistService) private readonly artists: ShowArtistService,
+    @Inject(ImageStorage) private readonly storage: ImageStorage,
+  ) {}
+
+  @Get()
+  async listShowArtists(@CurrentAccount() account: SignedInAccount, @Param('showId', uuid) showId: string) {
+    return this.respond(await this.artists.list(showId, account.accountId));
+  }
+
+  @Put('order')
+  async orderShowArtists(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('showId', uuid) showId: string,
+    @Body(new ZodPipe(showArtistOrderRequest)) body: z.output<typeof showArtistOrderRequest>,
+  ) {
+    return this.respond(await this.artists.reorder(showId, account.accountId, body.artistIds));
+  }
+
+  @Put(':artistId')
+  async assignShowArtist(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('showId', uuid) showId: string,
+    @Param('artistId', uuid) artistId: string,
+  ) {
+    return this.respond(await this.artists.assign(showId, account.accountId, artistId));
+  }
+
+  @Delete(':artistId')
+  async removeShowArtist(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('showId', uuid) showId: string,
+    @Param('artistId', uuid) artistId: string,
+  ) {
+    return this.respond(await this.artists.remove(showId, account.accountId, artistId));
+  }
+
+  // ShowArtist, field by field. The photo is signed without the consent check: only the club's members
+  // read the lineup in the studio.
+  private respond(lineup: ShowArtist[]) {
+    return Promise.all(
+      lineup.map(async (artist) => ({
+        artistId: artist.artistId,
+        slug: artist.slug,
+        name: artist.name,
+        tagline: artist.tagline,
+        photoUrl: await this.storage.urlOf(artist.photoKey),
+        account: artist.account && { accountId: artist.account.accountId, name: artist.account.name },
+      })),
+    );
   }
 }
 

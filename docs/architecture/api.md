@@ -158,7 +158,8 @@ sequenceDiagram
 | `TICKETING_DISABLED` | 409 | 티켓 없는 공연에서 티켓 기능을 부른다 | — |
 | `CUE_SHEET_VERSION_CONFLICT` | 409 | (정리 대상) 요청자가 본 큐시트 버전이 최신이 아니다(R14) | `cueSheet` 또는 `live` |
 | `SEGMENT_ORDER_LOCKED` | 409 | (정리 대상) 시작했거나 생략한 무대가 있는 공연에서 무대의 앞뒤를 바꾸거나, 그런 무대를 지우거나, 그 앞에 무대를 넣으려 한다(R13, D11) | — |
-| `PERFORMER_NOT_FOUND` | 404 | 그 공연에 출연이 없는 아티스트나 아무도 가리키지 않는 주소 이름으로 출연자 페이지를 연다(UC-20) | — |
+| `PERFORMER_NOT_FOUND` | 404 | 그 공연의 라인업에 없는 아티스트나 아무도 가리키지 않는 주소 이름으로 출연자 페이지를 연다(UC-20) | — |
+| `LINEUP_CHANGED` | 409 | 라인업 순서를 바꾸는 요청이 지금 라인업과 다른 아티스트를 담았다. 그 사이 다른 임원진이 배정하거나 해제했다 | — |
 
 이미지
 
@@ -245,7 +246,7 @@ sequenceDiagram
 
 ## 큐시트 버전(정리 대상)
 
-> 정리 대상([ADR 0010](../adr/0010-scope-without-live-progress.md)). 큐시트 조회와 저장은 구현돼 있지만 화면이 쓰지 않는다. #154로 공연 아티스트를 옮긴 뒤 #153에서 경로와 함께 지운다. 아래는 지울 때까지의 동작이다.
+> 정리 대상([ADR 0010](../adr/0010-scope-without-live-progress.md)). 큐시트 조회와 저장은 구현돼 있지만 화면이 쓰지 않는다. #154에서 출연자를 공연 아티스트로 옮겼으므로 큐시트의 출연은 더 이상 라인업, 출연자 페이지, 방문 유입을 정하지 않는다. #153에서 경로와 함께 지운다. 아래는 지울 때까지의 동작이다.
 
 - 큐시트 조회(`GET /studio/shows/{showId}/cue-sheet`)는 `cueSheetVersion`을 함께 준다.
 - 큐시트 저장(`PUT /studio/shows/{showId}/cue-sheet`)은 요청자가 본 `cueSheetVersion`과 무대 전체를 보낸다. 배열 순서가 순번이다. `segmentId`가 없는 무대는 새 무대이고, 보내지 않은 기존 무대는 지운다. 무대마다 운영 전용 정보도 모두 보낸다. 뺀 값은 비운다.
@@ -313,7 +314,8 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `AttendeeTicket` | 예매, 초대 링크 사용, 다시 열기, 취소 | 인증 이메일. QR 토큰은 발급 상태일 때만 담는다 |
 | `Problem` | 관객 API의 오류 | 운영 오류 필드 |
 
-- 계정 프로필(본명, 휴대전화 번호, 생년월일, 학교 소속)은 어느 관객 응답에도 넣지 않는다(R51). 출연자는 아티스트 프로필의 공개 동의한 값만 보인다.
+- 계정 프로필(본명, 휴대전화 번호, 생년월일, 학교 소속)은 어느 관객 응답에도 넣지 않는다(R51). 출연자는 아티스트 프로필의 공개 동의한 값만 보인다. 이름, 주소 이름, 한 줄 소개(`tagline`)는 동의 없이 보인다.
+- 공연 페이지의 `performers`와 출연자 페이지는 공연 아티스트(라인업)로 정한다(D27, R50). 라인업 순서 그대로 담고, 연결된 계정은 담지 않는다.
 - 운영진의 공연 페이지 미리보기(`GET /studio/shows/{showId}/preview`)도 `ShowPage`를 그대로 돌려준다. 미리보기에서 보이는 것이 공개한 뒤 관객이 보는 것과 같다.
 - `apps/api/test/openapi.test.ts`가 관객 경로의 응답에 빼야 할 필드 이름이 없는지, 운영 스키마를 참조하지 않는지 검사한다. 운영 경로에는 `x-stage-roles`와 세션 토큰 요구가 있는지도 본다.
 
@@ -363,12 +365,12 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `POST /studio/school-verifications/{verificationId}/confirm` | 학교 메일 인증 코드 확인 | `ACCOUNT` | UC-30 | 구현됨 |
 | `GET /studio/shows/{showId}/participants` | 공연 참여자 목록 | `OFFICER` | UC-05 | 구현됨 |
 | `PUT /studio/shows/{showId}/lead` | 공연 대표 바꾸기 | `PRESIDENT` | UC-05 | 구현됨 |
-| `PUT /studio/shows/{showId}/participants/{accountId}/roles/{role}` | 스태프나 아티스트 역할 주기 | `OFFICER` | UC-05 | 구현됨 |
-| `DELETE /studio/shows/{showId}/participants/{accountId}/roles/{role}` | 스태프나 아티스트 역할 해제 | `OFFICER` | UC-05 | 구현됨 |
+| `PUT /studio/shows/{showId}/participants/{accountId}/roles/{role}` | 스태프 역할 주기. `role` = `ARTIST`는 정리 대상(#153) | `OFFICER` | UC-05 | 구현됨 |
+| `DELETE /studio/shows/{showId}/participants/{accountId}/roles/{role}` | 스태프 역할 해제. `role` = `ARTIST`는 정리 대상(#153) | `OFFICER` | UC-05 | 구현됨 |
 
-- `GET /studio/me`의 동아리는 이름 순이다. 임원진인 동아리의 공연은 공연 역할이 없어도 담고 `roles`를 비운다. 공연은 끝나지 않은 공연을 일시가 가까운 순으로 먼저, 일시를 정하지 않은 공연을 그다음에, 끝난 공연을 최근 순으로 담는다. 한 공연의 공연 역할은 `LEAD`, `STAFF`, `ARTIST` 순이다.
+- `GET /studio/me`의 동아리는 이름 순이다. 임원진인 동아리의 공연은 공연 역할이 없어도 담고 `roles`를 비운다. 공연은 끝나지 않은 공연을 일시가 가까운 순으로 먼저, 일시를 정하지 않은 공연을 그다음에, 끝난 공연을 최근 순으로 담는다. 한 공연의 공연 역할은 `LEAD`, `STAFF`, `ARTIST` 순이다. 연결된 아티스트 프로필이 그 공연의 라인업에 있으면 `ARTIST`가 붙는다(정할 것 18).
 - 공연 참여자 경로는 `auth`가 받는다. 공연 대표 행의 동아리로 공연을 연 동아리를 찾으므로 `show`를 부르지 않는다. 공연 대표 행이 없는 공연 ID는 404다(R3).
-- 공연 참여자 목록은 공연 대표를 먼저, 그다음 본명 순으로 담는다. 경로의 `role`은 `STAFF`나 `ARTIST`다. 공연 대표는 해제하지 않고 `PUT …/lead`로만 바꾼다(R3). 이전 공연 대표는 공연 대표 역할만 잃는다.
+- 공연 참여자 목록은 공연 대표를 먼저, 그다음 본명 순으로 담는다. 경로의 `role`은 `STAFF`나 `ARTIST`다. 아티스트 역할은 공연 아티스트 배정에서 계산하므로(정할 것 18) `ARTIST` 값과 저장된 `ARTIST` 행은 정리 대상이다. 화면은 쓰지 않고, 지금은 저장된 행도 아티스트 역할로 센다. #153에서 행을 라인업으로 옮긴 뒤 지운다. 공연 대표는 해제하지 않고 `PUT …/lead`로만 바꾼다(R3). 이전 공연 대표는 공연 대표 역할만 잃는다.
 - 공연 대표 바꾸기, 역할 주기와 해제는 공연을 연 동아리의 구성원 변경 잠금을 먼저 얻은 뒤 요청한 계정의 역할과 대상이 구성원인지 읽는다([동아리 역할과 공연 역할 변경](../domain/aggregates.md#동아리-역할과-공연-역할-변경)). 구성원이 아니면 `NOT_CLUB_MEMBER`다(R4).
 
 ### 동아리 `club`
@@ -439,10 +441,20 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `PUT /studio/shows/{showId}/poster` | 포스터 올리기. 포스터 색을 고른다([이미지](#이미지)) | `LEAD`, `OFFICER` | UC-04 | 구현됨 |
 | `DELETE /studio/shows/{showId}/poster` | 포스터 지우기 | `LEAD`, `OFFICER` | UC-04 | 구현됨 |
 | `GET /studio/shows/{showId}/preview` | 공연 페이지 미리보기 | `SHOW_PARTICIPANT`, `OFFICER` | UC-07 | 구현됨 |
+| `GET /studio/shows/{showId}/artists` | 공연 아티스트 목록(라인업) | `SHOW_PARTICIPANT`, `OFFICER` | UC-05 | 구현됨 |
+| `PUT /studio/shows/{showId}/artists/order` | 라인업 순서 바꾸기 | `OFFICER` | UC-05 | 구현됨 |
+| `PUT /studio/shows/{showId}/artists/{artistId}` | 공연 아티스트 배정 | `OFFICER` | UC-05 | 구현됨 |
+| `DELETE /studio/shows/{showId}/artists/{artistId}` | 공연 아티스트 해제 | `OFFICER` | UC-05 | 구현됨 |
 | `POST /studio/shows/{showId}/publish` | 공개 | `LEAD`, `OFFICER` | UC-07 | 구현됨 |
 | `POST /studio/shows/{showId}/end` | 공연 종료 | `LEAD`, `OFFICER` | UC-13 | 정리 대상 |
 | `GET /studio/shows/{showId}/cue-sheet` | 큐시트 조회 | `OFFICER`, `STAFF` | UC-06 | 정리 대상(구현됨) |
 | `PUT /studio/shows/{showId}/cue-sheet` | 큐시트 저장 | `OFFICER`, `STAFF` | UC-06 | 정리 대상(구현됨) |
+
+- 공연 아티스트(라인업)는 공연을 연 동아리의 아티스트 프로필이다. 외부 게스트도 넣는다(D27). 다른 동아리의 아티스트와 없는 아티스트를 배정하면 404다. 복합 외래 키 (`artist_id`, `club_id`)가 같은 동아리만 받는다(R50).
+- 배정은 라인업 맨 뒤에 넣고, 이미 있으면 그대로 둔다. 해제하면 남은 아티스트가 순서를 지키며 빈자리를 메운다. 순서 바꾸기는 라인업 전체를 보내고, 지금 라인업과 다르면 `LINEUP_CHANGED`다. 보내는 목록은 라인업 전체여야 하므로 길이에 따로 상한을 두지 않는다. 배정에 상한이 없어서, 상한을 두면 긴 라인업은 순서를 바꿀 수 없게 된다.
+- 배정, 해제, 순서 바꾸기는 공연 행을 먼저 잠근다. 그래서 한 공연의 라인업 변경은 하나씩 처리되고, 그 잠금 아래에서 읽은 시각으로 공연이 끝났으면(`showPhase` = `ENDED`) 409 `INVALID_SHOW_STATUS`다(정할 것 16). 세 경로 모두 바뀐 뒤의 라인업을 돌려준다.
+- 연결된 부원 계정은 그 공연의 아티스트 역할을 가진다(정할 것 18). 역할은 저장하지 않고 요청마다 라인업에서 읽으므로, 배정과 해제, 계정 연결과 해제, 부원 방출이 다음 요청에 바로 반영된다. 이 계산은 라인업을 가진 `show`가 하고 `auth`는 라인업을 읽지 않는다([유스케이스 배정](contexts.md#유스케이스-배정)).
+- 라인업에 있는 아티스트는 지우지 못한다(`ARTIST_IN_USE`, R7). 공연 아티스트에서 빼도 이미 만든 초대 링크와 초대권은 유효하다.
 
 ### 실시간 진행 `live` (정리 대상)
 
@@ -507,7 +519,6 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | 이슈 | 계약 | 정하지 않은 것 |
 | --- | --- | --- |
 | #167 공개 조건 | 공개에 `endsAt`도 필요하다. `PUBLISH_REQUIREMENTS_MISSING`의 `missingFields`에 `endsAt`, 공개한 공연은 `endsAt`을 비우지 못한다 | 지금 `endsAt`이 없는 공개 공연을 채우는 방법 |
-| #154 공연 아티스트 | 공연 아티스트 목록·배정·해제·순서 경로(임원진). 공연 페이지의 `performers`와 출연자 페이지를 공연 아티스트로 계산한다 | 라인업의 역할 표시, 아티스트 공연 역할을 배정에서 계산할지 |
 | #155 계정 프로필 | 가입 프로필 설정, `GET`·`PATCH /studio/me/profile`(사진, 본명, 휴대전화 번호, 생년월일, 학교 소속), `Me`의 보완 필요 여부 | 항목별 필수 여부와 보관 기간, 휴대전화 소유 인증 |
 | #156 구성원 목록 | `GET /studio/clubs/{clubId}/members`의 사진 주소, 동아리 내부 소속(학교, 학과, 학번), 열 명씩 나누기, 이름 검색, 역할 필터. 아티스트 목록 `account`의 소속(나누기와 검색은 화면에서 한다) | — |
 | #157 소셜 로그인 | 카카오·Google 로그인과 계정 연결 | 도입 여부와 연결 정책 |

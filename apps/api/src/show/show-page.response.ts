@@ -72,6 +72,7 @@ function publicArtist(artist: ArtistProfile, images: PageImages) {
     artistId: artist.artistId,
     slug: artist.slug,
     name: artist.name,
+    tagline: artist.tagline,
     photoUrl: images.photoUrls.get(artist.artistId) ?? null,
     bio: artist.bio,
   };

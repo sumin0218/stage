@@ -106,6 +106,7 @@ type Artist = {
   artistId: string;
   slug: string;
   name: string;
+  tagline: string | null;
   account: { accountId: string; name: string } | null;
   photoUrl: string | null;
   photoPublicConsent: boolean;
@@ -141,22 +142,23 @@ test('UC-03: an officer adds a guest and a member profile; every member reads th
     const guest = await create(clubId, officer, {
       slug: 'guest-dj',
       name: '  게스트 DJ ',
+      tagline: ' 디제이 ',
       bio: '   ',
       photoPublicConsent: true,
     });
     assert.deepEqual(Object.keys(guest).sort(), [
-      'account', 'artistId', 'bio', 'bioPublicConsent', 'createdAt', 'name', 'photoPublicConsent', 'photoUrl', 'slug', 'updatedAt',
+      'account', 'artistId', 'bio', 'bioPublicConsent', 'createdAt', 'name', 'photoPublicConsent', 'photoUrl', 'slug', 'tagline', 'updatedAt',
     ]);
-    // A blank bio is stored as none; photos come with uploads (#29).
+    // A blank bio is stored as none; photos come with uploads (#29). The tagline is trimmed (decision 19).
     assert.deepEqual(
-      { name: guest.name, account: guest.account, bio: guest.bio, photoUrl: guest.photoUrl, photo: guest.photoPublicConsent, bioConsent: guest.bioPublicConsent },
-      { name: '게스트 DJ', account: null, bio: null, photoUrl: null, photo: true, bioConsent: false },
+      { name: guest.name, tagline: guest.tagline, account: guest.account, bio: guest.bio, photoUrl: guest.photoUrl, photo: guest.photoPublicConsent, bioConsent: guest.bioPublicConsent },
+      { name: '게스트 DJ', tagline: '디제이', account: null, bio: null, photoUrl: null, photo: true, bioConsent: false },
     );
 
     // D12: a member's profile is linked to its account. The bio and consent stay that member's to set.
     const linked = await create(clubId, officer, { slug: 'naerae', name: '엠씨 나래', accountId: member.accountId });
     assert.deepEqual(linked.account, { accountId: member.accountId, name: '나래' });
-    assert.deepEqual([linked.bio, linked.photoPublicConsent, linked.bioPublicConsent], [null, false, false]);
+    assert.deepEqual([linked.tagline, linked.bio, linked.photoPublicConsent, linked.bioPublicConsent], [null, null, false, false]);
 
     // Any member reads the list, by name: ㄱ before ㅇ.
     const list = await call('GET', artistsUrl(clubId), member);
@@ -191,6 +193,18 @@ test('UC-03: PATCH changes only the fields sent and needs one; another club\'s a
     assert.equal(renamed.statusCode, 200, renamed.body);
     assert.deepEqual([(renamed.json() as Artist).name, (renamed.json() as Artist).bio], ['새 이름', '소개']);
     expectProblem(await call('PATCH', artistUrl(one.clubId, artist.artistId), one.officer, {}), 400, 'VALIDATION_FAILED');
+    // Decision 19: the tagline is the officers' like the name, also on a profile linked to a member;
+    // 30 characters at most, and empty or null clears it.
+    const linked = await create(one.clubId, one.officer, { slug: `m-${hex()}`, name: '부원', accountId: one.member.accountId });
+    const tagged = await call('PATCH', artistUrl(one.clubId, linked.artistId), one.officer, { tagline: 'ㄱ'.repeat(30) });
+    assert.equal(tagged.statusCode, 200, tagged.body);
+    assert.equal((tagged.json() as Artist).tagline, 'ㄱ'.repeat(30));
+    const tooLong = expectProblem(await call('PATCH', artistUrl(one.clubId, linked.artistId), one.officer, { tagline: 'ㄱ'.repeat(31) }), 400, 'VALIDATION_FAILED');
+    assert.deepEqual((tooLong.errors as { field: string }[]).map(({ field }) => field), ['tagline']);
+    for (const tagline of ['  ', null]) {
+      const cleared = await call('PATCH', artistUrl(one.clubId, linked.artistId), one.officer, { tagline });
+      assert.equal((cleared.json() as Artist).tagline, null);
+    }
     expectProblem(await call('PATCH', artistUrl(one.clubId, artist.artistId), one.officer, { color: 'red' }), 400, 'VALIDATION_FAILED');
     // The artist exists, but in another club than the path names.
     expectProblem(await call('PATCH', artistUrl(two.clubId, artist.artistId), two.officer, { name: 'x' }), 404, 'NOT_FOUND');

@@ -88,8 +88,9 @@ interface Stage {
   secret: string;
 }
 
-// A draft show with a setlist: 나래 on segments 1 and 3, 하늘 on 3 and 4, an intermission with nobody,
-// and a guest profile on no segment. 나래 agreed to show its bio; 하늘 did not.
+// A draft show whose lineup is 나래 then 하늘 (D27), with a setlist until #153: 나래 on segments 1 and
+// 3, 하늘 on 3 and 4, an intermission with nobody, and a guest profile in no lineup and on no segment.
+// 나래 agreed to show its bio; 하늘 did not.
 async function stage(): Promise<Stage> {
   const president = await staff('손수민');
   const clubSlug = `uc20-${hex()}`;
@@ -112,7 +113,7 @@ async function stage(): Promise<Stage> {
     const [row] = await db().insert(artists).values({ clubId, slug, name, ...values }).returning({ artistId: artists.id });
     return { artistId: row!.artistId, slug };
   };
-  const nare = await profile('나래', { bio: '나래 소개', bioPublicConsent: true });
+  const nare = await profile('나래', { tagline: '보컬', bio: '나래 소개', bioPublicConsent: true });
   const sky = await profile('하늘', { bio: '하늘의 비공개 소개', bioPublicConsent: false });
   const guest = await profile('게스트');
   const secret = `운영진만-${hex()}`;
@@ -132,6 +133,10 @@ async function stage(): Promise<Stage> {
     { segmentId: at(3), artistId: sky.artistId },
     { segmentId: at(4), artistId: sky.artistId },
   ]);
+  for (const { artistId } of [nare, sky]) {
+    const assigned = await call('PUT', `/studio/shows/${showId}/artists/${artistId}`, president);
+    assert.equal(assigned.statusCode, 200, assigned.body);
+  }
   return { clubId, clubSlug, president, showId, showSlug, nare, sky, guest, secret };
 }
 
@@ -154,7 +159,7 @@ interface SetlistSegment {
 
 interface PerformerPage {
   show: Record<string, unknown>;
-  performer: { artistId: string; slug: string; name: string; photoUrl: string | null; bio: string | null };
+  performer: { artistId: string; slug: string; name: string; tagline: string | null; photoUrl: string | null; bio: string | null };
   segments: SetlistSegment[];
 }
 
@@ -194,7 +199,7 @@ test('UC-20, UC-22: a performer page holds the show, the performer and its segme
     // The same show and segments as the show page, seen from one performer.
     const showPage = (await anonymous(showPageUrl(s))).json() as Record<string, unknown> & { setlist: SetlistSegment[] };
     assert.deepEqual(page.show, Object.fromEntries(summaryKeys.map((key) => [key, showPage[key]])));
-    assert.deepEqual(page.performer, { artistId: s.nare.artistId, slug: s.nare.slug, name: '나래', photoUrl: null, bio: '나래 소개' });
+    assert.deepEqual(page.performer, { artistId: s.nare.artistId, slug: s.nare.slug, name: '나래', tagline: '보컬', photoUrl: null, bio: '나래 소개' });
     assert.deepEqual(page.segments, showPage.setlist.filter(({ position }) => position === 1 || position === 3));
     assert.deepEqual(
       page.segments.map(({ title, plannedStartAt }) => [title, plannedStartAt]),
@@ -213,7 +218,7 @@ test('UC-20, UC-22: a performer page holds the show, the performer and its segme
   });
 });
 
-test('UC-20: an artist on no segment, or a slug naming nobody, is PERFORMER_NOT_FOUND; the show decides first', async () => {
+test('UC-20: an artist not in the lineup, or a slug naming nobody, is PERFORMER_NOT_FOUND; the show decides first', async () => {
   await rolledBack(async () => {
     const s = await stage();
     await publish(s);
@@ -221,9 +226,14 @@ test('UC-20: an artist on no segment, or a slug naming nobody, is PERFORMER_NOT_
       const response = expectProblem(await anonymous(performerUrl(s, slug)), 404, 'PERFORMER_NOT_FOUND');
       assert.deepEqual(Object.keys(response).sort(), ['code', 'status', 'title'], slug);
     }
-    // Taken off every segment after the link went out: the audience web sends the visitor to the show page.
-    await db().delete(appearances).where(eq(appearances.artistId, s.nare.artistId));
+    // Taken off the lineup after the link went out: the audience web sends the visitor to the show page.
+    // Its segments do not keep it a performer.
+    assert.equal((await call('DELETE', `/studio/shows/${s.showId}/artists/${s.nare.artistId}`, s.president)).statusCode, 200);
     expectProblem(await anonymous(performerUrl(s, s.nare.slug)), 404, 'PERFORMER_NOT_FOUND');
+    // A guest in the lineup is a performer on no segment.
+    assert.equal((await call('PUT', `/studio/shows/${s.showId}/artists/${s.guest.artistId}`, s.president)).statusCode, 200);
+    const guest = (await anonymous(performerUrl(s, s.guest.slug))).json() as PerformerPage;
+    assert.deepEqual([guest.performer.name, guest.segments], ['게스트', []]);
 
     // A show the address does not name is NOT_FOUND, whatever the artist.
     const other = await stage();
@@ -270,7 +280,7 @@ test('UC-22, R37: a visit by a performer link keeps the show and the performer, 
       SELECT column_name FROM information_schema.columns WHERE table_name = 'visit_referrals' ORDER BY column_name`);
     assert.deepEqual(columns.rows.map(({ column_name }) => column_name), ['artist_id', 'id', 'show_id']);
 
-    // Not a performer of this show: a guest on no segment, an artist of another club, an unknown id.
+    // Not a performer of this show: a guest in no lineup, an artist of another club, an unknown id.
     const other = await stage();
     for (const artistId of [s.guest.artistId, other.nare.artistId, uuidv7()]) {
       const refused = expectProblem(await visit(s.showId, { artistId }), 422, 'REFERENCE_NOT_FOUND');
@@ -286,7 +296,8 @@ test('UC-22, R37: a visit by a performer link keeps the show and the performer, 
     }
     assert.equal((await referralsOf(s.showId)).length, 3);
 
-    // R7: a referral keeps the artist, even once it is off every segment.
+    // R7: a referral keeps the artist, even once it is off the lineup and every segment.
+    assert.equal((await call('DELETE', `/studio/shows/${s.showId}/artists/${s.nare.artistId}`, s.president)).statusCode, 200);
     await db().delete(appearances).where(eq(appearances.artistId, s.nare.artistId));
     expectProblem(await call('DELETE', `/studio/clubs/${s.clubId}/artists/${s.nare.artistId}`, s.president), 409, 'ARTIST_IN_USE');
     const [kept] = await db().select({ id: artists.id }).from(artists).where(and(eq(artists.id, s.nare.artistId)));
@@ -317,14 +328,14 @@ test('UC-22: one client address records the limit of visits a minute; past it 42
   });
 });
 
-test('UC-21 step 3, D12: before publishing, an artist sees the setlist and finds its own segments and link', async () => {
+test('UC-21 step 3, D12, decision 18: before publishing, the member of a profile in the lineup sees its segments and link', async () => {
   await rolledBack(async () => {
     const s = await stage();
     const member = await staff('나래');
     await db().insert(clubMembers).values({ clubId: s.clubId, accountId: member.accountId, role: 'MEMBER' });
+    // A member is no artist of the show until its linked profile is in the lineup; no role is given.
+    expectProblem(await call('GET', `/studio/shows/${s.showId}/preview`, member), 403, 'FORBIDDEN');
     await db().update(artists).set({ accountId: member.accountId }).where(eq(artists.id, s.nare.artistId));
-    const granted = await call('PUT', `/studio/shows/${s.showId}/participants/${member.accountId}/roles/ARTIST`, s.president);
-    assert.equal(granted.statusCode, 204, granted.body);
 
     // The draft's preview is the audience page, nothing staff-only.
     const preview = await call('GET', `/studio/shows/${s.showId}/preview`, member);
@@ -346,5 +357,9 @@ test('UC-21 step 3, D12: before publishing, an artist sees the setlist and finds
     // Its staff-only plan stays out of reach.
     const cueSheet = await call('GET', `/studio/shows/${s.showId}/cue-sheet`, member);
     assert.equal(cueSheet.statusCode, 403, cueSheet.body);
+
+    // Taken off the lineup, the member is no artist of the show any more.
+    assert.equal((await call('DELETE', `/studio/shows/${s.showId}/artists/${s.nare.artistId}`, s.president)).statusCode, 200);
+    expectProblem(await call('GET', `/studio/shows/${s.showId}/preview`, member), 403, 'FORBIDDEN');
   });
 });

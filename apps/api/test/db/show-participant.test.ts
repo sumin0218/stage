@@ -15,7 +15,7 @@ import { createApp } from '../../src/app.js';
 import { ClubMembershipService } from '../../src/auth/club-membership.service.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
-import { accounts, accountSessions, clubMembers, clubs, cueSheets, showParticipants, shows } from '../../src/database/schema.js';
+import { accounts, accountSessions, artists, clubMembers, clubs, cueSheets, showArtists, showParticipants, shows } from '../../src/database/schema.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 
 requireDatabaseUrl();
@@ -287,6 +287,10 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     'saveCueSheet',
     'putShowPoster',
     'deleteShowPoster',
+    'listShowArtists',
+    'orderShowArtists',
+    'assignShowArtist',
+    'removeShowArtist',
   ]) {
     assert.ok(names.includes(id), `${id} is served`);
   }
@@ -303,11 +307,18 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     // elsewhere holds every role, in another show of the same club.
     const otherShowId = await createShow(clubId, president, elsewhere);
     for (const role of ['STAFF', 'ARTIST']) assert.equal((await call('PUT', roleUrl(otherShowId, elsewhere, role), president)).statusCode, 204);
+    // ...and is in the other show's lineup by its linked profile, which gives the artist role there only.
+    const [profile] = await db()
+      .insert(artists)
+      .values({ clubId, accountId: elsewhere.accountId, slug: `elsewhere-${randomBytes(3).toString('hex')}`, name: '다른 공연 아티스트' })
+      .returning({ id: artists.id });
+    await db().insert(showArtists).values({ showId: otherShowId, clubId, artistId: profile!.id, position: 0 });
 
     const bodies: Record<string, object> = {
       updateShow: { name: '바꾼 이름' },
       changeShowLead: { accountId: member.accountId },
       saveCueSheet: { cueSheetVersion: 0, segments: [] },
+      orderShowArtists: { artistIds: [] },
     };
     const poster = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#c0392b' } }).jpeg().toBuffer();
     const images: Record<string, Buffer> = { putShowPoster: poster };

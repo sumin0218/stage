@@ -11,6 +11,7 @@ export interface ArtistRow {
   accountId: string | null;
   slug: string;
   name: string;
+  tagline: string | null;
   photoKey: string | null;
   photoPublicConsent: boolean;
   bio: string | null;
@@ -19,13 +20,17 @@ export interface ArtistRow {
   updatedAt: Date;
 }
 
-export type ArtistValues = Pick<ArtistRow, 'accountId' | 'slug' | 'name' | 'bio' | 'photoPublicConsent' | 'bioPublicConsent'>;
+export type ArtistValues = Pick<
+  ArtistRow,
+  'accountId' | 'slug' | 'name' | 'tagline' | 'bio' | 'photoPublicConsent' | 'bioPublicConsent'
+>;
 
 const columns = {
   artistId: artists.id,
   accountId: artists.accountId,
   slug: artists.slug,
   name: artists.name,
+  tagline: artists.tagline,
   photoKey: artists.photoKey,
   photoPublicConsent: artists.photoPublicConsent,
   bio: artists.bio,

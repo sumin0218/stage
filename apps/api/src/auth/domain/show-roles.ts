@@ -37,6 +37,14 @@ export function heldAccess(
 
 const roleOrder: readonly ShowRoleName[] = ['LEAD', 'STAFF', 'ARTIST'];
 
+// Decision 18: a member whose linked artist profile is in the show's lineup holds the artist role
+// there. show reads the lineup on every request and passes it in; the role is never stored for it, so
+// assigning, removing and linking take effect at once. A stored ARTIST role (show_participants) still
+// counts until #153 takes those rows away.
+export function withLineupRole(stored: readonly ShowRoleName[], inLineup: boolean): ShowRoleName[] {
+  return sortRoles(inLineup && !stored.includes('ARTIST') ? [...stored, 'ARTIST'] : stored);
+}
+
 // One account's roles in the order LEAD, STAFF, ARTIST (docs/architecture/api.md).
 export function sortRoles(roles: readonly ShowRoleName[]): ShowRoleName[] {
   return [...roles].sort((a, b) => roleOrder.indexOf(a) - roleOrder.indexOf(b));

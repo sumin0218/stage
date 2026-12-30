@@ -9,6 +9,7 @@ import { accentAfterPoster, accentAfterPosterRemoved, posterColorOf } from './do
 import { showPhase } from './domain/show-phase.js';
 import { publishRefusal } from './domain/show-page.js';
 import { refusal, updateGuard, type ShowPatch } from './domain/show-update.js';
+import { ShowAccessService } from './show-access.service.js';
 import { ShowRepository, type NewShow, type ShowRow } from './show.repository.js';
 
 // UC-04: making a show and changing its info. UC-07: publishing it. Show roles and the club role in the show's club are
@@ -24,6 +25,7 @@ export class ShowService {
     @Inject(AuthFacade) private readonly auth: AuthFacade,
     @Inject(ClubFacade) private readonly clubs: ClubFacade,
     @Inject(ImageUploads) private readonly uploads: ImageUploads,
+    @Inject(ShowAccessService) private readonly access: ShowAccessService,
   ) {}
 
   // PRESIDENT: only the president makes a show (D9). The show, its empty cue sheet and its lead are
@@ -49,7 +51,7 @@ export class ShowService {
   get(showId: string, accountId: string): Promise<ShowRow> {
     return this.transactions.run(async () => {
       const show = await this.existing(showId);
-      await this.auth.requireShowAccess(show, accountId, ['SHOW_PARTICIPANT', 'OFFICER']);
+      await this.access.require(show, accountId, ['SHOW_PARTICIPANT', 'OFFICER']);
       return show;
     });
   }
@@ -64,7 +66,7 @@ export class ShowService {
       const now = new Date();
       const show = await this.shows.lock(showId);
       if (!show) throw new AppError('NOT_FOUND');
-      await this.auth.requireShowAccess(show, accountId, ['LEAD', 'OFFICER']);
+      await this.access.require(show, accountId, ['LEAD', 'OFFICER']);
       const updated = await this.shows.update(showId, patch, updateGuard(patch, now));
       if (updated) return updated;
       const reason = refusal(show, patch, now);
@@ -80,7 +82,7 @@ export class ShowService {
   publish(showId: string, accountId: string): Promise<ShowRow> {
     return this.transactions.run(async () => {
       const show = await this.existing(showId);
-      await this.auth.requireShowAccess(show, accountId, ['LEAD', 'OFFICER']);
+      await this.access.require(show, accountId, ['LEAD', 'OFFICER']);
       const published = await this.shows.publish(showId);
       if (published) return published;
       const reason = publishRefusal(await this.existing(showId));
@@ -122,7 +124,7 @@ export class ShowService {
   private async posterTarget(showId: string, accountId: string, lock: boolean): Promise<ShowRow> {
     const show = lock ? await this.shows.lock(showId) : await this.shows.find(showId);
     if (!show) throw new AppError('NOT_FOUND');
-    await this.auth.requireShowAccess(show, accountId, ['LEAD', 'OFFICER']);
+    await this.access.require(show, accountId, ['LEAD', 'OFFICER']);
     const phase = showPhase(show, new Date());
     if (phase === 'ENDED') throw new AppError('INVALID_SHOW_STATUS', { showStatus: show.status, showPhase: phase });
     return show;

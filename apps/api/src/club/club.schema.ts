@@ -97,12 +97,17 @@ export const artists = pgTable(
     photoPublicConsent: boolean().notNull().default(false),
     bio: text(),
     bioPublicConsent: boolean().notNull().default(false),
+    // The short line beside the name in a lineup and on the performer page, such as 보컬 or 재즈 밴드
+    // (decision 19). Officers set it like the name, and audiences see it without consent.
+    tagline: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     foreignKey({ name: 'artists_club_id_fkey', columns: [t.clubId], foreignColumns: [clubs.id] }),
     unique('artists_club_id_slug_key').on(t.clubId, t.slug),
+    // show_artists points at (id, club_id) so that a lineup holds only the show's club's artists (R50).
+    unique('artists_id_club_id_key').on(t.id, t.clubId),
     // One profile per member and club. Unlinked profiles have NULL here, which never collides (R41).
     unique('artists_club_id_account_id_key').on(t.clubId, t.accountId),
     slugCheck('artists_slug_check', t.slug),

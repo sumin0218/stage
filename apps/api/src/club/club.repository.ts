@@ -15,8 +15,20 @@ export interface PublicArtist {
   artistId: string;
   slug: string;
   name: string;
+  tagline: string | null;
   photoKey: string | null;
   bio: string | null;
+}
+
+// An artist as a show's lineup names it in the studio (UC-05): the photo without the consent check,
+// because only the club's members see it, and the linked account (D15).
+export interface LineupArtist {
+  artistId: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  photoKey: string | null;
+  accountId: string | null;
 }
 
 // An artist as the cue sheet names it (StudioArtistRef).
@@ -79,6 +91,7 @@ export class ClubRepository {
         artistId: artists.id,
         slug: artists.slug,
         name: artists.name,
+        tagline: artists.tagline,
         photoKey: artists.photoKey,
         photoPublicConsent: artists.photoPublicConsent,
         bio: artists.bio,
@@ -86,13 +99,50 @@ export class ClubRepository {
       })
       .from(artists)
       .where(and(eq(artists.clubId, clubId), inArray(artists.id, [...artistIds])));
-    return rows.map(({ artistId, slug, name, photoKey, photoPublicConsent, bio, bioPublicConsent }) => ({
+    return rows.map(({ artistId, slug, name, tagline, photoKey, photoPublicConsent, bio, bioPublicConsent }) => ({
       artistId,
       slug,
       name,
+      tagline,
       photoKey: photoPublicConsent ? photoKey : null,
       bio: bioPublicConsent ? bio : null,
     }));
+  }
+
+  // Artists of this club among the given ids, as the studio lineup names them.
+  async lineupArtists(clubId: string, artistIds: readonly string[]): Promise<LineupArtist[]> {
+    if (artistIds.length === 0) return [];
+    return this.transactions
+      .executor()
+      .select({
+        artistId: artists.id,
+        slug: artists.slug,
+        name: artists.name,
+        tagline: artists.tagline,
+        photoKey: artists.photoKey,
+        accountId: artists.accountId,
+      })
+      .from(artists)
+      .where(and(eq(artists.clubId, clubId), inArray(artists.id, [...artistIds])));
+  }
+
+  // The account's linked profile in the club, if any (R41: one per member and club).
+  async linkedArtistIn(clubId: string, accountId: string): Promise<string | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .select({ artistId: artists.id })
+      .from(artists)
+      .where(and(eq(artists.clubId, clubId), eq(artists.accountId, accountId)));
+    return row?.artistId;
+  }
+
+  // The profiles linked to the account, one per club at most (R41).
+  linkedArtistsOf(accountId: string): Promise<{ artistId: string; clubId: string }[]> {
+    return this.transactions
+      .executor()
+      .select({ artistId: artists.id, clubId: artists.clubId })
+      .from(artists)
+      .where(eq(artists.accountId, accountId));
   }
 
   async find(clubId: string): Promise<ClubRow | undefined> {

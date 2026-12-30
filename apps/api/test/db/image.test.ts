@@ -17,12 +17,12 @@ import { requireDatabaseUrl } from '../../src/config.js';
 import {
   accounts,
   accountSessions,
-  appearances,
   artists,
   clubMembers,
   clubs,
   cueSheets,
   segments,
+  showArtists,
   showParticipants,
   shows,
 } from '../../src/database/schema.js';
@@ -88,6 +88,7 @@ async function removeMade() {
       await db().delete(segments).where(inArray(segments.showId, showIds));
       await db().delete(cueSheets).where(inArray(cueSheets.showId, showIds));
     }
+    await db().delete(showArtists).where(inArray(showArtists.clubId, clubIds));
     await db().delete(showParticipants).where(inArray(showParticipants.clubId, clubIds));
     await db().delete(shows).where(inArray(shows.clubId, clubIds));
     await db().delete(artists).where(inArray(artists.clubId, clubIds));
@@ -415,11 +416,7 @@ test('UC-20, UC-22: the show and performer pages show the poster, and an artist 
     ok(await upload(`/studio/clubs/${clubId}/artists/${artistId}/photo`, president, await picture('#1f4fd1')));
   }
   const poster = ok<StudioShow>(await upload(posterUrl(showId), president, await picture('#c0392b')));
-  const [segment] = await db()
-    .insert(segments)
-    .values({ showId, position: 1, title: '오프닝', expectedDuration: 600 })
-    .returning({ segmentId: segments.id });
-  await db().insert(appearances).values([shown, hidden].map((artistId) => ({ segmentId: segment!.segmentId, artistId })));
+  for (const artistId of [shown, hidden]) ok(await call('PUT', `/studio/shows/${showId}/artists/${artistId}`, president));
   ok(await call('POST', `/studio/shows/${showId}/publish`, president));
 
   const page = ok<{ posterUrl: string | null; performers: { artistId: string; slug: string; photoUrl: string | null }[] }>(

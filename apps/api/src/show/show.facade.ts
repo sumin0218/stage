@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { ShowArtistRepository } from './show-artist.repository.js';
 import { ShowRepository } from './show.repository.js';
 
 export type AudiencePerformer = 'PERFORMER' | 'NOT_PERFORMER' | 'NO_SHOW';
@@ -7,13 +8,16 @@ export type AudiencePerformer = 'PERFORMER' | 'NOT_PERFORMER' | 'NO_SHOW';
 // caller's transaction.
 @Injectable()
 export class ShowFacade {
-  constructor(@Inject(ShowRepository) private readonly shows: ShowRepository) {}
+  constructor(
+    @Inject(ShowRepository) private readonly shows: ShowRepository,
+    @Inject(ShowArtistRepository) private readonly artists: ShowArtistRepository,
+  ) {}
 
   // An artist as audiences meet it in a show (UC-22). NO_SHOW for an unknown show and for a draft, which
-  // answers like a show that does not exist; NOT_PERFORMER when the artist is on none of its segments.
+  // answers like a show that does not exist; NOT_PERFORMER when the artist is not in its lineup (R50).
   async audiencePerformer(showId: string, artistId: string): Promise<AudiencePerformer> {
     const show = await this.shows.find(showId);
     if (!show || show.status === 'DRAFT') return 'NO_SHOW';
-    return (await this.shows.appears(showId, artistId)) ? 'PERFORMER' : 'NOT_PERFORMER';
+    return (await this.artists.has(showId, artistId)) ? 'PERFORMER' : 'NOT_PERFORMER';
   }
 }
