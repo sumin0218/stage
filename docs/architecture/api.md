@@ -478,14 +478,21 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `POST /public/invite-links/redeem` | 초대 링크 사용 | 인증 토큰 | UC-25 | 계획 |
 | `GET /public/shows/{showId}/my-ticket` | 다시 열기 | 인증 토큰 | UC-26 | 계획 |
 | `POST /public/tickets/{ticketId}/cancel` | 관객 취소 | 인증 토큰 | UC-26 | 계획 |
-| `GET /studio/shows/{showId}/inventory` | 재고 조회 | `OFFICER` | UC-08, UC-10 | 계획 |
-| `PUT /studio/shows/{showId}/inventory` | 티켓 배정 설정 | `OFFICER` | UC-08 | 계획 |
+| `GET /studio/shows/{showId}/inventory` | 재고 조회 | `OFFICER` | UC-08, UC-10 | 구현됨 |
+| `PUT /studio/shows/{showId}/inventory` | 티켓 배정 설정 | `OFFICER` | UC-08 | 구현됨 |
 | `POST /studio/shows/{showId}/inventory/reclaim` | 회수 | `OFFICER` | UC-10 | 계획 |
 | `GET /studio/shows/{showId}/invite-links` | 초대 링크 목록 | `OFFICER` | UC-09 | 계획 |
 | `POST /studio/shows/{showId}/invite-links` | 초대 링크 만들기 | `OFFICER` | UC-09 | 계획 |
 | `POST /studio/shows/{showId}/invite-links/{inviteLinkId}/revoke` | 초대 링크 무효화 | `OFFICER` | UC-09 | 계획 |
 | `GET /studio/shows/{showId}/tickets` | 예매 명단 | `OFFICER` | UC-11 | 계획 |
 | `POST /studio/shows/{showId}/tickets/{ticketId}/cancel` | 운영진 취소 | `OFFICER` | UC-11 | 계획 |
+
+- 티켓 배정 설정은 정원, 네 유형의 배정량, 초대 한도, 예매 오픈을 한 번에 보낸다. 처음 저장하면 재고 루트와 네 유형 행이 만들어지고, 그 전에는 재고 조회가 404다. 티켓 없는 공연(`NONE`)은 `TICKETING_DISABLED`이고, 공연 종료가 된 공연은 저장하지 않는다(`INVALID_SHOW_STATUS`, 정할 것 16). 공연 전이나 공연 중에는 바꿀 수 있다.
+- 저장은 재고 루트를 잠근 뒤 네 유형 행을 잠그고, 그 뒤에 유효 티켓 수와 확보분을 읽어 판단한다. 그래서 같은 공연의 일반 예매, 초대 링크 만들기·사용, 회수와 차례로 처리되고, 읽은 사용량이 커밋까지 그대로다(R22–R24). 확보분의 만료는 잠금을 얻은 뒤의 DB 시각으로 판단한다.
+- 판단 순서는 초대 한도의 아티스트(`REFERENCE_NOT_FOUND`, `field = artistId`), 배정량 합(`CAPACITY_EXCEEDED`), 초대 한도 합(`INVITE_QUOTA_OVER_ALLOCATION`), 유형별 사용량(`ALLOCATION_BELOW_USAGE`의 `ticketType`, `minimum`)이다. 화면은 `minimum`을 그 유형 칸의 최소값으로 보여 준다.
+- 새로 한도를 주는 아티스트는 그 공연의 라인업에 있어야 한다(R50). 라인업에서 빠진 아티스트도 한도 행이 남아 있으면 다시 보낼 수 있다. 빠뜨린 출연자의 한도는 0이 되고, 초대 링크가 가리키지 않는 한도 행은 지운다.
+- 한 출연자의 한도를 이미 쓴 수(유효 초대권과 확보분)보다 낮춰도 거부하지 않는다. 그 출연자의 잔량이 0이 될 뿐이고, 초대 링크는 유형 잔량 안에서만 만들어지므로(R23) 초과 발급은 생기지 않는다.
+- 재고 조회의 초대 한도는 라인업 순서로 라인업의 아티스트를 모두 담고(한도가 없으면 0), 그 뒤에 라인업에서 빠졌지만 한도 행이 남은 아티스트를 이름 순으로 담는다. 화면은 이 목록 하나로 출연자 한도(S130)를 그린다.
 
 ### 검표 `checkin`
 
@@ -522,7 +529,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | #123 학교 목록 | 학교와 학과 목록 조회와 검색, 공공 데이터 시드, STAGE 관리자의 갱신, 동아리의 학교 연결(정할 것 27) | 공공 데이터의 이용 조건과 갱신 주기(넣기 전에 확인) |
 | #155 계정 프로필 | 가입 프로필 설정, `GET`·`PATCH /studio/me/profile`(사진, 본명, 휴대전화 번호, 생년월일, 학교 소속), `Me`의 보완 필요 여부. 생년월일은 필수이고 만 14세 미만은 거부한다. 휴대전화 번호는 선택이다(정할 것 22) | — |
 | #156 구성원 목록 | `GET /studio/clubs/{clubId}/members`의 사진 주소, 동아리 내부 소속(학교, 학과, 학번), 열 명씩 나누기, 이름 검색, 역할 필터. 아티스트 목록 `account`의 소속(나누기와 검색은 화면에서 한다) | — |
-| #181 출연자 목록 | 라인업 순서 `position`, 순서 바꾸기 경로, `LINEUP_CHANGED`를 정리 대상으로 표시한 뒤 지운다(정할 것 28) | — |
+| #181 출연자 목록 | 라인업 순서 `position`, 순서 바꾸기 경로, `LINEUP_CHANGED`를 정리 대상으로 표시한 뒤 지운다(정할 것 28). 재고 조회(#175)의 초대 한도도 라인업 순서 대신 이름 가나다 순으로 담는다 | — |
 | #141 STUDIO 알림 | 요청할 때 계산하는 알림 경로. 저장과 읽음 표시가 없다(정할 것 14) | — |
 | #136 회원 탈퇴 | 탈퇴 경로(탈퇴 사유 항목, 선택 자유 입력, 비밀번호 확인). 바로 탈퇴하고 개인정보를 지우며, 입장 전 티켓 취소, 입장 기록과 예매 명단 익명화, 아티스트 연결 끊기를 한 트랜잭션에서 한다(정할 것 2) | — |
 | #170 공연 장소 지도 | STUDIO 전용 주소 검색 경로(API 서버가 서버 키로 카카오를 부르고 사용량을 제한한다), 공연의 도로명 주소·건물 이름·좌표(약관이 허용하면 장소 ID). 지금의 `venueLocation`은 상세 위치 | 카카오 약관의 좌표·장소 ID 저장 범위(연동 전에 확인) |

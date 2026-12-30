@@ -221,7 +221,8 @@ apps/api/src/
 ├── show/
 ├── ticketing/
 │   ├── ticketing.module.ts   BookingModule과 TicketModule을 묶고 파사드를 내보낸다
-│   ├── domain/               재고, 티켓, 초대 링크 모델과 저장소. 두 모듈이 함께 쓴다
+│   ├── domain/               재고, 티켓, 초대 링크의 규칙과 계산. 두 모듈이 함께 쓴다
+│   ├── *.repository.ts       재고, 티켓, 초대 링크의 저장소. domain/에는 Drizzle을 두지 않으므로 그 옆에 두고 두 모듈이 함께 쓴다
 │   ├── booking/
 │   └── ticket/
 ├── checkin/

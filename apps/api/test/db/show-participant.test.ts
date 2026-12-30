@@ -291,6 +291,8 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     'orderShowArtists',
     'assignShowArtist',
     'removeShowArtist',
+    'getInventory',
+    'saveInventory',
   ]) {
     assert.ok(names.includes(id), `${id} is served`);
   }
@@ -319,6 +321,12 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
       changeShowLead: { accountId: member.accountId },
       saveCueSheet: { cueSheetVersion: 0, segments: [] },
       orderShowArtists: { artistIds: [] },
+      saveInventory: {
+        capacity: 0,
+        bookingOpensAt: null,
+        allocations: ['GENERAL', 'PERFORMER_INVITE', 'GUEST_INVITE', 'WALK_IN'].map((ticketType) => ({ ticketType, allocation: 0 })),
+        inviteQuotas: [],
+      },
     };
     const poster = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#c0392b' } }).jpeg().toBuffer();
     const images: Record<string, Buffer> = { putShowPoster: poster };
