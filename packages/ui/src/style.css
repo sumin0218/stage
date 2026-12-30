@@ -1805,3 +1805,14 @@ input:not(.code-input):not([type=radio]), textarea, select, .code-cell, .choice 
   .program-shell .program-poster { position: relative; isolation: isolate; }
   .program-shell .program-poster > .program-backdrop { position: absolute; display: block; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(22px); opacity: .28; z-index: -1; }
 }
+
+.program-content .program-schedule-time {
+  padding-block: 14px;
+  border-bottom: 1px solid #2a2a31;
+  margin: 0;
+  color: #f8f8fb;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.45;
+  letter-spacing: -.45px;
+}

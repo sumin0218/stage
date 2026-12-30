@@ -89,7 +89,7 @@ export function ShowPageView({ page, formatTime, tools }: {
           {page.startsAt && (
             <section className="page-section" aria-labelledby="program-schedule">
               <h2 id="program-schedule" className="section-title">공연 일정</h2>
-              <p>{formatProgramSchedule(page.startsAt, page.endsAt)}</p>
+              <p className="program-schedule-time">{formatProgramSchedule(page.startsAt, page.endsAt)}</p>
             </section>
           )}
           {page.venueGuide && (
