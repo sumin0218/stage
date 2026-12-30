@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { ProgramBooking, ProgramPhaseBadge, ProgramPhaseProvider, type ProgramPhase } from "./program-phase";
+import { formatProgramSchedule } from "./program-time";
 import { ShowScene, showLook } from "./show-look";
 
 type BookingStatus = "NOT_OPEN" | "OPEN" | "SOLD_OUT" | "CLOSED";
@@ -11,7 +13,7 @@ export interface ShowPageData {
   name: string;
   startsAt: string | null;
   endsAt?: string | null;
-  phase?: "SCHEDULED" | "IN_PROGRESS" | "ENDED" | null;
+  phase?: ProgramPhase | null;
   venueName: string | null;
   posterUrl: string | null;
   accentColor: string | null;
@@ -30,79 +32,80 @@ export function ShowPageView({ page, formatTime, tools }: {
   formatTime: (instant: string) => string;
 }) {
   const look = showLook(page.showId, page.accentColor);
-  const phaseLabels = { SCHEDULED: "공연 예정", IN_PROGRESS: "공연 진행 중", ENDED: "공연 종료" };
   const booking = page.booking
     ? `${bookingNames[page.booking.status]}${page.booking.status === "NOT_OPEN" && page.booking.opensAt ? ` · ${formatTime(page.booking.opensAt)}부터` : ""}`
     : "티켓 없이 선착순 입장해요.";
   return (
-    <article className={`show-page program-page tone-${look.tone}`} aria-labelledby="show-page-name">
-      <div className="program-poster">
-        {page.posterUrl && <img className="program-backdrop" src={page.posterUrl} alt="" aria-hidden="true" />}
-        {page.posterUrl
-          ? <img src={page.posterUrl} alt={`${page.name} 포스터`} />
-          : <ShowScene scene={look.scene} />}
-        <p className="program-booking">{booking}</p>
-      </div>
-      <div className="program-content">
-        <div className="program-kicker"><p className="show-page-club">{page.clubName}</p>{tools}</div>
-        <h1 id="show-page-name">{page.name}</h1>
-        {page.phase && <span className="program-phase">{phaseLabels[page.phase]}</span>}
-        <dl className="facts" id="program-facts">
-          <div><dt>장소</dt><dd>{page.venueName ?? "미정"}</dd></div>
-          <div><dt>위치</dt><dd className="pre-line">{page.venueGuide ?? "안내 준비 중"}</dd></div>
-          <div><dt>일시</dt><dd>{page.startsAt ? formatTime(page.startsAt) : "미정"}</dd></div>
-          <div><dt>참여 동아리</dt><dd>{page.clubName}</dd></div>
-        </dl>
-        {page.performers.length > 0 && (
-          <section className="page-section" aria-labelledby="show-page-performers">
-            <h2 id="show-page-performers" className="section-title">라인업</h2>
-            <ul className="performers">
-              {page.performers.map((performer) => (
-                <li key={performer.artistId} className="performer">
-                  {performer.photoUrl && <img className="performer-photo" src={performer.photoUrl} alt="" />}
-                  <div>
-                    <span className="performer-name">{performer.name}</span>
-                    {performer.bio && <p className="page-text">{performer.bio}</p>}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <details className="program-row">
-              <summary><strong>출연자</strong><small>{page.performers.map(artist => artist.name).join(" · ")}</small></summary>
-              {page.performers.map(artist => <p key={artist.artistId}>{artist.name}{artist.bio && ` · ${artist.bio}`}</p>)}
-            </details>
-          </section>
-        )}
-
-        <div className="program-row program-interest" aria-disabled="true" title="계정 연결 준비 중">
-          <strong>관심 목록</strong><small>계정에 저장한 공연과 아티스트</small>
+    <ProgramPhaseProvider key={`${page.showId}/${page.phase}/${page.startsAt}/${page.endsAt}`} phase={page.phase ?? null} startsAt={page.startsAt} endsAt={page.endsAt ?? null}>
+      <article className={`show-page program-page tone-${look.tone}`} aria-labelledby="show-page-name">
+        <div className="program-poster">
+          {page.posterUrl && <img className="program-backdrop" src={page.posterUrl} alt="" aria-hidden="true" />}
+          {page.posterUrl
+            ? <img src={page.posterUrl} alt={`${page.name} 포스터`} />
+            : <ShowScene scene={look.scene} />}
+          <ProgramBooking>{booking}</ProgramBooking>
         </div>
-        {page.description && (
-          <section className="page-section" aria-labelledby="show-page-description">
-            <h2 id="show-page-description" className="section-title">공연 소개</h2>
-            <p className="page-text">{page.description}</p>
-          </section>
-        )}
+        <div className="program-content">
+          <div className="program-kicker"><p className="show-page-club">{page.clubName}</p>{tools}</div>
+          <h1 id="show-page-name">{page.name}</h1>
+          <ProgramPhaseBadge />
+          <dl className="facts" id="program-facts">
+            <div><dt>장소</dt><dd>{page.venueName ?? "미정"}</dd></div>
+            <div><dt>위치</dt><dd className="pre-line">{page.venueGuide ?? "안내 준비 중"}</dd></div>
+            <div><dt>일시</dt><dd>{page.startsAt ? formatTime(page.startsAt) : "미정"}</dd></div>
+            <div><dt>참여 동아리</dt><dd>{page.clubName}</dd></div>
+          </dl>
+          {page.performers.length > 0 && (
+            <section className="page-section" aria-labelledby="show-page-performers">
+              <h2 id="show-page-performers" className="section-title">라인업</h2>
+              <ul className="performers">
+                {page.performers.map((performer) => (
+                  <li key={performer.artistId} className="performer">
+                    {performer.photoUrl && <img className="performer-photo" src={performer.photoUrl} alt="" />}
+                    <div>
+                      <span className="performer-name">{performer.name}</span>
+                      {performer.bio && <p className="page-text">{performer.bio}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <details className="program-row">
+                <summary><strong>출연자</strong><small>{page.performers.map(artist => artist.name).join(" · ")}</small></summary>
+                {page.performers.map(artist => <p key={artist.artistId}>{artist.name}{artist.bio && ` · ${artist.bio}`}</p>)}
+              </details>
+            </section>
+          )}
 
-        {page.startsAt && (
-          <section className="page-section" aria-labelledby="program-schedule">
-            <h2 id="program-schedule" className="section-title">공연 일정</h2>
-            <p>{formatTime(page.startsAt)}{page.endsAt && <> – {formatTime(page.endsAt)}</>}</p>
-          </section>
-        )}
-        {page.venueGuide && (
-          <section className="page-section" aria-labelledby="program-directions">
-            <h2 id="program-directions" className="section-title">오시는 길</h2>
-            <p className="page-text">{page.venueGuide}</p>
-          </section>
-        )}
-        {page.notice && (
-          <section className="page-section" aria-labelledby="show-page-notice">
-            <h2 id="show-page-notice" className="section-title">유의사항</h2>
-            <p className="page-text">{page.notice}</p>
-          </section>
-        )}
-      </div>
-    </article>
+          <div className="program-row program-interest" aria-disabled="true" title="계정 연결 준비 중">
+            <strong>관심 목록</strong><small>계정에 저장한 공연과 아티스트</small>
+          </div>
+          {page.description && (
+            <section className="page-section" aria-labelledby="show-page-description">
+              <h2 id="show-page-description" className="section-title">공연 소개</h2>
+              <p className="page-text">{page.description}</p>
+            </section>
+          )}
+
+          {page.startsAt && (
+            <section className="page-section" aria-labelledby="program-schedule">
+              <h2 id="program-schedule" className="section-title">공연 일정</h2>
+              <p>{formatProgramSchedule(page.startsAt, page.endsAt)}</p>
+            </section>
+          )}
+          {page.venueGuide && (
+            <section className="page-section" aria-labelledby="program-directions">
+              <h2 id="program-directions" className="section-title">오시는 길</h2>
+              <p className="page-text">{page.venueGuide}</p>
+            </section>
+          )}
+          {page.notice && (
+            <section className="page-section" aria-labelledby="show-page-notice">
+              <h2 id="show-page-notice" className="section-title">유의사항</h2>
+              <p className="page-text">{page.notice}</p>
+            </section>
+          )}
+        </div>
+      </article>
+    </ProgramPhaseProvider>
   );
 }

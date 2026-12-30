@@ -111,10 +111,36 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   expect(((await again.json()) as { code: string }).code).toBe("INVALID_SHOW_STATUS");
   await page.goto(previewUrl);
   await expect(page.getByRole("note")).toContainText("공개한 공연이라 관객도 이 페이지를 봐요.");
+  const start = "2027-07-10T18:30:00+09:00";
+  const end = "2027-07-10T20:30:00+09:00";
+  const scheduled = await callApi("PATCH", `/studio/shows/${showId}`, token, { endsAt: end });
+  expect(scheduled.status).toBe(200);
+  await page.clock.install({ time: new Date("2027-07-10T18:29:55+09:00") });
+  await page.clock.pauseAt(new Date("2027-07-10T18:29:59+09:00"));
+  let documentRequests = 0;
+  page.on("request", (request) => {
+    if (request.url() === publicUrl && request.isNavigationRequest()) documentRequests++;
+  });
   await page.goto(publicUrl);
   await expect(page.getByRole("heading", { name: "여름 정기공연" })).toBeVisible();
   await expect(page.locator(".program-content dt")).toHaveText(["장소", "위치", "일시", "참여 동아리"]);
   await expect(page.locator("#program-facts dd").nth(1)).toHaveCSS("white-space", "pre-line");
   await expect(page.locator("#program-facts dd").nth(2)).toHaveText("2027년 7월 10일 (토) 18:30");
+  const badge = page.locator(".program-phase");
+  await expect(badge).toHaveText("공연 예정");
+  await expect(page.getByRole("region", { name: "공연 일정" })).toContainText("2027년 7월 10일 18:30–20:30");
+  await page.clock.runFor(1000);
+  await expect(badge).toHaveText("공연 진행 중");
+  expect(await page.evaluate(() => Date.now())).toBe(Date.parse(start));
+  await page.clock.fastForward(Date.parse(end) - Date.parse(start));
+  await expect(badge).toHaveText("공연 종료");
+  await expect(page.locator(".program-booking")).toHaveText("공연 종료");
+  expect(documentRequests).toBe(1);
+
+  const changed = await callApi("PATCH", `/studio/shows/${showId}`, token, { endsAt: "2027-07-10T21:30:00+09:00" });
+  expect(changed.status).toBe(200);
+  await page.reload();
+  await expect(badge).toHaveText("공연 진행 중");
+  await expect(page.getByRole("region", { name: "공연 일정" })).toContainText("2027년 7월 10일 18:30–21:30");
   await noSideScroll(page);
 });
