@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { apiSession, callApi, logIn, noSideScroll, registerClub, signUp, stageAdmin, studio } from "./helpers";
 
@@ -50,8 +49,6 @@ test("UC-03: search, browse and manage a 60-artist directory", async ({ page }) 
     if (process.env.STAGE_ARTIST_VISUAL_DIR) {
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({ path: `${process.env.STAGE_ARTIST_VISUAL_DIR}/implemented-${width}.png`, fullPage: true });
-      const data = await (await callApi("GET", roster, token)).json();
-      writeFileSync(`${process.env.STAGE_ARTIST_VISUAL_DIR}/artists.json`, JSON.stringify(data));
     }
   }
   await expect(count).toHaveText("총 60개 중 1–10번째");
