@@ -43,8 +43,8 @@ export function ShowFields({
         defaultValue={value("name")} error={state.fields?.name}
       />
       {children}
-      <fieldset className="show-schedule">
-        <legend>공연 일정</legend>
+      <section className="show-schedule" aria-label="공연 일정">
+        <h2>공연 일정</h2>
         <Field
           label="공연 시작 예정" name="startsAt" type="datetime-local" required={published}
           defaultValue={value("startsAt")} error={state.fields?.startsAt}
@@ -53,7 +53,7 @@ export function ShowFields({
           label="공연 종료 예정" name="endsAt" type="datetime-local"
           defaultValue={value("endsAt")} error={state.fields?.endsAt}
         />
-      </fieldset>
+      </section>
       <Field
         label="공연장" optional={!published} name="venueName" required={published} maxLength={100}
         hint={published ? "공개한 공연은 공연장을 비울 수 없어요." : "공개하기 전까지 비워 둘 수 있어요."}
