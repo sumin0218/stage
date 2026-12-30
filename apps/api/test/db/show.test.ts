@@ -12,7 +12,9 @@ import { AuthFacade } from '../../src/auth/auth.facade.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
 import { accounts, accountSessions, clubMembers, clubs, cueSheets, shows, showParticipants } from '../../src/database/schema.js';
+import { DatabaseService } from '../../src/database/database.service.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
+import { ShowRepository } from '../../src/show/show.repository.js';
 import { ShowService } from '../../src/show/show.service.js';
 
 requireDatabaseUrl();
@@ -21,6 +23,9 @@ await app.init();
 await (app.getHttpAdapter().getInstance() as FastifyInstance).ready();
 const transactions = app.get(TransactionService);
 const db = () => transactions.executor();
+// A connection of its own, outside the request's transaction, for a change that lands mid-request.
+const outside = new DatabaseService(requireDatabaseUrl());
+after(() => outside.onModuleDestroy());
 after(() => app.close());
 
 class Rollback extends Error {
@@ -555,10 +560,11 @@ async function showsMissingLeadOrCueSheet(clubIds: string[]) {
   return result.rows;
 }
 
-// Waits until at least one backend of this database is blocked on a lock.
-async function someoneWaitsOnLock() {
+// Waits until at least one backend of this database is blocked on a lock. Inside a transaction
+// pg_stat_activity keeps its first snapshot, so a request's own transaction polls through another one.
+async function someoneWaitsOnLock(executor: Pick<ReturnType<typeof db>, 'execute'> = db()) {
   for (let i = 0; i < 100; i++) {
-    const result = await db().execute<{ waiting: number }>(sql`
+    const result = await executor.execute<{ waiting: number }>(sql`
       SELECT count(*)::int AS waiting FROM pg_stat_activity
       WHERE datname = current_database() AND wait_event_type = 'Lock'`);
     if (result.rows[0].waiting >= 1) return;
@@ -634,6 +640,36 @@ test('R48: a start and an end changed at once never cross; the later change is j
     const [row] = await db().select().from(shows).where(eq(shows.id, show.showId));
     assert.ok(row.endsAt! > row.startsAt!, `round ${round}: ${row.startsAt?.toISOString()} – ${row.endsAt?.toISOString()}`);
   }
+});
+
+test('R48: a schedule another request fixes right after a refused update still answers 400, never 500', async (t) => {
+  t.after(removeCommitted);
+  const lead = await committedStaff('가람');
+  const clubId = await committedClub(lead);
+  // 19:00–21:00. Moving the start to 21:30 is refused; an end moved to 22:00 meanwhile would allow it.
+  const show = await createShow(clubId, lead, { startsAt: '2027-03-14T19:00:00+09:00', endsAt: '2027-03-14T21:00:00+09:00' });
+  const repository = app.get(ShowRepository);
+  const update = repository.update;
+  t.after(() => {
+    repository.update = update;
+  });
+  let other: Promise<unknown> | undefined;
+  repository.update = async function (...args) {
+    const row = await update.apply(this, args);
+    if (!row && !other) {
+      other = outside.db!.update(shows).set({ endsAt: new Date('2027-03-14T13:00:00Z') }).where(eq(shows.id, show.showId));
+      // Either it lands before the reason is read, or it waits on this request's lock.
+      await Promise.race([other, someoneWaitsOnLock(outside.db!)]);
+    }
+    return row;
+  };
+  const refused = await call('PATCH', showUrl(show.showId), lead, { startsAt: '2027-03-14T21:30:00+09:00' });
+  repository.update = update;
+  await other;
+  const problem = expectProblem(refused, 400, 'VALIDATION_FAILED');
+  assert.deepEqual((problem.errors as { field: string }[]).map((error) => error.field), ['endsAt']);
+  const [row] = await db().select().from(shows).where(eq(shows.id, show.showId));
+  assert.deepEqual([row.startsAt?.toISOString(), row.endsAt?.toISOString()], ['2027-03-14T10:00:00.000Z', '2027-03-14T13:00:00.000Z']);
 });
 
 test('decision 16: a change waiting behind an end saved as past sees the show ended and is refused', async (t) => {

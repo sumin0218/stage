@@ -182,9 +182,9 @@ export class ShowRepository {
     return { segments: rows, appearances: cast };
   }
 
-  // The show, locked until the transaction ends, so poster changes go one at a time (R46, R47).
-  // FOR NO KEY UPDATE leaves the foreign key checks of other tables free.
-  async lockForPoster(showId: string): Promise<ShowRow | undefined> {
+  // The show, locked until the transaction ends, so show updates and poster changes go one at a time
+  // (R46–R48). FOR NO KEY UPDATE leaves the foreign key checks of other tables free.
+  async lock(showId: string): Promise<ShowRow | undefined> {
     const [row] = await this.transactions
       .executor()
       .select(columns)
@@ -194,7 +194,7 @@ export class ShowRepository {
     return row;
   }
 
-  // Call after lockForPoster.
+  // Call after lock.
   async setPoster(
     showId: string,
     values: { posterKey: string | null; posterColor: string | null; accentColor: string | null },
@@ -210,6 +210,7 @@ export class ShowRepository {
   }
 
   // Changes the sent fields if the show meets the guard and has not ended. Returns nothing otherwise.
+  // Call after lock, so the row the guard refused is the row refusal() explains.
   // A published show is changed only before its end by the request's clock (decision 16), as
   // showPhase reads it: a draft, and a published show without an end, are never ended. The stored ENDED
   // is retiring (#153).

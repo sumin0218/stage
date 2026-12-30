@@ -1,9 +1,8 @@
 // Rules for changing a show's info (UC-04, UC-40, R10, R48). No Nest, Drizzle or pg here.
 //
-// PATCH /studio/shows/{showId} is one conditional UPDATE. The guard below goes into its WHERE, so
-// a show published, rescheduled or ended while the request waited for the row is checked as it is
-// after that change (READ COMMITTED checks WHERE again on the newest row). When no row changes,
-// refusal() reads the show again and names the reason.
+// PATCH /studio/shows/{showId} locks the show, then runs one conditional UPDATE. The guard below goes
+// into its WHERE and the request's clock with it. When no row changes, refusal() names the reason from
+// the same locked row and the same clock, so the two always agree.
 import { scheduleIsValid, scheduleMessage, showPhase, type ShowPhaseName } from './show-phase.js';
 
 export type ShowStatusName = 'DRAFT' | 'PUBLISHED' | 'ENDED';
@@ -59,9 +58,7 @@ export type Refusal =
 
 const publishFields = ['startsAt', 'venueName'] as const satisfies readonly PublishField[];
 
-// Why the guarded UPDATE changed nothing, judged on the show as it is now and with the request's clock.
-// A show only moves forward (R9), a published show keeps its mode, and an ended show never starts again
-// because it takes no change, so the reason found now is one the UPDATE also met.
+// Why the guarded UPDATE changed nothing, judged on the locked show and the request's clock.
 export function refusal(
   show: { status: ShowStatusName; ticketingMode: TicketingModeName; startsAt: Date | null; endsAt: Date | null },
   patch: ShowPatch,

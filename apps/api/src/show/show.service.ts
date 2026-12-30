@@ -56,15 +56,18 @@ export class ShowService {
 
   // LEAD or OFFICER. After publishing the mode stays (R10) and the date and venue stay set; the end
   // comes after the start (R48); an ended show is not changed (decision 16). The clock is read once, so
-  // the guard and the refusal judge the same instant.
+  // the guard and the refusal judge the same instant. The row is locked first: a schedule refused now
+  // may be allowed a moment later (another request moves the end), so the reason must be read from the
+  // very row the guard saw. A publish waiting on the lock is seen once it commits.
   update(showId: string, accountId: string, patch: ShowPatch): Promise<ShowRow> {
     return this.transactions.run(async () => {
       const now = new Date();
-      const show = await this.existing(showId);
+      const show = await this.shows.lock(showId);
+      if (!show) throw new AppError('NOT_FOUND');
       await this.auth.requireShowAccess(show, accountId, ['LEAD', 'OFFICER']);
       const updated = await this.shows.update(showId, patch, updateGuard(patch, now));
       if (updated) return updated;
-      const reason = refusal(await this.existing(showId), patch, now);
+      const reason = refusal(show, patch, now);
       if (!reason) throw new Error('a guarded show update changed no row for no reason');
       const { code, ...fields } = reason;
       throw new AppError(code, fields);
@@ -117,7 +120,7 @@ export class ShowService {
   // The show whose poster changes: it exists (404), the account is its lead or an officer of its club
   // (403), and it has not ended by this server's clock (409, decision 16).
   private async posterTarget(showId: string, accountId: string, lock: boolean): Promise<ShowRow> {
-    const show = lock ? await this.shows.lockForPoster(showId) : await this.shows.find(showId);
+    const show = lock ? await this.shows.lock(showId) : await this.shows.find(showId);
     if (!show) throw new AppError('NOT_FOUND');
     await this.auth.requireShowAccess(show, accountId, ['LEAD', 'OFFICER']);
     const phase = showPhase(show, new Date());
