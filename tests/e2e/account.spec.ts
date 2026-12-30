@@ -57,11 +57,11 @@ test("UC-01: make an account with a mailed code, log out and log back in", async
 
   await page.getByLabel("이메일").fill(email);
   await page.getByLabel("비밀번호").fill("not-the-password");
-  await page.getByRole("button", { name: "로그인" }).click();
+  await page.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(alertWith(page, "이메일이나 비밀번호가 맞지 않아요.")).toBeVisible();
   await expect(page.getByLabel("이메일")).toHaveValue(email);
 
   await page.getByLabel("비밀번호").fill(password);
-  await page.getByRole("button", { name: "로그인" }).click();
+  await page.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(page.getByText("스테이지 운영진님, 반가워요!")).toBeVisible();
 });
