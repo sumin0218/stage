@@ -521,7 +521,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | #167 공개 조건 | 공개에 `endsAt`도 필요하다. `PUBLISH_REQUIREMENTS_MISSING`의 `missingFields`에 `endsAt`, 공개한 공연은 `endsAt`을 비우지 못한다 | 지금 `endsAt`이 없는 공개 공연을 채우는 방법 |
 | #155 계정 프로필 | 가입 프로필 설정, `GET`·`PATCH /studio/me/profile`(사진, 본명, 휴대전화 번호, 생년월일, 학교 소속), `Me`의 보완 필요 여부 | 항목별 필수 여부와 보관 기간, 휴대전화 소유 인증 |
 | #156 구성원 목록 | `GET /studio/clubs/{clubId}/members`의 사진 주소, 동아리 내부 소속(학교, 학과, 학번), 열 명씩 나누기, 이름 검색, 역할 필터. 아티스트 목록 `account`의 소속(나누기와 검색은 화면에서 한다) | — |
-| #157 소셜 로그인 | 카카오·Google 로그인과 계정 연결 | 도입 여부와 연결 정책 |
+| #157 소셜 로그인 | 카카오·Google 로그인과 계정 연결. 첫 공연(v0.8.0) 뒤에 다시 정한다(정할 것 21) | 연결 정책 |
 
 ## 정한 것
 
