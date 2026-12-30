@@ -19,10 +19,12 @@ ALTER TABLE "show_artists" ADD CONSTRAINT "show_artists_artist_id_club_id_fkey" 
 CREATE INDEX "show_artists_artist_id_idx" ON "show_artists" USING btree ("artist_id");--> statement-breakpoint
 -- The lineup the show page showed until now: every artist appearing on a segment of the show, in the
 -- order of the first segment it appears on, the artists of one segment by name (setlistAndPerformers).
+-- Names compare by the Korean ICU collation, as Intl.Collator('ko') did: Hangul before Latin. The
+-- database collation (en_US.utf8) would put Latin first.
 -- R17 kept appearances in the show's club; the join on club_id keeps a row that broke it out.
 INSERT INTO "show_artists" ("show_id", "club_id", "artist_id", "position")
 SELECT "show_id", "club_id", "artist_id",
-       (row_number() OVER (PARTITION BY "show_id" ORDER BY "first_position", "name", "artist_id") - 1)::integer
+       (row_number() OVER (PARTITION BY "show_id" ORDER BY "first_position", "name" COLLATE "ko-x-icu", "artist_id") - 1)::integer
 FROM (
   SELECT "segments"."show_id", "shows"."club_id", "appearances"."artist_id",
          min("segments"."position") AS "first_position", min("artists"."name") AS "name"
