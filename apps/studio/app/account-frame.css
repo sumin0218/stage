@@ -51,3 +51,11 @@
 .account-help, .account-content .form-links { margin: 14px 0 0; font-size: 14px; text-align: center; }
 .account-help summary { cursor: pointer; list-style: none; }
 .account-intro > img { display: block; }
+.account-header a > span:first-child { width: 24px; margin-right: 4px; }
+.account-header .logo { width: 92px; }
+.social-choices { padding: 16px 0; border-bottom: 1px solid #303037; }
+.social-divider { margin: 12px 0 16px; }
+.account-content .form-links a { text-decoration: none; font-weight: 550; }
+.account-content .form-links { padding: 4px 0; }
+.account-frame .account-help { background: transparent; border: 0; padding: 0; }
+.account-content .stage-form .button { background: #ffda37; font-size: 16px; font-weight: 800; }
