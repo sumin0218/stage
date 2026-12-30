@@ -288,7 +288,6 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     'putShowPoster',
     'deleteShowPoster',
     'listShowArtists',
-    'orderShowArtists',
     'assignShowArtist',
     'removeShowArtist',
     'getInventory',
@@ -314,13 +313,12 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
       .insert(artists)
       .values({ clubId, accountId: elsewhere.accountId, slug: `elsewhere-${randomBytes(3).toString('hex')}`, name: '다른 공연 아티스트' })
       .returning({ id: artists.id });
-    await db().insert(showArtists).values({ showId: otherShowId, clubId, artistId: profile!.id, position: 0 });
+    await db().insert(showArtists).values({ showId: otherShowId, clubId, artistId: profile!.id });
 
     const bodies: Record<string, object> = {
       updateShow: { name: '바꾼 이름' },
       changeShowLead: { accountId: member.accountId },
       saveCueSheet: { cueSheetVersion: 0, segments: [] },
-      orderShowArtists: { artistIds: [] },
       saveInventory: {
         capacity: 0,
         bookingOpensAt: null,

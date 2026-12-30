@@ -266,7 +266,6 @@ erDiagram
     uuid show_id PK, FK
     uuid club_id FK "공연을 연 동아리"
     uuid artist_id PK, FK
-    integer position "라인업 순서, 0부터"
     timestamptz created_at
   }
   cue_sheets {
@@ -331,7 +330,6 @@ erDiagram
 | `shows` | CHECK(`accent_color ~ '^#[0-9A-F]{6}$'`) | — |
 | `shows` | CHECK(`poster_color ~ '^#[0-9A-F]{6}$'`) | R47 |
 | `show_artists` | 기본 키(`show_id`, `artist_id`). 외래 키 (`show_id`, `club_id`) → `shows`(`id`, `club_id`)와 (`artist_id`, `club_id`) → `artists`(`id`, `club_id`)(삭제 제한). 두 외래 키가 같은 `club_id`를 써서 그 공연을 연 동아리의 아티스트만 받는다 | R7, R50 |
-| `show_artists` | CHECK(`position >= 0`). 순서에는 UNIQUE를 두지 않는다. 라인업을 바꾸는 요청이 공연 행을 잠근 뒤 0부터 다시 매긴다 | R52 |
 | `cue_sheets` (정리 대상) | CHECK(`version >= 0`) | R14 |
 | `segments` (정리 대상) | UNIQUE(`show_id`, `position`) DEFERRABLE INITIALLY DEFERRED, CHECK(`position > 0`) | R11 |
 | `segments` (정리 대상) | 부분 UNIQUE(`show_id`) WHERE `status = 'LIVE'` | R12 |
@@ -344,8 +342,8 @@ erDiagram
 
 - `ends_at`은 공연 종료 예정 시각이다(#152). 시작 예정 시각과 같거나 이르면 API가 400 `VALIDATION_FAILED`로 거부하고 CHECK가 한 번 더 막는다. 공연 진행 상태는 저장하지 않는다. 공개할 때 `ends_at`도 필요하다는 결정(정할 것 15)은 STUDIO 입력이 생긴 뒤 #167이 공개 조건 CHECK에 더한다([유스케이스 UC-40](../domain/use-cases.md#uc-40-공연-일정과-공연-진행-상태)).
 - `venue_location`은 공연 위치다(#163). 공연장 이름(`venue_name`), 오시는 길(`venue_guide`)과 따로 두고 공연 팸플릿의 "위치"에 보인다(D29). 공개 조건이 아니며 100자 제한은 API가 검사한다. 공용 공연장(#118)을 고른 공연에서 등록된 주소와 어떻게 합칠지는 #118에서 정한다.
-- `show_artists`는 공연과 아티스트 프로필을 직접 잇는다(#154). 외부 게스트도 그 동아리의 아티스트 프로필이므로 같은 테이블에 넣는다. 마이그레이션 0011이 지금의 출연에서 공연·아티스트 조합을 하나씩 옮겼고, 공연마다 처음 나온 무대 순서대로 `position`을 매겼다. 셋리스트는 #153에서 지울 때까지 출연에서 읽는다.
-- 라인업 순서 `position`은 공연마다 0부터 빈틈없다. 순서가 잠시 겹쳐도 되도록 UNIQUE를 두지 않고, 배정·빼기·순서 바꾸기가 공연 행을 `FOR NO KEY UPDATE`로 잠근 뒤 쓴다. 빈틈이 없는지는 [정합성 점검 쿼리](#정합성-점검-쿼리)로 본다(R52).
+- `show_artists`는 공연과 아티스트 프로필을 직접 잇는다(#154). 외부 게스트도 그 동아리의 아티스트 프로필이므로 같은 테이블에 넣는다. 마이그레이션 0011이 지금의 출연에서 공연·아티스트 조합을 하나씩 옮겼다. 셋리스트는 #153에서 지울 때까지 출연에서 읽는다.
+- 라인업은 순서를 저장하지 않는다. 응답이 아티스트 이름 가나다 순으로 보인다(정할 것 28, R52). 마이그레이션 0013이 라인업 순서 `position`과 그 CHECK를 지웠다. 배정과 빼기는 공연 종료 판단(정할 것 16)을 위해 공연 행을 `FOR NO KEY UPDATE`로 잠근 뒤 쓴다.
 - 라인업과 출연자 페이지의 역할 표시(예: "보컬")는 `artists.tagline`이다(정할 것 19). 30자 제한은 API가 검사한다.
 - 아티스트 역할은 저장하지 않는다. 계정에 연결된 프로필(`artists.account_id`)이 `show_artists`에 있으면 그 계정이 가진다(R53, [ADR 0011](../adr/0011-artist-role-from-lineup.md)). `show_participants`의 `ARTIST` 행은 #153에서 지울 때까지 함께 센다.
 - 아래는 정리 대상 테이블의 지금 동작이다. #153이 지울 때까지 유지한다.
@@ -650,7 +648,7 @@ erDiagram
 | 행 잠금 | 아티스트에 연결할 `club_members` 행(`FOR KEY SHARE`) | R41 |
 | 행 잠금 | 고칠 `artists` 행 | R45 |
 | 행 잠금 | 결정할 `club_applications` 행 | R44 |
-| 행 잠금 | 라인업을 바꿀 공연의 `shows` 행(`FOR NO KEY UPDATE`) | R52 |
+| 행 잠금 | 라인업을 바꿀 공연의 `shows` 행(`FOR NO KEY UPDATE`) | R50, 정할 것 16 |
 | 행 잠금 (정리 대상) | `cue_sheets` 행 | R12, R13, R15, R16, R20, R21 |
 | 행 잠금 | `inventories` 행 | R22 |
 | 행 잠금 | 초대 유형의 `ticket_allocations` 행 | R23, R24 |
@@ -745,12 +743,6 @@ FROM shows AS s
 LEFT JOIN show_participants AS p ON p.show_id = s.id AND p.role = 'LEAD'
 GROUP BY s.id
 HAVING count(p.account_id) <> 1;
-
--- R52: 라인업 순서가 공연마다 0부터 빈틈없다.
-SELECT show_id
-FROM show_artists
-GROUP BY show_id
-HAVING min(position) <> 0 OR max(position) <> count(*) - 1 OR count(DISTINCT position) <> count(*);
 
 -- R11 (정리 대상): 순번이 1부터 빈틈없다.
 SELECT show_id

@@ -1,6 +1,6 @@
 // UC-05 step 2 against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db): the show
-// lineup (D27, R50), who may read and change it, the artist role read from it (decision 18) and the
-// lock that keeps its order whole. Most tests run inside one run() that ends by throwing, so nothing is
+// lineup (D27, R50), its 가나다 order by name (decision 28, D33), who may read and change it, the artist
+// role read from it (decision 18) and the lock that puts changes of one lineup in a row. Most tests run inside one run() that ends by throwing, so nothing is
 // left behind. Races need committed rows and separate transactions: those tests delete what they made.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -82,7 +82,6 @@ interface LineupItem {
 
 const lineupUrl = (showId: string) => `/studio/shows/${showId}/artists`;
 const artistUrl = (showId: string, artistId: string) => `/studio/shows/${showId}/artists/${artistId}`;
-const orderUrl = (showId: string) => `/studio/shows/${showId}/artists/order`;
 
 async function assign(showId: string, who: Staff, artistId: string) {
   const response = await call('PUT', artistUrl(showId, artistId), who);
@@ -92,13 +91,10 @@ async function assign(showId: string, who: Staff, artistId: string) {
 
 const names = (lineup: LineupItem[]) => lineup.map(({ name }) => name);
 
-// The positions as stored, in order.
-async function positions(showId: string) {
-  const rows = await db()
-    .select({ artistId: showArtists.artistId, position: showArtists.position })
-    .from(showArtists)
-    .where(eq(showArtists.showId, showId));
-  return rows.sort((a, b) => a.position - b.position);
+// The lineup as stored: artist ids, sorted only to compare them.
+async function stored(showId: string) {
+  const rows = await db().select({ artistId: showArtists.artistId }).from(showArtists).where(eq(showArtists.showId, showId));
+  return rows.map(({ artistId }) => artistId).sort();
 }
 
 interface Stage {
@@ -150,30 +146,60 @@ async function createShow(clubId: string, president: Staff) {
   return (response.json() as { showId: string }).showId;
 }
 
-test('D27, R50: officers assign club artists and external guests last; assigning again keeps the place', async () => {
+test('D27, R50, decision 28: officers assign club artists and external guests; the lineup reads by name', async () => {
   await rolledBack(async () => {
     const s = await stage();
     assert.deepEqual((await call('GET', lineupUrl(s.showId), s.officer)).json(), []);
 
     await assign(s.showId, s.officer, s.sky);
-    await assign(s.showId, s.president, s.nare);
-    const lineup = await assign(s.showId, s.officer, s.guest);
-    assert.deepEqual(names(lineup), ['하늘 트리오', '이나래', 'DJ SO']);
+    await assign(s.showId, s.president, s.guest);
+    const lineup = await assign(s.showId, s.officer, s.nare);
+    // Not in the order they were assigned: Hangul names in 가나다 order, then Latin ones.
+    assert.deepEqual(names(lineup), ['이나래', '하늘 트리오', 'DJ SO']);
     assert.deepEqual(Object.keys(lineup[0]!).sort(), ['account', 'artistId', 'name', 'photoUrl', 'slug', 'tagline']);
     // The linked member's real name is shown to staff; a guest has no account.
     assert.deepEqual(
       lineup.map(({ tagline, account }) => [tagline, account]),
       [
-        ['재즈 밴드', null],
         ['보컬', { accountId: s.member.accountId, name: '정다온' }],
+        ['재즈 밴드', null],
         [null, null],
       ],
     );
 
     // Assigning an artist already in the lineup changes nothing.
-    assert.deepEqual(names(await assign(s.showId, s.officer, s.sky)), ['하늘 트리오', '이나래', 'DJ SO']);
-    assert.deepEqual((await positions(s.showId)).map(({ position }) => position), [0, 1, 2]);
+    assert.deepEqual(names(await assign(s.showId, s.officer, s.sky)), ['이나래', '하늘 트리오', 'DJ SO']);
+    assert.deepEqual(await stored(s.showId), [s.nare, s.sky, s.guest].sort());
     assert.deepEqual((await call('GET', lineupUrl(s.showId), s.officer)).json(), lineup);
+  });
+});
+
+test('decision 28, D33: the studio lineup and the show page list performers the same way, digits, Hangul, then Latin', async () => {
+  await rolledBack(async () => {
+    const s = await stage();
+    const profile = async (name: string, slug: string) => {
+      const [row] = await db().insert(artists).values({ clubId: s.clubId, slug, name }).returning({ id: artists.id });
+      return row!.id;
+    };
+    const tag = hex();
+    // Two profiles named 가람 go by their slugs; letters ignore case.
+    const ids = [
+      await profile('band', `b-${tag}`),
+      await profile('가람', `z-${tag}`),
+      await profile('2호선', `c-${tag}`),
+      await profile('Apple', `d-${tag}`),
+      await profile('가람', `a-${tag}`),
+      await profile('나비', `e-${tag}`),
+    ];
+    for (const artistId of ids) await assign(s.showId, s.officer, artistId);
+    const expected = [['2호선', `c-${tag}`], ['가람', `a-${tag}`], ['가람', `z-${tag}`], ['나비', `e-${tag}`], ['Apple', `d-${tag}`], ['band', `b-${tag}`]];
+
+    const lineup = (await call('GET', lineupUrl(s.showId), s.officer)).json() as LineupItem[];
+    assert.deepEqual(lineup.map(({ name, slug }) => [name, slug]), expected);
+    const page = await call('GET', `/studio/shows/${s.showId}/preview`, s.officer);
+    assert.equal(page.statusCode, 200, page.body);
+    const performers = (page.json() as { performers: { name: string; slug: string }[] }).performers;
+    assert.deepEqual(performers.map(({ name, slug }) => [name, slug]), expected);
   });
 });
 
@@ -186,74 +212,58 @@ test('R50: an artist of another club or an unknown id is NOT_FOUND; a malformed 
     expectProblem(await call('PUT', artistUrl(s.showId, 'not-a-uuid'), s.officer), 400, 'VALIDATION_FAILED');
     expectProblem(await call('PUT', artistUrl(uuidv7(), s.nare), s.officer), 404, 'NOT_FOUND');
     expectProblem(await call('GET', lineupUrl(uuidv7()), s.officer), 404, 'NOT_FOUND');
-    assert.deepEqual(await positions(s.showId), []);
+    assert.deepEqual(await stored(s.showId), []);
 
     // The composite foreign key refuses a row for another club's artist, whatever the service does.
     await assert.rejects(
-      transactions.savepoint(() => db().insert(showArtists).values({ showId: s.showId, clubId: s.clubId, artistId: other.nare, position: 0 })),
+      transactions.savepoint(() => db().insert(showArtists).values({ showId: s.showId, clubId: s.clubId, artistId: other.nare })),
       (error) => violation(error)?.constraint === 'show_artists_artist_id_club_id_fkey',
     );
   });
 });
 
-test('D27: the order is the whole lineup; LINEUP_CHANGED when it is not, VALIDATION_FAILED for duplicates', async () => {
+test('decision 28: there is no order to set; the old order route is gone', async () => {
   await rolledBack(async () => {
     const s = await stage();
-    for (const artistId of [s.nare, s.sky, s.guest]) await assign(s.showId, s.officer, artistId);
-
-    const reordered = await call('PUT', orderUrl(s.showId), s.officer, { artistIds: [s.guest, s.nare, s.sky] });
-    assert.equal(reordered.statusCode, 200, reordered.body);
-    assert.deepEqual(names(reordered.json() as LineupItem[]), ['DJ SO', '이나래', '하늘 트리오']);
-    assert.deepEqual((await positions(s.showId)).map(({ artistId }) => artistId), [s.guest, s.nare, s.sky]);
-
-    // Read before another officer assigned or took off an artist.
-    for (const artistIds of [[s.nare, s.sky], [s.guest, s.nare, s.sky, uuidv7()], []]) {
-      expectProblem(await call('PUT', orderUrl(s.showId), s.officer, { artistIds }), 409, 'LINEUP_CHANGED');
-    }
-    for (const body of [{ artistIds: [s.guest, s.guest, s.nare] }, { artistIds: ['not-a-uuid'] }, {}]) {
-      expectProblem(await call('PUT', orderUrl(s.showId), s.officer, body), 400, 'VALIDATION_FAILED');
-    }
-    assert.deepEqual((await positions(s.showId)).map(({ artistId }) => artistId), [s.guest, s.nare, s.sky]);
+    for (const artistId of [s.nare, s.sky]) await assign(s.showId, s.officer, artistId);
+    // "order" is read as an artist id now, and it is no id.
+    const refused = expectProblem(await call('PUT', `/studio/shows/${s.showId}/artists/order`, s.officer, { artistIds: [s.sky, s.nare] }), 400, 'VALIDATION_FAILED');
+    assert.ok(JSON.stringify(refused).includes('artistId'), JSON.stringify(refused));
+    assert.deepEqual(names((await call('GET', lineupUrl(s.showId), s.officer)).json() as LineupItem[]), ['이나래', '하늘 트리오']);
   });
 });
 
-test('D27: a lineup longer than 200 still reorders; the order request has no cap of its own', async () => {
+test('D33: a lineup longer than 200 comes whole in one response, by name', async () => {
   await rolledBack(async () => {
     const s = await stage();
-    // Assigning has no limit, so the order of a long lineup must still be accepted whole.
+    // Assigning has no limit and the lineup is not paged.
     const many = await db()
       .insert(artists)
-      .values(Array.from({ length: 201 }, (_, i) => ({ clubId: s.clubId, slug: `many-${i}-${hex()}`, name: `아티스트 ${i}` })))
+      .values(Array.from({ length: 201 }, (_, i) => ({ clubId: s.clubId, slug: `many-${i}-${hex()}`, name: `아티스트 ${String(200 - i).padStart(3, '0')}` })))
       .returning({ id: artists.id });
     await db()
       .insert(showArtists)
-      .values(many.map(({ id }, position) => ({ showId: s.showId, clubId: s.clubId, artistId: id, position })));
+      .values(many.map(({ id }) => ({ showId: s.showId, clubId: s.clubId, artistId: id })));
 
-    const reversed = many.map(({ id }) => id).reverse();
-    const reordered = await call('PUT', orderUrl(s.showId), s.officer, { artistIds: reversed });
-    assert.equal(reordered.statusCode, 200, reordered.body);
-    assert.equal((reordered.json() as LineupItem[]).length, 201);
-    assert.deepEqual((await positions(s.showId)).map(({ artistId }) => artistId), reversed);
+    const listed = (await call('GET', lineupUrl(s.showId), s.officer)).json() as LineupItem[];
+    assert.equal(listed.length, 201);
+    assert.deepEqual(names(listed), Array.from({ length: 201 }, (_, i) => `아티스트 ${String(i).padStart(3, '0')}`));
   });
 });
 
-test('D27: taking an artist off closes the gap; taking it off again changes nothing', async () => {
+test('D27: taking an artist off leaves the rest in name order; taking it off again changes nothing', async () => {
   await rolledBack(async () => {
     const s = await stage();
     for (const artistId of [s.nare, s.sky, s.guest]) await assign(s.showId, s.officer, artistId);
     const removed = await call('DELETE', artistUrl(s.showId, s.nare), s.officer);
     assert.equal(removed.statusCode, 200, removed.body);
     assert.deepEqual(names(removed.json() as LineupItem[]), ['하늘 트리오', 'DJ SO']);
-    assert.deepEqual(await positions(s.showId), [
-      { artistId: s.sky, position: 0 },
-      { artistId: s.guest, position: 1 },
-    ]);
+    assert.deepEqual(await stored(s.showId), [s.sky, s.guest].sort());
     const again = await call('DELETE', artistUrl(s.showId, s.nare), s.officer);
     assert.equal(again.statusCode, 200, again.body);
     assert.deepEqual(names(again.json() as LineupItem[]), ['하늘 트리오', 'DJ SO']);
-    // The next artist goes after the last one.
-    assert.deepEqual(names(await assign(s.showId, s.officer, s.nare)), ['하늘 트리오', 'DJ SO', '이나래']);
-    assert.deepEqual((await positions(s.showId)).map(({ position }) => position), [0, 1, 2]);
+    // Assigned back, it takes its place by name, not last.
+    assert.deepEqual(names(await assign(s.showId, s.officer, s.nare)), ['이나래', '하늘 트리오', 'DJ SO']);
   });
 });
 
@@ -278,13 +288,12 @@ test('Q7: show participants read the lineup; only officers change it', async () 
       for (const [method, url, payload] of [
         ['PUT', artistUrl(s.showId, s.sky), undefined],
         ['DELETE', artistUrl(s.showId, s.nare), undefined],
-        ['PUT', orderUrl(s.showId), { artistIds: [s.nare] }],
       ] as const) {
         expectProblem(await call(method, url, who, payload), 403, 'FORBIDDEN');
       }
     }
     expectProblem(await call('GET', lineupUrl(s.showId), outsider), 403, 'FORBIDDEN');
-    assert.deepEqual((await positions(s.showId)).map(({ artistId }) => artistId), [s.nare]);
+    assert.deepEqual(await stored(s.showId), [s.nare]);
   });
 });
 
@@ -300,7 +309,6 @@ test('decision 16: once the show has ended by its schedule the lineup does not c
     for (const [method, url, payload] of [
       ['PUT', artistUrl(s.showId, s.sky), undefined],
       ['DELETE', artistUrl(s.showId, s.nare), undefined],
-      ['PUT', orderUrl(s.showId), { artistIds: [s.nare] }],
     ] as const) {
       const refused = expectProblem(await call(method, url, s.officer, payload), 409, 'INVALID_SHOW_STATUS');
       assert.deepEqual([refused.showStatus, refused.showPhase], ['PUBLISHED', 'ENDED']);
@@ -398,18 +406,7 @@ async function removeCommitted() {
   }
 }
 
-// From the consistency queries in docs/architecture/erd.md, for the clubs this file made: lineups whose
-// positions are not 0, 1, 2….
-async function brokenLineups(clubIds: string[]) {
-  const result = await db().execute<{ show_id: string }>(sql`
-    SELECT show_id FROM show_artists
-    WHERE club_id IN ${clubIds}
-    GROUP BY show_id
-    HAVING min(position) <> 0 OR max(position) <> count(*) - 1 OR count(DISTINCT position) <> count(*)`);
-  return result.rows;
-}
-
-test('D27: officers changing one lineup at once keep its positions 0, 1, 2…', async (t) => {
+test('D27: officers changing one lineup at once keep each artist once, and the lineup reads the rows by name', async (t) => {
   t.after(removeCommitted);
   for (let round = 0; round < 6; round++) {
     const s = await committedStage();
@@ -426,20 +423,22 @@ test('D27: officers changing one lineup at once keep its positions 0, 1, 2…', 
       ),
     );
     assert.deepEqual(assigned.map(({ statusCode }) => statusCode), Array(7).fill(200), `round ${round}`);
-    assert.equal((await positions(s.showId)).length, 6);
+    assert.equal((await stored(s.showId)).length, 6);
 
-    // Taking two off, assigning back and reordering at once: the order is refused or lands whole.
-    const current = (await positions(s.showId)).map(({ artistId }) => artistId);
-    const [off, back, again, reorder] = await Promise.all([
-      call('DELETE', artistUrl(s.showId, current[1]!), s.officer),
-      call('DELETE', artistUrl(s.showId, current[4]!), s.president),
-      call('PUT', artistUrl(s.showId, current[1]!), s.officer),
-      call('PUT', orderUrl(s.showId), s.president, { artistIds: [...current].reverse() }),
+    // Taking two off and assigning one of them back at once: both removals and the assignment land.
+    const [off, gone, back] = await Promise.all([
+      call('DELETE', artistUrl(s.showId, s.sky), s.officer),
+      call('DELETE', artistUrl(s.showId, s.guest), s.president),
+      call('PUT', artistUrl(s.showId, s.sky), s.officer),
     ]);
-    assert.deepEqual([off.statusCode, back.statusCode, again.statusCode], [200, 200, 200], `round ${round}`);
-    assert.ok([200, 409].includes(reorder.statusCode), `round ${round}: ${reorder.body}`);
+    assert.deepEqual([off.statusCode, gone.statusCode, back.statusCode], [200, 200, 200], `round ${round}`);
+    const rows = await stored(s.showId);
+    assert.ok(rows.length === 4 || rows.length === 5, `round ${round}: ${rows.length}`);
+    assert.ok(!rows.includes(s.guest), `round ${round}`);
+    const listed = (await call('GET', lineupUrl(s.showId), s.officer)).json() as LineupItem[];
+    assert.deepEqual(listed.map(({ artistId }) => artistId).sort(), rows, `round ${round}`);
+    assert.deepEqual(names(listed), [...names(listed)].sort(new Intl.Collator('ko').compare), `round ${round}`);
   }
-  assert.deepEqual(await brokenLineups(made.clubs), []);
 });
 
 test('R7, R50: an artist deleted while it is assigned is either kept in the lineup or never lands in it', async (t) => {
@@ -452,8 +451,6 @@ test('R7, R50: an artist deleted while it is assigned is either kept in the line
     ]);
     const outcome = `${assigned.statusCode} ${deleted.statusCode}`;
     assert.ok(['200 409', '404 204'].includes(outcome), `round ${round}: ${outcome} ${assigned.body} ${deleted.body}`);
-    const lineup = (await positions(s.showId)).map(({ artistId }) => artistId);
-    assert.deepEqual(lineup, outcome === '200 409' ? [s.guest] : []);
+    assert.deepEqual(await stored(s.showId), outcome === '200 409' ? [s.guest] : []);
   }
-  assert.deepEqual(await brokenLineups(made.clubs), []);
 });

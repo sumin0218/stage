@@ -653,7 +653,7 @@ export interface paths {
         };
         /**
          * 구성원 목록
-         * @description 대표, 임원진, 부원 순이고 같은 역할 안에서는 본명 순이다. 이메일은 임원진에게만 담는다(ADR 0007).
+         * @description 요청한 구성원을 먼저, 그다음 대표, 임원진, 부원 순으로 담고 같은 역할 안에서는 본명 가나다 순이다(D43). 이메일은 임원진에게만 담는다(ADR 0007).
          */
         get: operations["listMembers"];
         put?: never;
@@ -1037,33 +1037,12 @@ export interface paths {
         };
         /**
          * 공연 아티스트 목록(라인업)
-         * @description 공연에 배정한 아티스트 프로필을 라인업 순서로 담는다. 외부 게스트도 담는다(D27, R50).
-         *     연결된 부원 계정은 이 공연의 아티스트 역할을 가진다(정할 것 18). 공연 페이지의 performers와 같은 순서다.
+         * @description 공연에 배정한 아티스트 프로필을 이름 가나다 순으로 담는다. 같은 이름이면 주소 이름 순이다. 라인업은 따로 순서를
+         *     두지 않는다(정할 것 28, D33). 외부 게스트도 담는다(D27, R50). 연결된 부원 계정은 이 공연의 아티스트 역할을
+         *     가진다(정할 것 18). 공연 페이지의 performers와 같은 순서다. 나눠 받지 않고 라인업 전체를 한 번에 담는다.
          */
         get: operations["listShowArtists"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/studio/shows/{showId}/artists/order": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * 라인업 순서 바꾸기
-         * @description 라인업 전체를 새 순서로 보낸다. 지금 라인업과 아티스트가 하나라도 다르면 그 사이 다른 임원진이 배정하거나
-         *     해제한 것이므로 409 LINEUP_CHANGED이고, 화면은 목록을 다시 불러온다. 같은 아티스트를 두 번 보내면 400이다.
-         *     공연이 끝나면(showPhase ENDED) 409 INVALID_SHOW_STATUS다(정할 것 16).
-         */
-        put: operations["orderShowArtists"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1081,8 +1060,8 @@ export interface paths {
         get?: never;
         /**
          * 공연 아티스트 배정
-         * @description 공연을 연 동아리의 아티스트 프로필을 라인업 맨 뒤에 넣는다. 외부 게스트도 동아리 가입 없이 넣는다(D27).
-         *     이미 라인업에 있으면 자리를 그대로 둔다. 다른 동아리의 아티스트와 없는 아티스트는 404다(R50).
+         * @description 공연을 연 동아리의 아티스트 프로필을 라인업에 넣는다. 외부 게스트도 동아리 가입 없이 넣는다(D27).
+         *     이미 라인업에 있으면 그대로 둔다. 다른 동아리의 아티스트와 없는 아티스트는 404다(R50).
          *     연결된 부원은 다음 요청부터 이 공연의 아티스트 역할을 가진다(정할 것 18). 공연이 끝나면 409
          *     INVALID_SHOW_STATUS다(정할 것 16).
          */
@@ -1090,7 +1069,7 @@ export interface paths {
         post?: never;
         /**
          * 공연 아티스트 해제
-         * @description 라인업에서 뺀다. 라인업에 없으면 그대로 둔다. 남은 아티스트는 순서를 유지하며 빈자리를 메운다.
+         * @description 라인업에서 뺀다. 라인업에 없으면 그대로 둔다.
          *     연결된 부원은 다음 요청부터 이 공연의 아티스트 역할이 없다. 이미 만든 초대 링크와 초대권은 그대로 유효하다.
          *     공연이 끝나면 409 INVALID_SHOW_STATUS다(정할 것 16).
          */
@@ -1309,8 +1288,8 @@ export interface paths {
         /**
          * 재고 조회
          * @description 정원, 유형별 배정량·유효 티켓 수·확보분·잔량, 출연자별 초대 한도다. 티켓 배정 설정 전이면 404다(UC-08, UC-10).
-         *     유형은 GENERAL, PERFORMER_INVITE, GUEST_INVITE, WALK_IN 순서다. 초대 한도는 라인업 순서로 라인업의 아티스트를 모두 담고(한도를 주지 않았으면 0),
-         *     그 뒤에 라인업에서 빠졌지만 한도 행이 남은 아티스트를 이름 순으로 담는다.
+         *     유형은 GENERAL, PERFORMER_INVITE, GUEST_INVITE, WALK_IN 순서다. 초대 한도는 라인업의 아티스트를 모두 이름 가나다 순으로 담고(한도를 주지 않았으면 0),
+         *     그 뒤에 라인업에서 빠졌지만 한도 행이 남은 아티스트를 이름 가나다 순으로 담는다(정할 것 28).
          *     확보분은 사용 전이고 만료 시각이 지나지 않은 초대 링크의 수이고, 잔량은 0 아래로 내려가지 않는다.
          */
         get: operations["getInventory"];
@@ -1574,7 +1553,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "LINEUP_CHANGED" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1801,7 +1780,10 @@ export interface components {
             description: string | null;
             /** @description 유의사항 */
             notice: string | null;
-            /** @description 라인업. 공연 아티스트를 배정한 순서로 담는다(D27) */
+            /**
+             * @description 출연자 목록. 공연 아티스트 전원을 이름 가나다 순으로 담고, 같은 이름이면 주소 이름 순이다(D27, D33, 정할 것 28).
+             *     나눠 받지 않는다. 한 출연자는 많아야 약 4KB(소개 1,000자와 서명한 사진 주소)다
+             */
             performers: components["schemas"]["PublicArtist"][];
             /**
              * @deprecated
@@ -2222,10 +2204,6 @@ export interface components {
             photoUrl: string | null;
             /** @description 프로필에 연결한 부원 계정. 이 계정이 이 공연의 아티스트 역할을 가진다(정할 것 18) */
             account: components["schemas"]["ArtistAccount"] | null;
-        };
-        ShowArtistOrderRequest: {
-            /** @description 라인업 전체를 새 순서로. 한 아티스트는 한 번만. 라인업 전체라서 길이에 따로 상한이 없다 */
-            artistIds: string[];
         };
         ArtistAccount: {
             /** Format: uuid */
@@ -4960,7 +4938,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 라인업 순서의 공연 아티스트 */
+            /** @description 이름 가나다 순의 공연 아티스트 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4972,45 +4950,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    orderShowArtists: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ShowArtistOrderRequest"];
-            };
-        };
-        responses: {
-            /** @description 바꾼 뒤의 라인업 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShowArtist"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description LINEUP_CHANGED, INVALID_SHOW_STATUS */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
         };
     };
     assignShowArtist: {

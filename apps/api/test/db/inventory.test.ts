@@ -99,7 +99,8 @@ interface Stage {
 }
 
 // A club with its president, an officer and a member, a draft show with free general admission whose
-// lineup is 이나래 then 하늘 트리오, and DJ SO, an artist of the club off the lineup.
+// lineup holds 하늘 트리오 and 이나래, assigned in that order, and DJ SO, an artist of the club off the
+// lineup. The lineup reads by name (decision 28), so 이나래 comes first whatever the assigning order.
 async function stage(ticketingMode: 'FREE_GENERAL_ADMISSION' | 'NONE' = 'FREE_GENERAL_ADMISSION'): Promise<Stage> {
   const president = await staff('손수민');
   const officer = await staff('임원');
@@ -125,7 +126,7 @@ async function stage(ticketingMode: 'FREE_GENERAL_ADMISSION' | 'NONE' = 'FREE_GE
   const nare = await profile('이나래');
   const sky = await profile('하늘 트리오');
   const guest = await profile('DJ SO');
-  for (const artistId of [nare, sky]) {
+  for (const artistId of [sky, nare]) {
     const assigned = await call('PUT', `/studio/shows/${showId}/artists/${artistId}`, officer);
     assert.equal(assigned.statusCode, 200, assigned.body);
   }
@@ -196,7 +197,7 @@ test('UC-08: an officer sets the inventory; the first save makes it and reading 
       ['GUEST_INVITE', 10, 0, 0, 10],
       ['WALK_IN', 10, 0, 0, 10],
     ]);
-    // In lineup order, whatever order the quotas came in.
+    // By name in 가나다 order, whatever order the artists were assigned or the quotas came in (decision 28).
     assert.deepEqual(quotasOf(saved), [
       ['이나래', 12, 0, 0, 12],
       ['하늘 트리오', 8, 0, 0, 8],

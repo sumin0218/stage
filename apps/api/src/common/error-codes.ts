@@ -41,7 +41,6 @@ export const errorCatalog = {
   CUE_SHEET_VERSION_CONFLICT: { status: 409, title: '다른 사람이 먼저 큐시트를 저장했습니다.' },
   SEGMENT_ORDER_LOCKED: { status: 409, title: '공연을 시작한 뒤에는 무대 순서를 바꾸거나 시작한 무대를 지울 수 없습니다.' },
   PERFORMER_NOT_FOUND: { status: 404, title: '이 공연에 출연하지 않는 아티스트입니다.' },
-  LINEUP_CHANGED: { status: 409, title: '그 사이 라인업이 바뀌었습니다. 다시 불러와 주세요.' },
 
   // 이미지
   IMAGE_TOO_LARGE: { status: 413, title: '이미지는 10MB까지 올릴 수 있습니다.' },

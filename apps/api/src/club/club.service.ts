@@ -46,7 +46,7 @@ export class ClubService {
   members(clubId: string, accountId: string): Promise<{ viewerRole: ClubRole; members: ClubMember[] }> {
     return this.transactions.run(async () => {
       const { role } = await this.asMember(clubId, accountId);
-      return { viewerRole: role, members: await this.auth.clubMembersOf(clubId) };
+      return { viewerRole: role, members: await this.auth.clubMembersOf(clubId, accountId) };
     });
   }
 

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ClubFacade } from '../club/club.facade.js';
+import { byPerformerName } from './domain/show-artists.js';
 import { showPhase, type ShowPhaseName } from './domain/show-phase.js';
 import type { ShowStatusName, TicketingModeName } from './domain/show-update.js';
 import { ShowArtistRepository } from './show-artist.repository.js';
@@ -48,23 +49,19 @@ export class ShowFacade {
     return { showId, clubId, status, ticketingMode, phase: showPhase(show, now) };
   }
 
-  // UC-08: the lineup in order with names, which invite quotas go to (R50), and the names of the other
-  // artists of the show's club among `others`. Ids of no artist of the club are left out.
+  // UC-08: the lineup with names, which invite quotas go to (R50), and the names of the other artists of
+  // the show's club among `others`, each by name in 가나다 order (decision 28). Ids of no artist of the
+  // club are left out.
   async performers(
     show: { showId: string; clubId: string },
     others: readonly string[] = [],
   ): Promise<{ lineup: NamedArtist[]; others: NamedArtist[] }> {
-    const order = await this.artists.lineup(show.showId);
-    const inLineup = new Set(order);
+    const lineup = await this.artists.lineup(show.showId);
+    const inLineup = new Set(lineup);
     const rest = [...new Set(others)].filter((artistId) => !inLineup.has(artistId));
-    const names = new Map(
-      (await this.clubs.lineupArtists(show.clubId, [...order, ...rest])).map(({ artistId, name }) => [artistId, name]),
-    );
-    const named = (ids: readonly string[]) =>
-      ids.flatMap((artistId) => {
-        const name = names.get(artistId);
-        return name === undefined ? [] : [{ artistId, name }];
-      });
-    return { lineup: named(order), others: named(rest) };
+    const profiles = byPerformerName(await this.clubs.lineupArtists(show.clubId, [...lineup, ...rest]));
+    const named = (keep: (artistId: string) => boolean) =>
+      profiles.flatMap(({ artistId, name }) => (keep(artistId) ? [{ artistId, name }] : []));
+    return { lineup: named((artistId) => inLineup.has(artistId)), others: named((artistId) => !inLineup.has(artistId)) };
   }
 }

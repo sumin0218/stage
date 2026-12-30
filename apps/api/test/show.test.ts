@@ -13,7 +13,7 @@ import {
   type StoredSegment,
 } from '../src/show/domain/cue-sheet.js';
 import { scheduleIsValid, showPhase } from '../src/show/domain/show-phase.js';
-import { isReorderOf, lineupOrder } from '../src/show/domain/show-artists.js';
+import { byPerformerName } from '../src/show/domain/show-artists.js';
 import { bookingInfo, lineupProfiles, pageSetlist, plannedStarts, publishRefusal } from '../src/show/domain/show-page.js';
 import { refusal, updateGuard } from '../src/show/domain/show-update.js';
 
@@ -246,33 +246,34 @@ test('the setlist follows positions and names the artists of a segment by name, 
   assert.deepEqual(Object.keys(setlist[0]!.artists[0]!).sort(), ['artistId', 'name', 'slug']);
 });
 
-test('D27: the performers are the lineup in its order; a profile the club no longer has is left out', () => {
+test('D27, D33: the performers are the whole lineup by name; a profile the club no longer has is left out', () => {
   const artist = (artistId: string, name: string) => ({ artistId, slug: artistId, name, tagline: '보컬', photoKey: null, bio: null });
   assert.deepEqual(
-    lineupProfiles(['nare', 'gone', 'sky'], [artist('sky', '하늘'), artist('nare', '나래')]).map(({ name }) => name),
+    lineupProfiles(['sky', 'gone', 'nare'], [artist('sky', '하늘'), artist('nare', '나래'), artist('other', '가람')]).map(({ name }) => name),
     ['나래', '하늘'],
   );
   assert.deepEqual(lineupProfiles([], [artist('sky', '하늘')]), []);
 });
 
-test('the lineup orders by position, then by assignment time and id; a new order names the whole lineup once', () => {
-  const at = (minute: number) => new Date(Date.UTC(2027, 2, 1, 10, minute));
+test('decision 28: the lineup reads by name in 가나다 order (digits, Hangul, then Latin, case ignored), then slug and id', () => {
+  const performer = (name: string, slug: string, artistId = slug) => ({ artistId, slug, name });
+  const lineup = [
+    performer('band', 'b'),
+    performer('하늘 트리오', 'sky'),
+    performer('가람', 'zz'),
+    performer('Apple', 'a'),
+    performer('2호선', 'line'),
+    performer('가람', 'aa'),
+    performer('가람', 'aa', '0002'),
+    performer('가람', 'aa', '0001'),
+  ];
   assert.deepEqual(
-    lineupOrder([
-      { artistId: 'c', position: 1, createdAt: at(0) },
-      { artistId: 'b', position: 0, createdAt: at(5) },
-      { artistId: 'a', position: 0, createdAt: at(5) },
-      { artistId: 'd', position: 0, createdAt: at(1) },
-    ]),
-    ['d', 'a', 'b', 'c'],
+    byPerformerName(lineup).map(({ name, slug, artistId }) => `${name} ${slug} ${artistId}`),
+    ['2호선 line line', '가람 aa 0001', '가람 aa 0002', '가람 aa aa', '가람 zz zz', '하늘 트리오 sky sky', 'Apple a a', 'band b b'],
   );
-  assert.equal(isReorderOf(['a', 'b', 'c'], ['c', 'a', 'b']), true);
-  assert.equal(isReorderOf([], []), true);
-  // An artist assigned or taken off meanwhile, a repeat, or a stranger: the lineup changed.
-  assert.equal(isReorderOf(['a', 'b', 'c'], ['a', 'b']), false);
-  assert.equal(isReorderOf(['a', 'b'], ['a', 'b', 'c']), false);
-  assert.equal(isReorderOf(['a', 'b'], ['a', 'a']), false);
-  assert.equal(isReorderOf(['a', 'b'], ['a', 'x']), false);
+  // The input is left as it was.
+  assert.equal(lineup[0]!.name, 'band');
+  assert.deepEqual(byPerformerName([]), []);
 });
 
 test('decision 18: a linked profile in the lineup gives the artist role, sorted with the stored ones and never twice', () => {

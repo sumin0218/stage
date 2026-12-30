@@ -28,8 +28,6 @@ export interface InventoryView extends InventoryRoot {
   inviteQuotas: InviteQuotaStatus[];
 }
 
-const byName = new Intl.Collator('ko').compare;
-
 // UC-08: the capacity, the allocation of each ticket type, the performers' invite quotas and the
 // booking opening of a show with free general admission. Officers of the club that runs the show set
 // them; the first save makes the inventory.
@@ -98,9 +96,9 @@ export class InventoryService {
     return show;
   }
 
-  // The lineup in order, each performer with its quota or none yet, then by name the artists taken off
-  // the lineup that still have a quota row. A save deletes such a row once it is left out and no invite
-  // link points at it.
+  // The lineup by name, each performer with its quota or none yet, then by name the artists taken off the
+  // lineup that still have a quota row (decision 28; ShowFacade.performers orders both). A save deletes
+  // such a row once it is left out and no invite link points at it.
   private async view(
     show: TicketingShow,
     root: InventoryRoot,
@@ -118,7 +116,7 @@ export class InventoryService {
     return {
       ...root,
       allocations: allocations.map((row) => ({ ...row, remaining: remaining(row.allocation, row) })),
-      inviteQuotas: [...lineup.map(status), ...[...others].sort((a, b) => byName(a.name, b.name)).map(status)],
+      inviteQuotas: [...lineup.map(status), ...others.map(status)],
     };
   }
 }

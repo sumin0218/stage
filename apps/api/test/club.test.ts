@@ -8,6 +8,7 @@ import {
   handOverRefusal,
   isOfficer,
   mayAct,
+  memberListFor,
   setRoleRefusal,
   type ClubRoleName,
 } from '../src/auth/domain/club-roles.js';
@@ -74,6 +75,18 @@ test('members list the president, then officers, then members, each by Korean na
       'MEMBER 하늘 하늘',
     ],
   );
+});
+
+test('D43: a member reads the member list starting with itself, then the president, officers and members', () => {
+  const member = (name: string, role: ClubRoleName) => ({ name, role, accountId: name });
+  const members = [member('하늘', 'MEMBER'), member('나래', 'OFFICER'), member('가람', 'MEMBER'), member('하람', 'PRESIDENT')];
+  const order = (viewer: string) => memberListFor(members, viewer).map((m) => m.name);
+  assert.deepEqual(order('하늘'), ['하늘', '하람', '나래', '가람']);
+  assert.deepEqual(order('하람'), ['하람', '나래', '가람', '하늘']);
+  assert.deepEqual(order('나래'), ['나래', '하람', '가람', '하늘']);
+  // A viewer who is not in the list leaves the order as it is; the input is not changed.
+  assert.deepEqual(order('없음'), ['하람', '나래', '가람', '하늘']);
+  assert.deepEqual(members.map((m) => m.name), ['하늘', '나래', '가람', '하람']);
 });
 
 test('slugs are lowercase words joined by single hyphens, at most 60 characters', () => {

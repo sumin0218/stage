@@ -183,23 +183,9 @@ export class ShowStudioController {
   }
 }
 
-// The whole lineup in its new order: each artist once (UC-05 step 2). No cap of its own: the list must
-// be the whole lineup, which assigning does not limit, so a cap here would leave a long lineup unorderable.
-const showArtistOrderRequest = z.object({
-  artistIds: z
-    .array(z.uuid())
-    .superRefine((ids, context) => {
-      const seen = new Set<string>();
-      ids.forEach((artistId, index) => {
-        if (seen.has(artistId)) context.addIssue({ code: 'custom', path: [index], message: '같은 아티스트가 두 번 있습니다.' });
-        seen.add(artistId);
-      });
-    }),
-});
-
 // UC-05 step 2: the show's lineup. Roles: SHOW_PARTICIPANT or OFFICER for reading it, OFFICER for
-// changing it (openapi.yaml x-stage-roles). Each change answers with the lineup as it now is. The
-// static order route is registered before the artist route so that it is never read as an id.
+// changing it (openapi.yaml x-stage-roles). Each change answers with the lineup as it now is, by name
+// (decision 28).
 @Controller('studio/shows/:showId/artists')
 export class ShowArtistStudioController {
   constructor(
@@ -210,15 +196,6 @@ export class ShowArtistStudioController {
   @Get()
   async listShowArtists(@CurrentAccount() account: SignedInAccount, @Param('showId', uuid) showId: string) {
     return this.respond(await this.artists.list(showId, account.accountId));
-  }
-
-  @Put('order')
-  async orderShowArtists(
-    @CurrentAccount() account: SignedInAccount,
-    @Param('showId', uuid) showId: string,
-    @Body(new ZodPipe(showArtistOrderRequest)) body: z.output<typeof showArtistOrderRequest>,
-  ) {
-    return this.respond(await this.artists.reorder(showId, account.accountId, body.artistIds));
   }
 
   @Put(':artistId')

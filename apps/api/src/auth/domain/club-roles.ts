@@ -37,10 +37,20 @@ export function handOverRefusal(target: ClubRoleName): RoleRefusal | undefined {
 const names = new Intl.Collator('ko');
 const rank: Record<ClubRoleName, number> = { PRESIDENT: 0, OFFICER: 1, MEMBER: 2 };
 
-// Member lists show the president, then officers, then members, each by name and then account.
-export function compareMembers(
-  a: { role: ClubRoleName; name: string; accountId: string },
-  b: { role: ClubRoleName; name: string; accountId: string },
-): number {
+interface ListedMember {
+  role: ClubRoleName;
+  name: string;
+  accountId: string;
+}
+
+// Member lists show the president, then officers, then members, each by name in 가나다 order and then
+// account.
+export function compareMembers(a: ListedMember, b: ListedMember): number {
   return rank[a.role] - rank[b.role] || names.compare(a.name, b.name) || a.accountId.localeCompare(b.accountId);
+}
+
+// D43: the member list a member reads starts with that member, then goes on like compareMembers.
+export function memberListFor<T extends ListedMember>(members: readonly T[], viewerId: string): T[] {
+  const first = (member: T) => (member.accountId === viewerId ? 0 : 1);
+  return [...members].sort((a, b) => first(a) - first(b) || compareMembers(a, b));
 }

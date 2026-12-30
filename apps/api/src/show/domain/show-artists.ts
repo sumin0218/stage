@@ -1,26 +1,27 @@
-// A show's lineup: the artist profiles assigned to it, in order (D27, R50). No Nest, Drizzle or pg here.
+// A show's lineup: the artist profiles assigned to it (D27, R50). No Nest, Drizzle or pg here.
+//
+// The lineup keeps no order of its own (decision 28). Audiences and the studio both see it by name in
+// 가나다 order (D33): ICU's Korean collation puts digits first, then Hangul, then Latin letters, and
+// ignores case. Two profiles with the same name go by their slug, which is unique in a club, so the order
+// is total and every response lists the same lineup the same way.
 
-export interface LineupRow {
+export interface NamedPerformer {
   artistId: string;
-  position: number;
-  createdAt: Date;
+  slug: string;
+  name: string;
 }
 
-// The lineup order: by position, then by when the artist was assigned, then by id. The show service
-// keeps positions 0, 1, 2…; the tie-breakers only make the order total.
-export function lineupOrder(rows: readonly LineupRow[]): string[] {
-  return [...rows]
-    .sort(
-      (a, b) =>
-        a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime() || a.artistId.localeCompare(b.artistId),
-    )
-    .map((row) => row.artistId);
+const names = new Intl.Collator('ko');
+
+export function comparePerformers(a: NamedPerformer, b: NamedPerformer): number {
+  return names.compare(a.name, b.name) || compareText(a.slug, b.slug) || compareText(a.artistId, b.artistId);
 }
 
-// A new order names every artist of the lineup once and no other. Anything else means the lineup
-// changed since the client read it (LINEUP_CHANGED).
-export function isReorderOf(current: readonly string[], requested: readonly string[]): boolean {
-  const wanted = new Set(requested);
-  return wanted.size === requested.length && requested.length === current.length && current.every((id) => wanted.has(id));
+export function byPerformerName<T extends NamedPerformer>(performers: readonly T[]): T[] {
+  return [...performers].sort(comparePerformers);
 }
 
+function compareText(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
