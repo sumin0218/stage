@@ -64,6 +64,20 @@
       "when": 1798542944374,
       "tag": "0008_images",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798606811312,
+      "tag": "0009_show_ends_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798609708706,
+      "tag": "0010_show_venue_location",
+      "breakpoints": true
     }
   ]
 }

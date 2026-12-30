@@ -6,6 +6,7 @@ import { TransactionService } from '../database/transaction.service.js';
 import { prepareImage, samplePixels } from '../storage/image.js';
 import { ImageUploads } from '../storage/image-uploads.js';
 import { accentAfterPoster, accentAfterPosterRemoved, posterColorOf } from './domain/poster-color.js';
+import { showPhase } from './domain/show-phase.js';
 import { publishRefusal } from './domain/show-page.js';
 import { refusal, updateGuard, type ShowPatch } from './domain/show-update.js';
 import { ShowRepository, type NewShow, type ShowRow } from './show.repository.js';
@@ -53,15 +54,20 @@ export class ShowService {
     });
   }
 
-  // LEAD or OFFICER. After publishing the mode stays (R10) and the date and venue stay set; an ended
-  // show is not changed.
+  // LEAD or OFFICER. After publishing the mode stays (R10) and the date and venue stay set; the end
+  // comes after the start (R48); an ended show is not changed (decision 16). The clock is read once, so
+  // the guard and the refusal judge the same instant. The row is locked first: a schedule refused now
+  // may be allowed a moment later (another request moves the end), so the reason must be read from the
+  // very row the guard saw. A publish waiting on the lock is seen once it commits.
   update(showId: string, accountId: string, patch: ShowPatch): Promise<ShowRow> {
     return this.transactions.run(async () => {
-      const show = await this.existing(showId);
+      const now = new Date();
+      const show = await this.shows.lock(showId);
+      if (!show) throw new AppError('NOT_FOUND');
       await this.auth.requireShowAccess(show, accountId, ['LEAD', 'OFFICER']);
-      const updated = await this.shows.update(showId, patch, updateGuard(patch));
+      const updated = await this.shows.update(showId, patch, updateGuard(patch, now));
       if (updated) return updated;
-      const reason = refusal(await this.existing(showId), patch);
+      const reason = refusal(show, patch, now);
       if (!reason) throw new Error('a guarded show update changed no row for no reason');
       const { code, ...fields } = reason;
       throw new AppError(code, fields);
@@ -112,12 +118,13 @@ export class ShowService {
   }
 
   // The show whose poster changes: it exists (404), the account is its lead or an officer of its club
-  // (403), and it has not ended (409).
+  // (403), and it has not ended by this server's clock (409, decision 16).
   private async posterTarget(showId: string, accountId: string, lock: boolean): Promise<ShowRow> {
-    const show = lock ? await this.shows.lockForPoster(showId) : await this.shows.find(showId);
+    const show = lock ? await this.shows.lock(showId) : await this.shows.find(showId);
     if (!show) throw new AppError('NOT_FOUND');
     await this.auth.requireShowAccess(show, accountId, ['LEAD', 'OFFICER']);
-    if (show.status === 'ENDED') throw new AppError('INVALID_SHOW_STATUS', { showStatus: show.status });
+    const phase = showPhase(show, new Date());
+    if (phase === 'ENDED') throw new AppError('INVALID_SHOW_STATUS', { showStatus: show.status, showPhase: phase });
     return show;
   }
 

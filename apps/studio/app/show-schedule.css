@@ -1,0 +1,41 @@
+.show-schedule {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+  width: 100%;
+  max-width: 443px;
+  border-top: 1px solid #303037;
+  border-bottom: 1px solid #303037;
+  padding: 36px 0 22px;
+  margin: 0;
+}
+
+.show-schedule h2 {
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 800;
+  margin: 0;
+}
+
+.show-schedule .field {
+  gap: 7px;
+}
+
+.show-schedule .field label {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.show-schedule .field input {
+  min-width: 0;
+  height: 49px;
+  min-height: 49px;
+  padding-inline: 13px;
+  font-size: 15px;
+  border-color: #38383e;
+}
+
+.show-schedule-confirm {
+  grid-column: 1 / -1;
+}

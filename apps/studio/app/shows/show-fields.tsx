@@ -9,6 +9,7 @@ import { Choices, Field } from "../form-parts";
 export interface ShowFieldValues {
   name: string;
   startsAt: string;
+  endsAt: string;
   venueName: string;
   ticketingMode: string;
 }
@@ -42,11 +43,17 @@ export function ShowFields({
         defaultValue={value("name")} error={state.fields?.name}
       />
       {children}
-      <Field
-        label="일시" optional={!published} name="startsAt" type="datetime-local" required={published}
-        hint={published ? "한국 시간이에요. 공개한 공연은 일시를 비울 수 없어요." : "한국 시간이에요. 공개하기 전까지 비워 둘 수 있어요."}
-        defaultValue={value("startsAt")} error={state.fields?.startsAt}
-      />
+      <section className="show-schedule" aria-label="공연 일정">
+        <h2>공연 일정</h2>
+        <Field
+          label="공연 시작 예정" name="startsAt" type="datetime-local" required={published}
+          defaultValue={value("startsAt")} error={state.fields?.startsAt}
+        />
+        <Field
+          label="공연 종료 예정" name="endsAt" type="datetime-local"
+          defaultValue={value("endsAt")} error={state.fields?.endsAt}
+        />
+      </section>
       <Field
         label="공연장" optional={!published} name="venueName" required={published} maxLength={100}
         hint={published ? "공개한 공연은 공연장을 비울 수 없어요." : "공개하기 전까지 비워 둘 수 있어요."}
