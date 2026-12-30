@@ -11,7 +11,9 @@ export interface NamedPerformer {
   name: string;
 }
 
-const names = new Intl.Collator('ko');
+// sensitivity 'accent' makes letters that differ only in case equal, so the slug decides between them
+// (R52). The default compares case as a last step.
+const names = new Intl.Collator('ko', { sensitivity: 'accent' });
 
 export function comparePerformers(a: NamedPerformer, b: NamedPerformer): number {
   return names.compare(a.name, b.name) || compareText(a.slug, b.slug) || compareText(a.artistId, b.artistId);

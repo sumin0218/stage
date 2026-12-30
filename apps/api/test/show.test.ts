@@ -276,6 +276,14 @@ test('decision 28: the lineup reads by name in 가나다 order (digits, Hangul, 
   assert.deepEqual(byPerformerName([]), []);
 });
 
+test('R52: names that differ only in case are the same name, so the slug decides', () => {
+  const performer = (name: string, slug: string) => ({ artistId: slug, slug, name });
+  assert.deepEqual(
+    byPerformerName([performer('apple', 'z'), performer('APPLE', 'm'), performer('Apple', 'a')]).map(({ slug }) => slug),
+    ['a', 'm', 'z'],
+  );
+});
+
 test('decision 18: a linked profile in the lineup gives the artist role, sorted with the stored ones and never twice', () => {
   assert.deepEqual(withLineupRole([], true), ['ARTIST']);
   assert.deepEqual(withLineupRole(['STAFF', 'LEAD'], true), ['LEAD', 'STAFF', 'ARTIST']);
