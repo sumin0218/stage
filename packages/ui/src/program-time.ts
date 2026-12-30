@@ -21,5 +21,5 @@ export function formatProgramSchedule(startsAt: string, endsAt: string | null | 
   const start = parts(startsAt);
   if (!endsAt) return `${start.date} ${start.time}`;
   const end = parts(endsAt);
-  return `${start.date} ${start.time}–${start.dayKey === end.dayKey ? end.time : `${end.dayKey} ${end.time}`}`;
+  return `${start.date} ${start.time}–${start.dayKey === end.dayKey ? end.time : `${end.date} ${end.time}`}`;
 }

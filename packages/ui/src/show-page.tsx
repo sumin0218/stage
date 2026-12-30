@@ -36,8 +36,10 @@ export function ShowPageView({ page, formatTime, tools }: {
   const booking = page.booking
     ? `${bookingNames[page.booking.status]}${page.booking.status === "NOT_OPEN" && page.booking.opensAt ? ` · ${formatTime(page.booking.opensAt)}부터` : ""}`
     : "티켓 없이 선착순 입장해요.";
+  // Drawn on the server for each request (the audience page and the studio preview are dynamic).
+  const renderedAt = Date.now();
   return (
-    <ProgramPhaseProvider key={`${page.showId}/${page.phase}/${page.startsAt}/${page.endsAt}`} phase={page.phase ?? null} startsAt={page.startsAt} endsAt={page.endsAt ?? null}>
+    <ProgramPhaseProvider key={`${page.showId}/${page.phase}/${page.startsAt}/${page.endsAt}`} phase={page.phase ?? null} startsAt={page.startsAt} endsAt={page.endsAt ?? null} renderedAt={renderedAt}>
       <article className={`show-page program-page tone-${look.tone}`} aria-labelledby="show-page-name">
         <div className="program-poster">
           {page.posterUrl && <img className="program-backdrop" src={page.posterUrl} alt="" aria-hidden="true" />}

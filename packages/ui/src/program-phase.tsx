@@ -11,11 +11,14 @@ const phaseLabels: Record<ProgramPhase, string> = {
 const PhaseContext = createContext<ProgramPhase | null>(null);
 
 export function ProgramPhaseProvider({
-  phase, startsAt, endsAt, children,
+  phase, startsAt, endsAt, renderedAt, children,
 }: {
   phase: ProgramPhase | null;
   startsAt: string | null;
   endsAt: string | null;
+  // When the server drew the page, in epoch milliseconds. `phase` was worked out on the server's
+  // clock, so the boundaries are timed on that clock too, whatever the device clock says.
+  renderedAt: number;
   children: ReactNode;
 }) {
   const [current, setCurrent] = useState(phase);
@@ -24,11 +27,15 @@ export function ProgramPhaseProvider({
     if (!phase || phase === "ENDED") return;
     const start = startsAt ? Date.parse(startsAt) : Infinity;
     const end = endsAt ? Date.parse(endsAt) : Infinity;
+    // The device clock may be set wrong. Measured on mount, this gap holds that error plus the
+    // moments between drawing and showing the page, so a change can come that much late but never
+    // before the server's clock reaches the boundary.
+    const skew = renderedAt - Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     function update() {
       clearTimeout(timer);
-      const now = Date.now();
+      const now = Date.now() + skew;
       const next = now >= end ? "ENDED" : now >= start ? "IN_PROGRESS" : phase;
       setCurrent(next);
       const boundary = next === "SCHEDULED" ? start : next === "IN_PROGRESS" ? end : Infinity;
@@ -43,7 +50,7 @@ export function ProgramPhaseProvider({
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [phase, startsAt, endsAt]);
+  }, [phase, startsAt, endsAt, renderedAt]);
 
   return <PhaseContext.Provider value={current}>{children}</PhaseContext.Provider>;
 }
