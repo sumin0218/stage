@@ -223,6 +223,7 @@ const pageKeys = [
   'theme',
   'ticketingMode',
   'venueGuide',
+  'venueLocation',
   'venueName',
 ];
 
@@ -245,6 +246,7 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
     await give(showId, president, crew, 'STAFF');
     await give(showId, president, artist, 'ARTIST');
     const page = {
+      venueLocation: '스테이지대학교 학생회관 2층',
       venueGuide: '정문에서 오른쪽',
       theme: 'UNDERGROUND',
       accentColor: '#FF4D8D',

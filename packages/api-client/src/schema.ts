@@ -1652,6 +1652,8 @@ export interface components {
             phase: (string & components["schemas"]["ShowPhase"]) | null;
             /** @description 공연장. 공개한 공연에는 늘 있다 */
             venueName: string | null;
+            /** @description 공연 위치. 주소나 건물·층 안내(D29). 적지 않았으면 null이고 팸플릿은 위치 행을 보이지 않는다 */
+            venueLocation: string | null;
             /**
              * Format: uri
              * @description 포스터의 서명된 주소. 두 시간 뒤 만료되므로 한 시간보다 오래 캐시하지 않는다
@@ -2138,6 +2140,8 @@ export interface components {
              */
             endsAt?: string;
             venueName?: string;
+            /** @description 공연 위치. 주소나 건물·층 안내(예 스테이지대학교 학생회관 2층). 빈 문자열은 null로 저장한다. 공개 조건이 아니다 */
+            venueLocation?: string;
             /**
              * Format: uuid
              * @description 공연 대표로 정할 그 동아리 구성원. 보내지 않으면 만든 대표다
@@ -2156,6 +2160,8 @@ export interface components {
              */
             endsAt?: string | null;
             venueName?: string | null;
+            /** @description 공연 위치. null이나 빈 문자열은 비운다. 공개한 뒤에도 비울 수 있다 */
+            venueLocation?: string | null;
             venueGuide?: string | null;
             theme?: components["schemas"]["ShowTheme"];
             accentColor?: (string & components["schemas"]["AccentColor"]) | null;
@@ -2181,6 +2187,8 @@ export interface components {
             /** @description 응답을 만든 API 서버의 시각으로 계산한 공연 진행 상태(R49). 작성 중인 공연이면 null */
             phase: (string & components["schemas"]["ShowPhase"]) | null;
             venueName: string | null;
+            /** @description 공연 위치. 주소나 건물·층 안내(D29) */
+            venueLocation: string | null;
             venueGuide: string | null;
             /**
              * Format: uri
