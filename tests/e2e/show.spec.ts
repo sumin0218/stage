@@ -26,7 +26,8 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await expect(page.getByRole("heading", { name: "공연 만들기" })).toBeVisible();
   await page.getByLabel("공연 이름").fill("봄 정기공연");
   await page.getByLabel("공연 주소").fill(showSlug.toUpperCase());
-  await page.getByLabel("일시 (선택)").fill("2027-03-14T19:00");
+  await page.getByLabel("공연 시작 예정").fill("2027-03-14T19:00");
+  await page.getByLabel("공연 종료 예정").fill("2027-03-14T20:00");
   await page.getByLabel("공연장 (선택)").fill("학생회관 대강당");
   await page.getByRole("radio", { name: /무료 티켓 공연/ }).check();
   await noSideScroll(page);
@@ -39,6 +40,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await expect(page.getByText("작성 중", { exact: true })).toBeVisible();
   await expect(page.getByText("공연 대표", { exact: true })).toBeVisible();
   await expect(facts).toContainText("2027년 3월 14일");
+  await expect(facts).toContainText("오후 8:00");
   await expect(facts).toContainText("학생회관 대강당");
   await expect(facts).toContainText("무료 티켓 공연");
   await expect(facts).toContainText(showSlug);
@@ -49,13 +51,17 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await page.locator("summary#edit-info").click();
   const saveInfo = page.getByRole("region", { name: "기본 정보 수정" }).getByRole("button", { name: "저장" });
   await page.getByLabel("공연 이름").fill("봄 정기공연 2027");
+  await page.getByLabel("공연 종료 예정").fill("2027-03-14T19:00");
+  await saveInfo.click();
+  await expect(page.getByText("종료 예정 시각은 시작 예정 시각보다 늦어야 합니다.")).toBeVisible();
+  await page.getByLabel("공연 종료 예정").fill("2027-03-14T20:00");
   await page.getByRole("radio", { name: /티켓 없는 공연/ }).check();
   await saveInfo.click();
   await expect(page.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "봄 정기공연 2027" })).toBeVisible();
   await expect(facts).toContainText("티켓 없는 공연");
   await expect(page.getByLabel("공연 이름")).toHaveValue("봄 정기공연 2027");
-  await expect(page.getByLabel("일시 (선택)")).toHaveValue("2027-03-14T19:00");
+  await expect(page.getByLabel("공연 시작 예정")).toHaveValue("2027-03-14T19:00");
   await expect(page.getByRole("radio", { name: /티켓 없는 공연/ })).toBeChecked();
 
   // The date field holds minutes only. A time set through the API to the millisecond stays as it
@@ -66,7 +72,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   expect(precise.status).toBe(200);
   await page.reload();
   await page.locator("summary#edit-info").click();
-  await expect(page.getByLabel("일시 (선택)")).toHaveValue("2027-03-14T19:00");
+  await expect(page.getByLabel("공연 시작 예정")).toHaveValue("2027-03-14T19:00");
   await page.getByLabel("공연장 (선택)").fill("소극장");
   await saveInfo.click();
   await expect(facts).toContainText("소극장");

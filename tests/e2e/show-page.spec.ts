@@ -76,7 +76,8 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await page.goto(showUrl);
   await page.locator("summary#edit-info").click();
   const info = page.getByRole("region", { name: "기본 정보 수정" });
-  await info.getByLabel("일시 (선택)").fill("2027-07-10T18:30");
+  await info.getByLabel("공연 시작 예정").fill("2027-07-10T18:30");
+  await info.getByLabel("공연 종료 예정").fill("2027-07-10T20:30");
   await info.getByLabel("공연장 (선택)").fill("학생회관 소극장");
   await info.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();

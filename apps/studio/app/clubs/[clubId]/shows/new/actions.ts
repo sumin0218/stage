@@ -10,7 +10,8 @@ import { commonFailure, text, unexpected, type FormState } from "../../../../../
 const fieldNames = {
   name: "공연 이름을 100자까지 적어 주세요.",
   slug: "영문 소문자와 숫자를 하이픈(-)으로 이어 60자까지 적어 주세요.",
-  startsAt: "일시를 확인해 주세요.",
+  startsAt: "시작 예정 시각을 확인해 주세요.",
+  endsAt: "종료 예정 시각은 시작 예정 시각보다 늦어야 합니다.",
   venueName: "공연장을 100자까지 적어 주세요.",
   ticketingMode: "예매 방식을 골라 주세요.",
   leadAccountId: "공연 대표를 골라 주세요.",
@@ -23,6 +24,7 @@ export async function createShow(clubId: string, _previous: FormState, form: For
     name: text(form, "name"),
     slug: text(form, "slug"),
     startsAt: text(form, "startsAt"),
+    endsAt: text(form, "endsAt"),
     venueName: text(form, "venueName"),
     ticketingMode: text(form, "ticketingMode"),
     leadAccountId: text(form, "leadAccountId"),
@@ -33,6 +35,7 @@ export async function createShow(clubId: string, _previous: FormState, form: For
     name: values.name,
     ticketingMode: values.ticketingMode,
     startsAt: fromLocalInput(values.startsAt) ?? undefined,
+    endsAt: fromLocalInput(values.endsAt) ?? undefined,
     venueName: values.venueName.trim() || undefined,
     leadAccountId: values.leadAccountId || undefined,
   };
