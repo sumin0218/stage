@@ -47,7 +47,7 @@ export interface paths {
         };
         /**
          * 공연 페이지
-         * @description 공개되었거나 종료된 공연만 연다. 작성 중인 공연은 404다(UC-22).
+         * @description 공개한 공연만 연다. 공연 종료가 된 뒤에도 열린다. 작성 중인 공연은 404다(UC-22).
          */
         get: operations["getShowPage"];
         put?: never;
@@ -946,7 +946,11 @@ export interface paths {
         head?: never;
         /**
          * 공연 정보와 공연 페이지 설정 수정
-         * @description 보낸 필드만 바꾼다. 공개한 뒤에는 예매 방식을 바꾸지 않고(R10) 일시와 공연장을 비우지 않는다. 종료된 공연은 고치지 않는다.
+         * @description 보낸 필드만 바꾼다. 공개한 뒤에는 예매 방식을 바꾸지 않고(R10) 공연 일정과 공연장을 비우지 않는다.
+         *     종료 예정 시각은 시작 예정 시각보다 늦어야 하고, 한쪽만 보내면 저장된 다른 쪽과 비교한다(R48).
+         *     공개한 공연은 공연 진행 상태가 ENDED가 되면(종료 예정 시각 정각부터) 고치지 않는다(정할 것 16). 409
+         *     INVALID_SHOW_STATUS에 showPhase가 ENDED로 온다. 종료 예정 시각을 지금보다 이르게 저장하면 그때부터
+         *     공연 종료다. 작성 중인 공연은 지난 일정이어도 고친다.
          */
         patch: operations["updateShow"];
         trace?: never;
@@ -962,13 +966,13 @@ export interface paths {
         /**
          * 포스터 올리기
          * @description 포스터 색(posterColor)을 함께 고른다. 포인트 컬러가 비었거나 이전 포스터 색과 같으면 accentColor도
-         *     새 포스터 색으로 바꾸고, 무채색 포스터면 둘 다 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+         *     새 포스터 색으로 바꾸고, 무채색 포스터면 둘 다 비운다(R47). 공연 종료가 된 공연은 INVALID_SHOW_STATUS다.
          */
         put: operations["putShowPoster"];
         post?: never;
         /**
          * 포스터 지우기
-         * @description 포스터가 없어도 200이다. 포스터 색을 비우고, 포인트 컬러가 포스터 색과 같았으면(자동) 그것도 비운다(R47). 종료된 공연은 INVALID_SHOW_STATUS다.
+         * @description 포스터가 없어도 200이다. 포스터 색을 비우고, 포인트 컬러가 포스터 색과 같았으면(자동) 그것도 비운다(R47). 공연 종료가 된 공연은 INVALID_SHOW_STATUS다.
          */
         delete: operations["deleteShowPoster"];
         options?: never;
@@ -1007,7 +1011,9 @@ export interface paths {
         put?: never;
         /**
          * 공개
-         * @description 공연 페이지와 출연자 페이지를 연다. 예매 방식이 고정된다(UC-07, R9, R10).
+         * @description 공연 페이지와 출연자 페이지를 연다. 예매 방식이 고정된다(UC-07, R9, R10). 시작 예정 시각과 공연장이
+         *     있어야 하고, 빠진 것은 422 PUBLISH_REQUIREMENTS_MISSING의 missingFields로 온다. 종료 예정 시각은
+         *     STUDIO가 그 입력을 갖춘 뒤 공개 조건에 더한다(정할 것 15, #167).
          */
         post: operations["publishShow"];
         delete?: never;
@@ -1489,6 +1495,8 @@ export interface components {
             bookingOpensAt?: string | null;
             /** @description INVALID_SHOW_STATUS. 지금 공연 상태 */
             showStatus?: components["schemas"]["ShowStatus"];
+            /** @description INVALID_SHOW_STATUS. 공연 일정 때문에 거부했을 때 지금 공연 진행 상태 */
+            showPhase?: (string & components["schemas"]["ShowPhase"]) | null;
         };
         /** @description 운영 API의 오류. Problem에 운영 화면이 쓰는 필드를 더했다 */
         StudioProblem: components["schemas"]["Problem"] & {
@@ -1520,12 +1528,12 @@ export interface components {
             live?: components["schemas"]["StudioLiveStatus"];
         };
         /**
-         * @description 저장하는 공연 상태. `ENDED`는 정리 대상이다(#152 뒤 #153에서 지운다). 공연이 끝났는지는 `ShowPhase`로 본다
+         * @description 저장하는 공연 상태. `ENDED`는 정리 대상이다(#153에서 지운다). 공연이 끝났는지는 `ShowPhase`로 본다
          * @enum {string}
          */
         ShowStatus: "DRAFT" | "PUBLISHED" | "ENDED";
         /**
-         * @description (계획, #152) 공연 진행 상태. 저장하지 않고 응답할 때 공연 일정으로 계산한다(R49).
+         * @description 공연 진행 상태. 저장하지 않고 응답할 때 공연 일정으로 계산한다(R49).
          *     반열린 구간 [startsAt, endsAt)을 UTC 시각으로 비교한다. 시작 전은 SCHEDULED, 시작 정각부터
          *     종료 정각 전까지 IN_PROGRESS, 종료 정각부터 ENDED다. 작성 중인 공연에는 없다(null).
          * @enum {string}
@@ -1581,7 +1589,7 @@ export interface components {
          */
         ClubApplicationStatus: "PENDING" | "APPROVED" | "REJECTED";
         /**
-         * @description NOT_OPEN 오픈 전, OPEN 예매 중, SOLD_OUT 매진, CLOSED 마감(종료된 공연)
+         * @description NOT_OPEN 오픈 전, OPEN 예매 중, SOLD_OUT 매진, CLOSED 마감(공연 진행 상태가 ENDED)
          * @enum {string}
          */
         BookingStatus: "NOT_OPEN" | "OPEN" | "SOLD_OUT" | "CLOSED";
@@ -1632,16 +1640,16 @@ export interface components {
             status: components["schemas"]["ShowStatus"];
             /**
              * Format: date-time
-             * @description 공연 시작 시각. 공개한 공연에는 늘 있다
+             * @description 공연 시작 예정 시각. 공개한 공연에는 늘 있다
              */
             startsAt: string | null;
             /**
              * Format: date-time
-             * @description (계획, #152) 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48)
+             * @description 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48). 정하지 않았으면 null이고, 그 공연은 공연 종료가 되지 않는다
              */
-            endsAt?: string | null;
-            /** @description (계획, #152) 공연 진행 상태. 작성 중인 공연이면 null */
-            phase?: (string & components["schemas"]["ShowPhase"]) | null;
+            endsAt: string | null;
+            /** @description 응답을 만든 API 서버의 시각으로 계산한 공연 진행 상태(R49). 작성 중인 공연(미리보기)이면 null */
+            phase: (string & components["schemas"]["ShowPhase"]) | null;
             /** @description 공연장. 공개한 공연에는 늘 있다 */
             venueName: string | null;
             /**
@@ -1897,11 +1905,11 @@ export interface components {
             startsAt: string | null;
             /**
              * Format: date-time
-             * @description (계획, #152) 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48)
+             * @description 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48). 정하지 않았으면 null이고, 그 공연은 공연 종료가 되지 않는다
              */
-            endsAt?: string | null;
-            /** @description (계획, #152) 공연 진행 상태. 작성 중인 공연이면 null */
-            phase?: (string & components["schemas"]["ShowPhase"]) | null;
+            endsAt: string | null;
+            /** @description 응답을 만든 API 서버의 시각으로 계산한 공연 진행 상태(R49). 작성 중인 공연이면 null */
+            phase: (string & components["schemas"]["ShowPhase"]) | null;
             ticketingMode: components["schemas"]["TicketingMode"];
             venueName: string | null;
             /** @description 포인트 컬러. 공연 카드의 색을 정한다 */
@@ -2126,7 +2134,7 @@ export interface components {
             startsAt?: string;
             /**
              * Format: date-time
-             * @description (계획, #152) 공연 종료 예정 시각. startsAt보다 늦어야 한다. 같거나 이르면 400 VALIDATION_FAILED(endsAt)
+             * @description 공연 종료 예정 시각. 오프셋이 있는 ISO 8601. startsAt과 함께 보내면 startsAt보다 늦어야 한다. 같거나 이르면 400 VALIDATION_FAILED(endsAt)
              */
             endsAt?: string;
             venueName?: string;
@@ -2144,7 +2152,7 @@ export interface components {
             startsAt?: string | null;
             /**
              * Format: date-time
-             * @description (계획, #152) 공연 종료 예정 시각. 저장된 값과 합쳐 startsAt보다 늦어야 한다. 시작만 바꿔도 검사한다
+             * @description 공연 종료 예정 시각. 저장된 값과 합쳐 startsAt보다 늦어야 한다. 시작만 바꿔도 검사한다. 같거나 이르면 400 VALIDATION_FAILED(endsAt)
              */
             endsAt?: string | null;
             venueName?: string | null;
@@ -2167,11 +2175,11 @@ export interface components {
             startsAt: string | null;
             /**
              * Format: date-time
-             * @description (계획, #152) 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48)
+             * @description 공연 종료 예정 시각. 시작 예정 시각보다 늦다(R48). 정하지 않았으면 null이고, 그 공연은 공연 종료가 되지 않는다
              */
-            endsAt?: string | null;
-            /** @description (계획, #152) 공연 진행 상태. 작성 중인 공연이면 null */
-            phase?: (string & components["schemas"]["ShowPhase"]) | null;
+            endsAt: string | null;
+            /** @description 응답을 만든 API 서버의 시각으로 계산한 공연 진행 상태(R49). 작성 중인 공연이면 null */
+            phase: (string & components["schemas"]["ShowPhase"]) | null;
             venueName: string | null;
             venueGuide: string | null;
             /**
