@@ -34,6 +34,8 @@ export const shows = pgTable(
     // Planned end of the show (R48). The show phase is computed from the two, never stored (R49).
     endsAt: timestamptz(),
     venueName: text(),
+    // The address or the building and floor, shown as 위치 on the show pamphlet (D29). Not needed to publish.
+    venueLocation: text(),
     venueGuide: text(),
     posterKey: text(),
     // The color taken from the poster (R47). Cleared with the poster.

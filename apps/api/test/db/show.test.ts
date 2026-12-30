@@ -105,6 +105,7 @@ interface StudioShow {
   endsAt: string | null;
   phase: string | null;
   venueName: string | null;
+  venueLocation: string | null;
   venueGuide: string | null;
   posterUrl: string | null;
   theme: string;
@@ -187,6 +188,7 @@ test('UC-04: the president makes a draft show with an empty cue sheet and become
         endsAt: null,
         phase: null,
         venueName: '학생회관 대강당',
+        venueLocation: null,
         venueGuide: null,
         posterUrl: null,
         posterColor: null,
@@ -463,6 +465,38 @@ test('R10: after publishing the mode is locked and the date and venue stay; an e
   });
 });
 
+test('D29: the venue location is set, changed and cleared, at most 100 characters, also after publishing', async () => {
+  await rolledBack(async () => {
+    const lead = await staff('가람');
+    const clubId = await club(lead);
+    const location = '스테이지대학교 학생회관 2층';
+    // Spaces around it are dropped; making a show stores it.
+    const show = await createShow(clubId, lead, { venueName: '대강당', venueLocation: `  ${location}  ` });
+    assert.equal(show.venueLocation, location);
+    const [row] = await db().select({ venueLocation: shows.venueLocation }).from(shows).where(eq(shows.id, show.showId));
+    assert.equal(row.venueLocation, location);
+
+    // 100 characters are taken, 101 are refused on the field.
+    const long = '가'.repeat(100);
+    const kept = await call('PATCH', showUrl(show.showId), lead, { venueLocation: long });
+    assert.deepEqual([kept.statusCode, (kept.json() as StudioShow).venueLocation], [200, long]);
+    for (const payload of [{ venueLocation: `${long}가` }, { venueLocation: 12 }]) {
+      const refused = expectProblem(await call('PATCH', showUrl(show.showId), lead, payload), 400, 'VALIDATION_FAILED');
+      assert.deepEqual((refused.errors as { field: string }[]).map((error) => error.field), ['venueLocation']);
+    }
+    const tooLong = { slug: `show-${hex()}`, name: '정기공연', ticketingMode: 'NONE', venueLocation: `${long}가` };
+    expectProblem(await call('POST', showsUrl(clubId), lead, tooLong), 400, 'VALIDATION_FAILED');
+
+    // It is not a publish requirement: a published show clears it with null or an empty string.
+    await publish(show.showId);
+    for (const venueLocation of ['', '   ', null]) {
+      await db().update(shows).set({ venueLocation: location }).where(eq(shows.id, show.showId));
+      const cleared = await call('PATCH', showUrl(show.showId), lead, { venueLocation });
+      assert.deepEqual([cleared.statusCode, (cleared.json() as StudioShow).venueLocation], [200, null], JSON.stringify(venueLocation));
+    }
+  });
+});
+
 test('R48: the end comes after the start; one half sent alone is judged with the stored other', async () => {
   await rolledBack(async () => {
     const lead = await staff('가람');
@@ -728,6 +762,7 @@ test('R3: a hand-over waiting behind a show it makes goes through, and the show 
       startsAt: null,
       endsAt: null,
       venueName: null,
+      venueLocation: null,
     }, null);
     showId = show.showId;
   });

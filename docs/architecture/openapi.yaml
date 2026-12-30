@@ -3419,7 +3419,7 @@ components:
           description: 예매 오픈. 정하지 않았으면 null
     ShowSummary:
       type: object
-      required: [showId, clubSlug, clubName, slug, name, status, startsAt, endsAt, phase, venueName, posterUrl, theme, accentColor, ticketingMode, booking]
+      required: [showId, clubSlug, clubName, slug, name, status, startsAt, endsAt, phase, venueName, venueLocation, posterUrl, theme, accentColor, ticketingMode, booking]
       properties:
         showId:
           type: string
@@ -3454,6 +3454,10 @@ components:
           type: string
           nullable: true
           description: 공연장. 공개한 공연에는 늘 있다
+        venueLocation:
+          type: string
+          nullable: true
+          description: 공연 위치. 주소나 건물·층 안내(D29). 적지 않았으면 null이고 팸플릿은 위치 행을 보이지 않는다
         posterUrl:
           type: string
           format: uri
@@ -4278,6 +4282,10 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+        venueLocation:
+          type: string
+          maxLength: 100
+          description: 공연 위치. 주소나 건물·층 안내(예 스테이지대학교 학생회관 2층). 빈 문자열은 null로 저장한다. 공개 조건이 아니다
         leadAccountId:
           type: string
           format: uuid
@@ -4307,6 +4315,11 @@ components:
           minLength: 1
           maxLength: 100
           nullable: true
+        venueLocation:
+          type: string
+          maxLength: 100
+          nullable: true
+          description: 공연 위치. null이나 빈 문자열은 비운다. 공개한 뒤에도 비울 수 있다
         venueGuide:
           type: string
           maxLength: 2000
@@ -4328,7 +4341,7 @@ components:
           nullable: true
     StudioShow:
       type: object
-      required: [showId, clubId, slug, name, status, ticketingMode, startsAt, endsAt, phase, venueName, venueGuide, posterUrl, posterColor, theme, accentColor, description, notice, publishedAt, endedAt, createdAt, updatedAt]
+      required: [showId, clubId, slug, name, status, ticketingMode, startsAt, endsAt, phase, venueName, venueLocation, venueGuide, posterUrl, posterColor, theme, accentColor, description, notice, publishedAt, endedAt, createdAt, updatedAt]
       properties:
         showId:
           type: string
@@ -4362,6 +4375,10 @@ components:
         venueName:
           type: string
           nullable: true
+        venueLocation:
+          type: string
+          nullable: true
+          description: 공연 위치. 주소나 건물·층 안내(D29)
         venueGuide:
           type: string
           nullable: true

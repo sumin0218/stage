@@ -21,6 +21,7 @@ export interface ShowSummary {
 }
 
 export interface ShowRow extends ShowSummary {
+  venueLocation: string | null;
   venueGuide: string | null;
   posterKey: string | null;
   posterColor: string | null;
@@ -43,6 +44,7 @@ const columns = {
   startsAt: shows.startsAt,
   endsAt: shows.endsAt,
   venueName: shows.venueName,
+  venueLocation: shows.venueLocation,
   venueGuide: shows.venueGuide,
   posterKey: shows.posterKey,
   posterColor: shows.posterColor,
@@ -63,6 +65,7 @@ export interface NewShow {
   startsAt: Date | null;
   endsAt: Date | null;
   venueName: string | null;
+  venueLocation: string | null;
 }
 
 @Injectable()

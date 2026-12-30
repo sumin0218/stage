@@ -21,6 +21,8 @@ const instant = z.iso.datetime({ offset: true }).transform((value) => new Date(v
 // Free text that may be cleared: null or an empty string is stored as none.
 const clearable = (max: number) =>
   z.string().max(max).trim().nullable().transform((value) => value || null);
+// The address or the building and floor (D29). Optional, also after publishing.
+const venueLocation = clearable(100);
 
 // R48 on a request that sends both halves of the schedule. A half left out is checked against the
 // stored one by the update itself.
@@ -38,6 +40,7 @@ const showCreateRequest = z
     startsAt: instant.optional().transform((value) => value ?? null),
     endsAt: instant.optional().transform((value) => value ?? null),
     venueName: venueName.optional().transform((value) => value ?? null),
+    venueLocation: venueLocation.optional().transform((value) => value ?? null),
     leadAccountId: z.uuid().optional().transform((value) => value ?? null),
   })
   .superRefine(endsAfterStart);
@@ -48,6 +51,7 @@ const showUpdateRequest = z
     startsAt: instant.nullable().optional(),
     endsAt: instant.nullable().optional(),
     venueName: venueName.nullable().optional(),
+    venueLocation: venueLocation.optional(),
     venueGuide: clearable(2000).optional(),
     theme: z.enum(['UNDERGROUND']).optional(),
     accentColor: z.string().regex(/^#[0-9A-F]{6}$/).nullable().optional(),
@@ -212,6 +216,7 @@ function showResponse(show: ShowRow, posterUrl: string | null) {
     endsAt: iso(show.endsAt),
     phase: showPhase(show, new Date()),
     venueName: show.venueName,
+    venueLocation: show.venueLocation,
     venueGuide: show.venueGuide,
     posterUrl,
     posterColor: show.posterColor,

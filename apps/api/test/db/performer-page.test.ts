@@ -173,6 +173,7 @@ const summaryKeys = [
   'status',
   'theme',
   'ticketingMode',
+  'venueLocation',
   'venueName',
 ];
 

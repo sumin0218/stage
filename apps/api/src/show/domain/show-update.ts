@@ -17,6 +17,7 @@ export interface ShowPatch {
   startsAt?: Date | null;
   endsAt?: Date | null;
   venueName?: string | null;
+  venueLocation?: string | null;
   venueGuide?: string | null;
   theme?: 'UNDERGROUND';
   accentColor?: string | null;

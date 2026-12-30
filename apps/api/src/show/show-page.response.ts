@@ -57,6 +57,7 @@ function showSummaryResponse({ show, club, phase, booking }: ShowPage, images: P
     endsAt: iso(show.endsAt),
     phase,
     venueName: show.venueName,
+    venueLocation: show.venueLocation,
     posterUrl: images.posterUrl,
     theme: show.theme,
     accentColor: show.accentColor,

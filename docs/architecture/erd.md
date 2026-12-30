@@ -243,6 +243,7 @@ erDiagram
     timestamptz starts_at "공개할 때 필요"
     timestamptz ends_at "starts_at보다 늦다"
     text venue_name "공개할 때 필요"
+    text venue_location "주소나 건물·층 안내, 공개 조건 아님"
     text venue_guide "장소와 교통편 안내"
     text poster_key "S3 객체 키"
     text poster_color "포스터 색"
@@ -334,6 +335,7 @@ erDiagram
 | `live_logs` (정리 대상) | 수정·삭제·TRUNCATE를 거부하는 트리거 | R18 |
 
 - `ends_at`은 공연 종료 예정 시각이다(#152). 시작 예정 시각과 같거나 이르면 API가 400 `VALIDATION_FAILED`로 거부하고 CHECK가 한 번 더 막는다. 공연 진행 상태는 저장하지 않는다. 공개할 때 `ends_at`도 필요하다는 결정(정할 것 15)은 STUDIO 입력이 생긴 뒤 #167이 공개 조건 CHECK에 더한다([유스케이스 UC-40](../domain/use-cases.md#uc-40-공연-일정과-공연-진행-상태)).
+- `venue_location`은 공연 위치다(#163). 공연장 이름(`venue_name`), 오시는 길(`venue_guide`)과 따로 두고 공연 팸플릿의 "위치"에 보인다(D29). 공개 조건이 아니며 100자 제한은 API가 검사한다. 공용 공연장(#118)을 고른 공연에서 등록된 주소와 어떻게 합칠지는 #118에서 정한다.
 - 계획(#154): `show_artists`는 공연과 아티스트 프로필을 직접 잇는다. 외부 게스트도 그 동아리의 아티스트 프로필이므로 같은 테이블에 넣는다. 옮길 때는 지금의 출연에서 공연·아티스트 조합을 하나씩 옮긴다. 라인업의 역할 표시(예: "보컬")를 어디에 둘지는 정하지 않았다.
 - 아래는 정리 대상 테이블의 지금 동작이다. #153이 지울 때까지 유지한다.
 - 큐시트 루트는 공연을 만들 때 함께 만든다. 큐시트 저장, 진행 명령, 공연 종료가 이 행을 잠근다(R12–R16, R20, R21).
