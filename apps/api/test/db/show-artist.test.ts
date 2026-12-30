@@ -217,6 +217,26 @@ test('D27: the order is the whole lineup; LINEUP_CHANGED when it is not, VALIDAT
   });
 });
 
+test('D27: a lineup longer than 200 still reorders; the order request has no cap of its own', async () => {
+  await rolledBack(async () => {
+    const s = await stage();
+    // Assigning has no limit, so the order of a long lineup must still be accepted whole.
+    const many = await db()
+      .insert(artists)
+      .values(Array.from({ length: 201 }, (_, i) => ({ clubId: s.clubId, slug: `many-${i}-${hex()}`, name: `아티스트 ${i}` })))
+      .returning({ id: artists.id });
+    await db()
+      .insert(showArtists)
+      .values(many.map(({ id }, position) => ({ showId: s.showId, clubId: s.clubId, artistId: id, position })));
+
+    const reversed = many.map(({ id }) => id).reverse();
+    const reordered = await call('PUT', orderUrl(s.showId), s.officer, { artistIds: reversed });
+    assert.equal(reordered.statusCode, 200, reordered.body);
+    assert.equal((reordered.json() as LineupItem[]).length, 201);
+    assert.deepEqual((await positions(s.showId)).map(({ artistId }) => artistId), reversed);
+  });
+});
+
 test('D27: taking an artist off closes the gap; taking it off again changes nothing', async () => {
   await rolledBack(async () => {
     const s = await stage();

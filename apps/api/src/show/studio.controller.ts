@@ -183,11 +183,11 @@ export class ShowStudioController {
   }
 }
 
-// The whole lineup in its new order: each artist once (UC-05 step 2).
+// The whole lineup in its new order: each artist once (UC-05 step 2). No cap of its own: the list must
+// be the whole lineup, which assigning does not limit, so a cap here would leave a long lineup unorderable.
 const showArtistOrderRequest = z.object({
   artistIds: z
     .array(z.uuid())
-    .max(200)
     .superRefine((ids, context) => {
       const seen = new Set<string>();
       ids.forEach((artistId, index) => {

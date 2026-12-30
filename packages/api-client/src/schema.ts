@@ -2215,7 +2215,7 @@ export interface components {
             account: components["schemas"]["ArtistAccount"] | null;
         };
         ShowArtistOrderRequest: {
-            /** @description 라인업 전체를 새 순서로. 한 아티스트는 한 번만 */
+            /** @description 라인업 전체를 새 순서로. 한 아티스트는 한 번만. 라인업 전체라서 길이에 따로 상한이 없다 */
             artistIds: string[];
         };
         ArtistAccount: {
