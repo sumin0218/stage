@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { toLocalInput } from "../../apps/studio/lib/datetime";
 import { apiSession, callApi, logIn, noSideScroll, registerClub, signUp, stageAdmin, studio } from "./helpers";
 
 // UC-07 end to end: the president sets the page of a draft (theme, accent, introduction, venue guide,
@@ -84,7 +85,8 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await page.goto(showUrl);
   await page.locator("summary#edit-info").click();
   const info = page.getByRole("region", { name: "기본 정보 수정" });
-  await info.getByLabel("일시 (선택)").fill("2027-07-10T18:30");
+  await info.getByLabel("공연 시작 예정").fill("2027-07-10T18:30");
+  await info.getByLabel("공연 종료 예정").fill("2027-07-10T20:30");
   await info.getByLabel("공연장 (선택)").fill("학생회관 소극장");
   await info.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
@@ -171,4 +173,26 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await page.goto(`${publicUrl}/detail`);
   await expect(page).toHaveURL(publicUrl);
   await expect(page.getByRole("heading", { name: "여름 정기공연" })).toBeVisible();
+
+  // Back to the real time on the device for the studio steps below.
+  await page.clock.setSystemTime(new Date());
+
+  // Saving a past end on an ongoing show requires confirmation before sending the update.
+  const now = Date.now();
+  const pastStart = new Date(now - 3 * 3600_000).toISOString();
+  const pastEnd = new Date(now - 2 * 3600_000).toISOString();
+  const futureEnd = new Date(now + 3600_000).toISOString();
+  const showPath = `/studio/shows/${showId}`;
+  expect((await callApi("PATCH", showPath, token, { startsAt: pastStart, endsAt: futureEnd })).status).toBe(200);
+  await page.goto(showUrl);
+  await page.locator("summary#edit-info").click();
+  await info.getByLabel("공연 종료 예정").fill(toLocalInput(pastEnd));
+  await info.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(info.getByText("저장하면 공연이 바로 종료돼요.")).toBeVisible();
+  const beforeConfirm = await callApi("GET", showPath, token);
+  expect(await beforeConfirm.json()).toMatchObject({ endsAt: futureEnd, phase: "IN_PROGRESS" });
+  await info.getByRole("button", { name: "공연 종료하고 저장" }).click();
+  await expect(page.getByText("종료된 공연은 고칠 수 없어요.")).toBeVisible();
+  const afterConfirm = await callApi("GET", showPath, token);
+  expect(await afterConfirm.json()).toMatchObject({ phase: "ENDED" });
 });

@@ -1,5 +1,5 @@
 import { readSignup } from "../../lib/cookies";
-import { Shell } from "../shell";
+import { AccountFrame } from "../account-frame";
 import { AccountStep, CodeStep, EmailStep, Steps } from "./steps";
 
 export const metadata = { title: "계정 만들기 | STAGE Studio" };
@@ -10,15 +10,15 @@ export default async function SignupPage() {
   const signup = await readSignup();
   const step = !signup ? 1 : signup.verificationToken ? 3 : 2;
   return (
-    <Shell width="narrow">
+    <AccountFrame signup>
       <Steps current={step} />
       {!signup ? (
         <EmailStep />
       ) : signup.verificationToken ? (
-        <AccountStep email={signup.email} />
+        <AccountStep />
       ) : (
         <CodeStep email={signup.email} />
       )}
-    </Shell>
+    </AccountFrame>
   );
 }

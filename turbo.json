@@ -11,7 +11,8 @@
         "dist/**"
       ],
       "env": [
-        "STAGE_API_URL"
+        "STAGE_API_URL",
+        "STAGE_LIVE_URL"
       ]
     },
     "dev": {

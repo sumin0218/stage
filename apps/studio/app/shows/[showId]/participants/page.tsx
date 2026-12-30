@@ -62,6 +62,11 @@ export default async function ParticipantsPage({ params }: { params: Promise<{ s
         </p>
       </div>
 
+      <Link className="sheet" href={`/clubs/${encodeURIComponent(show.data.clubId)}/artists?show=${encodeURIComponent(show.data.showId)}`}>
+        <strong>아티스트 관리</strong>
+        <small className="form-note">프로필 등록 · 계정 연결</small>
+      </Link>
+
       <section className="panel" aria-labelledby="participants">
         <h2 id="participants" className="section-title">참여자 {participants.data.length}명</h2>
         <ParticipantList showId={show.data.showId} participants={participants.data} meId={meId} />
