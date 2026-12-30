@@ -32,7 +32,7 @@ export default async function PublicProgram({ params }: { params: Promise<{ club
         <input className="program-search" type="search" disabled aria-label="공연 검색 준비 중" placeholder="공연, 학교, 동아리, 아티스트 검색" />
         <div className="program-menu" aria-label="관객 메뉴">
           {["탐색", "관심", "내 티켓", "마이", "로그인"].map(label => <button key={label} type="button" disabled>{label}</button>)}
-        </div></div>
+        </div><div className="program-mobile-tools"><ProgramTools /></div></div>
         <nav aria-label="팸플릿 목차">
           {page.performers.length > 0 && <a href="#show-page-performers">라인업</a>}
           {page.description && <a href="#show-page-description">공연 소개</a>}

@@ -37,6 +37,7 @@ export function ShowPageView({ page, formatTime, tools }: {
   return (
     <article className={`show-page program-page tone-${look.tone}`} aria-labelledby="show-page-name">
       <div className="program-poster">
+        {page.posterUrl && <img className="program-backdrop" src={page.posterUrl} alt="" aria-hidden="true" />}
         {page.posterUrl
           ? <img src={page.posterUrl} alt={`${page.name} 포스터`} />
           : <ShowScene scene={look.scene} />}

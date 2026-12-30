@@ -1795,3 +1795,12 @@ input:not(.code-input):not([type=radio]), textarea, select, .code-cell, .choice 
 .program-content .section-title { font-size: 19px; font-weight: 750; line-height: 1.3; }
 .program-content .performer-name { font-size: 15px; }
 .program-shell .program-search { border-radius: 24px; }
+.program-mobile-tools, .program-page .program-poster > .program-backdrop { display: none; }
+@media (max-width: 950px) {
+  .program-shell .program-mobile-tools { display: block; }
+  .program-shell .program-kicker .program-tools { display: none; }
+  .program-shell .program-top { gap: 8px; }
+  .program-shell .program-mobile-tools button { color: #f8f8fb; width: 32px; }
+  .program-shell .program-poster { position: relative; isolation: isolate; }
+  .program-shell .program-poster > .program-backdrop { position: absolute; display: block; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(22px); opacity: .28; z-index: -1; }
+}
