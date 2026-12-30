@@ -272,11 +272,11 @@ test('UC-04: a refused poster upload stores nothing', async (t) => {
   storage.failPuts = true;
   expectProblem(await upload(posterUrl(showId), president, jpeg), 503, 'SERVICE_UNAVAILABLE');
   storage.failPuts = false;
-  // An ended show keeps its poster. Only a published show ends (shows_status_published_at_check).
+  // A show that has ended by its schedule keeps its poster (decision 16). Only a published show ends.
   ok(await call('POST', `/studio/shows/${showId}/publish`, president));
-  await db().update(shows).set({ status: 'ENDED', endedAt: sql`now()` }).where(eq(shows.id, showId));
+  await db().update(shows).set({ startsAt: sql`now() - interval '3 hours'`, endsAt: sql`now() - interval '1 hour'` }).where(eq(shows.id, showId));
   const ended = expectProblem(await upload(posterUrl(showId), president, jpeg), 409, 'INVALID_SHOW_STATUS');
-  assert.equal(ended.showStatus, 'ENDED');
+  assert.deepEqual([ended.showStatus, ended.showPhase], ['PUBLISHED', 'ENDED']);
   expectProblem(await call('DELETE', posterUrl(showId), president), 409, 'INVALID_SHOW_STATUS');
 
   assert.deepEqual(storage.under(prefix), []);

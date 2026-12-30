@@ -163,7 +163,9 @@ const summaryKeys = [
   'booking',
   'clubName',
   'clubSlug',
+  'endsAt',
   'name',
+  'phase',
   'posterUrl',
   'showId',
   'slug',
@@ -171,6 +173,7 @@ const summaryKeys = [
   'status',
   'theme',
   'ticketingMode',
+  'venueLocation',
   'venueName',
 ];
 
@@ -227,10 +230,13 @@ test('UC-20: an artist on no segment, or a slug naming nobody, is PERFORMER_NOT_
     expectProblem(await anonymous(performerUrl({ ...other, showSlug: s.showSlug }, s.sky.slug)), 404, 'NOT_FOUND');
     expectProblem(await anonymous(`/public/clubs/no-such-club/shows/${s.showSlug}/performers/${s.sky.slug}`), 404, 'NOT_FOUND');
 
-    // An ended show still opens.
-    await db().update(shows).set({ status: 'ENDED', endedAt: sql`now()` }).where(eq(shows.id, s.showId));
+    // A show that has ended by its schedule still opens; booking is closed (R49).
+    await db().update(shows).set({ startsAt: sql`now() - interval '3 hours'`, endsAt: sql`now() - interval '1 hour'` }).where(eq(shows.id, s.showId));
     const ended = (await anonymous(performerUrl(s, s.sky.slug))).json() as PerformerPage;
-    assert.deepEqual([ended.show.status, ended.show.booking], ['ENDED', { status: 'CLOSED', opensAt: null }]);
+    assert.deepEqual(
+      [ended.show.status, ended.show.phase, ended.show.booking],
+      ['PUBLISHED', 'ENDED', { status: 'CLOSED', opensAt: null }],
+    );
   });
 });
 
