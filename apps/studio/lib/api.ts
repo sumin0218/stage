@@ -10,6 +10,9 @@ export type EmailVerificationStarted = Schemas["EmailVerificationStarted"];
 export type VerificationToken = Schemas["VerificationToken"];
 export type Club = Schemas["Club"];
 export type ClubMember = Schemas["ClubMember"];
+export type StudioArtist = Schemas["StudioArtist"];
+export type ArtistCreateRequest = Schemas["ArtistCreateRequest"];
+export type ArtistUpdateRequest = Schemas["ArtistUpdateRequest"];
 export type ClubRole = Schemas["ClubRole"];
 export type StudioShow = Schemas["StudioShow"];
 export type ShowPage = Schemas["ShowPage"];
@@ -48,10 +51,11 @@ function failure(code: ErrorCode, status: number, retryAfter?: number): ApiResul
 export async function callApi<T>(
   method: Method,
   path: string,
-  options: { body?: unknown; token?: string } = {},
+  options: { body?: unknown; image?: File; token?: string } = {},
 ): Promise<ApiResult<T>> {
   const requestHeaders: Record<string, string> = { accept: "application/json" };
   if (options.body !== undefined) requestHeaders["content-type"] = "application/json";
+  if (options.image) requestHeaders["content-type"] = options.image.type || "image/octet-stream";
   if (options.token) requestHeaders.authorization = `Bearer ${options.token}`;
   // Login throttling keys on the client address. The API believes this header only from the
   // addresses in its TRUST_PROXY, so the proxy in front of the studio has to set it.
@@ -65,7 +69,7 @@ export async function callApi<T>(
     response = await fetch(new URL(path, baseUrl()), {
       method,
       headers: requestHeaders,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.image ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
