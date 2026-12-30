@@ -15,6 +15,7 @@ export interface PublicProblemFields {
   reason?: string;
   bookingOpensAt?: string | null;
   showStatus?: string;
+  showPhase?: string | null;
 }
 
 // Fields only the studio API sends (StudioProblem). They never reach an attendee response.
@@ -33,6 +34,7 @@ export interface StudioProblemFields extends PublicProblemFields {
 
 export const publicProblemFields = [
   'detail', 'errors', 'field', 'remainingAttempts', 'reason', 'bookingOpensAt', 'showStatus',
+  'showPhase',
 ] as const satisfies readonly (keyof PublicProblemFields)[];
 
 export const studioOnlyProblemFields = [

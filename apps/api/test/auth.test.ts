@@ -95,21 +95,23 @@ test('codes, tokens and hashes have the documented shape', async () => {
 });
 
 test('shows not ended come by nearest date, then undated drafts, then ended shows latest first', () => {
-  const show = (name: string, status: Orderable['status'], startsAt: string | null): Orderable => ({
+  const show = (name: string, phase: Orderable['phase'], startsAt: string | null): Orderable => ({
     name,
-    status,
+    phase,
     startsAt: startsAt ? at(startsAt) : null,
   });
   const shows = [
     show('지난 공연', 'ENDED', '2026-06-01T10:00:00Z'),
-    show('나중 공연', 'PUBLISHED', '2027-05-01T10:00:00Z'),
-    show('날짜 없음', 'DRAFT', null),
+    show('나중 공연', 'SCHEDULED', '2027-05-01T10:00:00Z'),
+    show('날짜 없음', null, null),
     show('최근 끝난 공연', 'ENDED', '2026-11-01T10:00:00Z'),
-    show('다음 공연', 'DRAFT', '2027-01-10T10:00:00Z'),
-    show('가나다', 'DRAFT', null),
+    show('다음 공연', null, '2027-01-10T10:00:00Z'),
+    show('가나다', null, null),
+    // In progress is not ended: it stays with the shows to come, by its start.
+    show('지금 공연', 'IN_PROGRESS', '2026-12-30T10:00:00Z'),
   ];
   assert.deepEqual(shows.sort(compareMyShows).map((s) => s.name), [
-    '다음 공연', '나중 공연', '가나다', '날짜 없음', '최근 끝난 공연', '지난 공연',
+    '지금 공연', '다음 공연', '나중 공연', '가나다', '날짜 없음', '최근 끝난 공연', '지난 공연',
   ]);
 });
 
