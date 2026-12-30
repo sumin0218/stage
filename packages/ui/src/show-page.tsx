@@ -66,9 +66,16 @@ export function ShowPageView({ page, formatTime, tools }: {
                 </li>
               ))}
             </ul>
+            <details className="program-row">
+              <summary><strong>출연자</strong><small>{page.performers.map(artist => artist.name).join(" · ")}</small></summary>
+              {page.performers.map(artist => <p key={artist.artistId}>{artist.name}{artist.bio && ` · ${artist.bio}`}</p>)}
+            </details>
           </section>
         )}
 
+        <div className="program-row program-interest" aria-disabled="true" title="계정 연결 준비 중">
+          <strong>관심 목록</strong><small>계정에 저장한 공연과 아티스트</small>
+        </div>
         {page.description && (
           <section className="page-section" aria-labelledby="show-page-description">
             <h2 id="show-page-description" className="section-title">공연 소개</h2>

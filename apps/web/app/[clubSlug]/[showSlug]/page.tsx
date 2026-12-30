@@ -9,6 +9,11 @@ const koreanTime = new Intl.DateTimeFormat("ko-KR", {
   weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 
+function formatProgramTime(instant: string) {
+  const parts = Object.fromEntries(koreanTime.formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
+  return `${parts.year}년 ${parts.month}월 ${parts.day}일 (${parts.weekday}) ${parts.hour}:${parts.minute}`;
+}
+
 export default async function PublicProgram({ params }: { params: Promise<{ clubSlug: string; showSlug: string }> }) {
   const { clubSlug, showSlug } = await params;
   const slug = /^[a-z0-9-]{1,60}$/;
@@ -36,7 +41,7 @@ export default async function PublicProgram({ params }: { params: Promise<{ club
           {page.notice && <a href="#show-page-notice">유의사항</a>}
         </nav>
       </header>
-      <ShowPageView page={page} tools={<ProgramTools />} formatTime={(instant) => koreanTime.format(new Date(instant))} />
+      <ShowPageView page={page} tools={<ProgramTools />} formatTime={formatProgramTime} />
     </main>
   );
 }
