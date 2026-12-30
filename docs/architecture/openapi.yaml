@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 공연 일정과 상태의 규칙은 docs/architecture/api.md에 있다.
@@ -925,6 +925,57 @@ paths:
                   $ref: '#/components/schemas/MyClubApplication'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /studio/club-applications/{applicationId}/reapply:
+    post:
+      tags: [club]
+      operationId: reapplyClubApplication
+      x-stage-status: implemented
+      summary: 반려된 동아리 등록 신청을 고쳐 다시 신청
+      description: |
+        반려된 내 신청을 바탕으로 새 신청을 대기 상태로 넣는다(R54). 보낸 값만 바뀌고 빠진 값은 반려된 신청의 값을 쓴다.
+        학교 메일을 바꿀 때만 새 메일의 인증 토큰을 보낸다. 보내지 않으면 반려된 신청에서 인증한 학교 메일을 다시 쓴다(정할 것 10).
+        반려된 신청은 이유와 함께 그대로 남고, 새 신청의 previousApplicationId가 그 신청을 가리킨다.
+        대기 중인 신청이 있는 계정(R42)과 동아리나 다른 대기 중 신청이 쓰는 주소(R43)는 처음 신청과 같이 받지 않는다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClubApplicationReapplyRequest'
+      responses:
+        '201':
+          description: 넣은 새 신청
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyClubApplication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: NOT_FOUND. 없는 신청이거나 다른 계정의 신청이다
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '409':
+          description: APPLICATION_PENDING(반려되지 않은 대기 중 신청이거나 대기 중인 신청이 따로 있다), APPLICATION_NOT_REJECTED(승인된 신청), ALREADY_EXISTS(slug)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '410':
+          description: VERIFICATION_EXPIRED. 보낸 학교 메일 인증 토큰이 만료됐거나 이미 썼다
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
   /studio/join-links/lookup:
     post:
       tags: [club]
@@ -3149,6 +3200,7 @@ components:
         - NOT_SCHOOL_EMAIL
         - APPLICATION_PENDING
         - APPLICATION_DECIDED
+        - APPLICATION_NOT_REJECTED
         - JOIN_LINK_DISABLED
         - INVALID_SHOW_STATUS
         - PUBLISH_REQUIREMENTS_MISSING
@@ -3957,6 +4009,10 @@ components:
           description: 동아리 공식 인스타그램이나 홈페이지 주소. https로 시작한다
           maxLength: 500
           pattern: '^https://'
+        presidentPostLink:
+          type: string
+          description: 회장 소개 게시물 주소. 신청자가 회장임을 보여 주는 공식 계정의 게시물이다. https로 시작한다. 선택이고 빈 문자열은 없는 것으로 저장한다(#145)
+          maxLength: 500
         note:
           type: string
           description: 신청 메모. 신청자의 직책과 임기
@@ -3965,10 +4021,45 @@ components:
         schoolVerificationToken:
           type: string
           description: 학교 메일 인증으로 받은 인증 토큰. 신청을 넣으면 쓸 수 없다
+    ClubApplicationReapplyRequest:
+      type: object
+      description: 반려된 신청을 고쳐 다시 신청할 때 바꿀 값(R54). 빠진 값은 반려된 신청의 값을 쓴다. 빈 객체는 같은 내용으로 다시 신청한다
+      properties:
+        slug:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        description:
+          type: string
+          nullable: true
+          maxLength: 1000
+          description: null이나 빈 문자열은 소개를 비운다
+        schoolName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        officialLink:
+          type: string
+          maxLength: 500
+          pattern: '^https://'
+        presidentPostLink:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: 회장 소개 게시물 주소. null이나 빈 문자열은 비운다
+        note:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        schoolVerificationToken:
+          type: string
+          description: 학교 메일을 바꿀 때만 보낸다. 새 메일의 인증 토큰이고, 신청을 넣으면 쓸 수 없다
     MyClubApplication:
       type: object
       description: 신청자 본인이 보는 신청. 학교 메일과 신청 메모는 신청자와 STAGE 관리자만 본다(ADR 0008)
-      required: [applicationId, slug, name, description, schoolName, schoolEmail, officialLink, note, status, rejectReason, clubId, createdAt, decidedAt]
+      required: [applicationId, slug, name, description, schoolName, schoolEmail, officialLink, presidentPostLink, note, previousApplicationId, status, rejectReason, clubId, createdAt, decidedAt]
       properties:
         applicationId:
           type: string
@@ -3986,8 +4077,17 @@ components:
           $ref: '#/components/schemas/Email'
         officialLink:
           type: string
+        presidentPostLink:
+          type: string
+          nullable: true
+          description: 회장 소개 게시물 주소. 신청자와 STAGE 관리자만 본다(Q10)
         note:
           type: string
+        previousApplicationId:
+          type: string
+          format: uuid
+          nullable: true
+          description: 고쳐 다시 신청한 신청이면 바탕이 된 반려된 신청(R54)
         status:
           $ref: '#/components/schemas/ClubApplicationStatus'
         rejectReason:

@@ -32,7 +32,9 @@ export const clubApplications = pgTable(
     schoolName: text().notNull(),
     schoolEmail: text().notNull(),
     officialLink: text().notNull(),
+    presidentPostLink: text(),
     note: text().notNull(),
+    previousApplicationId: uuid(),
     status: clubApplicationStatus().notNull().default('PENDING'),
     rejectReason: text(),
     decidedByAccountId: uuid(),
@@ -48,6 +50,13 @@ export const clubApplications = pgTable(
       foreignColumns: [accounts.id],
     }),
     foreignKey({ name: 'club_applications_club_id_fkey', columns: [t.clubId], foreignColumns: [clubs.id] }),
+    // R54: an application filed again points at an earlier application of the same account.
+    unique('club_applications_id_account_id_key').on(t.id, t.accountId),
+    foreignKey({
+      name: 'club_applications_previous_application_id_fkey',
+      columns: [t.previousApplicationId, t.accountId],
+      foreignColumns: [t.id, t.accountId],
+    }),
     // R42: one pending application per account. R43: a slug is held by one pending application.
     uniqueIndex('club_applications_account_id_key').on(t.accountId).where(sql`${t.status} = 'PENDING'`),
     uniqueIndex('club_applications_slug_key').on(t.slug).where(sql`${t.status} = 'PENDING'`),
@@ -66,6 +75,7 @@ export const clubApplications = pgTable(
       sql`${t.schoolEmail} = lower(${t.schoolEmail}) AND ${t.schoolEmail} LIKE '%_@%_.ac.kr'`,
     ),
     check('club_applications_official_link_check', sql`${t.officialLink} LIKE 'https://%'`),
+    check('club_applications_president_post_link_check', sql`${t.presidentPostLink} LIKE 'https://%'`),
     index('club_applications_status_created_at_idx').on(t.status, t.createdAt),
     index('club_applications_account_id_idx').on(t.accountId),
   ],

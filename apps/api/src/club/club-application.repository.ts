@@ -13,7 +13,9 @@ export interface ClubApplicationRow {
   schoolName: string;
   schoolEmail: string;
   officialLink: string;
+  presidentPostLink: string | null;
   note: string;
+  previousApplicationId: string | null;
   status: ClubApplicationStatus;
   rejectReason: string | null;
   decidedByAccountId: string | null;
@@ -30,7 +32,9 @@ export interface ClubApplicationInput {
   schoolName: string;
   schoolEmail: string;
   officialLink: string;
+  presidentPostLink: string | null;
   note: string;
+  previousApplicationId: string | null;
 }
 
 const columns = {
@@ -42,7 +46,9 @@ const columns = {
   schoolName: clubApplications.schoolName,
   schoolEmail: clubApplications.schoolEmail,
   officialLink: clubApplications.officialLink,
+  presidentPostLink: clubApplications.presidentPostLink,
   note: clubApplications.note,
+  previousApplicationId: clubApplications.previousApplicationId,
   status: clubApplications.status,
   rejectReason: clubApplications.rejectReason,
   decidedByAccountId: clubApplications.decidedByAccountId,
@@ -98,6 +104,16 @@ export class ClubApplicationRepository {
       .from(clubApplications)
       .where(eq(clubApplications.status, status))
       .orderBy(asc(clubApplications.createdAt), asc(clubApplications.id));
+  }
+
+  // One of the account's own applications. Another account's is as missing as one that is not there.
+  async findOwn(applicationId: string, accountId: string): Promise<ClubApplicationRow | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .select(columns)
+      .from(clubApplications)
+      .where(and(eq(clubApplications.id, applicationId), eq(clubApplications.accountId, accountId)));
+    return row;
   }
 
   async find(applicationId: string): Promise<ClubApplicationRow | undefined> {
