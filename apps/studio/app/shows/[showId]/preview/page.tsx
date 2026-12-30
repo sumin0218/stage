@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { callApi, type ShowPage } from "../../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../../lib/auth";
-import { formatShowTime, showClock } from "../../../../lib/datetime";
+import { formatShowTime } from "../../../../lib/datetime";
 import { LogoutButton } from "../../../logout-button";
 import { Crumbs, Shell } from "../../../shell";
 
@@ -50,7 +50,7 @@ export default async function PreviewPage({ params }: { params: Promise<{ showId
         <strong>미리보기</strong>
         <p>관객에게 보일 공연 페이지예요. {notes[page.data.status]} 비어 있는 칸은 관객 화면에 나오지 않아요.</p>
       </div>
-      <ShowPageView page={page.data} formatTime={formatShowTime} formatClock={showClock} />
+      <ShowPageView page={page.data} formatTime={formatShowTime} />
       <p><Link href={showHref} className="button button-quiet">공연으로 돌아가기</Link></p>
     </Shell>
   );

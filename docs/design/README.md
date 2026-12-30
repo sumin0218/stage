@@ -225,6 +225,10 @@
 
 로그인 버튼은 [카카오 공식 디자인 가이드](https://developers.kakao.com/docs/latest/ko/kakaologin/design-guide)의 말풍선과 [Google 공식 G 이미지](https://developers.google.com/static/identity/images/g-logo.png)를 사용한다. OAuth 연결 전에는 선택한 버튼 아래에 이메일로 계속할 수 있다는 안내를 표시한다.
 
+### 공개 공연 팸플릿
+
+LIVE의 정식 주소(`/clubs/{clubSlug}/shows/{showSlug}`)와 STUDIO 미리보기는 같은 팸플릿 컴포넌트를 사용한다. 장소, 위치(`venueLocation`, 비어 있으면 행을 뺀다), 한국 시각, 참여 동아리를 순서대로 표시하고 공연 아티스트와 소개를 아래에 둔다. 셋리스트와 무대별 시각은 표시하지 않는다.
+
 ### 공연 일정 입력
 
 STUDIO 공연 만들기와 기본 정보 수정에 공연 일정 그룹을 둔다. 시안의 ‘공연 시작 예정’과 ‘공연 종료 예정’을 한 열에 표시하고 한국 시간으로 저장한다. 시간 순서가 잘못된 경우 종료 입력 아래에 표시한다. 이미 공개한 공연이 저장과 동시에 종료될 때는 저장을 한 번 더 확인한다. 공개 시 종료 예정 시각의 서버 필수 검사는 #167에서 적용한다.
