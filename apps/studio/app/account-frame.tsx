@@ -20,7 +20,7 @@ export function AccountFrame({ children }: { children: ReactNode }) {
 export function AccountIntro({ title, mascot, children }: { title: string; mascot: MascotName; children: ReactNode }) {
   return (
     <div className="account-intro">
-      <Mascot name={mascot} />
+      {mascot === "ticket" ? <img src="/auth/ticket.svg" width="92" height="92" alt="" /> : <Mascot name={mascot} />}
       <h1>{title}</h1>
       <p>{children}</p>
     </div>

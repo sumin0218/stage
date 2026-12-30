@@ -209,3 +209,5 @@
 ### STUDIO 이메일 로그인
 
 모바일 로그인 화면은 20px 좌우 여백에 티켓 캐릭터, 제목, 이메일·비밀번호 입력과 가입 링크를 한 열로 놓는다. 951px부터 왼쪽에 공연 사진, 오른쪽에 로그인 양식을 둔다. 서버의 로그인 오류는 기존 양식에서 안내한다.
+
+로그인 버튼은 [카카오 공식 디자인 가이드](https://developers.kakao.com/docs/latest/ko/kakaologin/design-guide)의 말풍선과 [Google 공식 G 이미지](https://developers.google.com/static/identity/images/g-logo.png)를 사용한다. OAuth 연결 전에는 선택한 버튼 아래에 이메일로 계속할 수 있다는 안내를 표시한다.

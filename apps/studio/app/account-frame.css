@@ -40,3 +40,14 @@
   .account-header a { height: 76px; }
   .account-header a > span:first-child { display: none; }
 }
+.social-choices { display: grid; gap: 8px; margin: 22px 0 0; }
+.social-choices button { width: 100%; height: 48px; border: 0; border-radius: 10px; display: grid; grid-template-columns: 22px 1fr 22px; place-items: center; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+.social-choices .kakao { background: #fee500; color: #191919; }
+.social-choices .google { background: #fff; color: #202124; border: 1px solid #dadce0; }
+.social-choices img { object-fit: contain; }
+.social-choices p { margin: 0; font-size: 13px; color: #ffb19e; }
+.social-divider { display: flex; align-items: center; gap: 11px; color: #b2b2bd; font-size: 12px; margin: 15px 0; }
+.social-divider::before, .social-divider::after { content: ""; flex: 1; height: 1px; background: #3d3d47; }
+.account-help, .account-content .form-links { margin: 14px 0 0; font-size: 14px; text-align: center; }
+.account-help summary { cursor: pointer; list-style: none; }
+.account-intro > img { display: block; }
