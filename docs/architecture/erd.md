@@ -67,6 +67,7 @@ erDiagram
   accounts ||--o{ club_applications : "신청한다"
   accounts ||--o{ club_applications : "결정한다"
   club_applications |o--o| clubs : "승인으로 만든 동아리"
+  club_applications |o--o{ club_applications : "다시 신청"
   accounts ||--o{ club_members : "속한다"
   clubs ||--o{ club_members : "구성원"
   clubs ||--o{ club_join_links : "가입 링크"
@@ -103,7 +104,9 @@ erDiagram
     text school_name
     text school_email "소문자, .ac.kr"
     text official_link "공식 SNS 링크"
+    text president_post_link "회장 소개 게시물"
     text note "신청 메모"
+    uuid previous_application_id FK "이전 신청, 같은 계정"
     club_application_status status
     text reject_reason
     uuid decided_by_account_id FK "결정한 STAGE 관리자"
@@ -187,7 +190,8 @@ erDiagram
 | `club_applications` | 부분 UNIQUE(`account_id`) WHERE `status = 'PENDING'` | R42 |
 | `club_applications` | 부분 UNIQUE(`slug`) WHERE `status = 'PENDING'`, CHECK(주소 형식) | R43 |
 | `club_applications` | CHECK(상태와 결정 열), CHECK(반려이면 이유가 있다), UNIQUE(`club_id`) | R44 |
-| `club_applications` | CHECK(`school_email = lower(school_email)`), CHECK(`school_email LIKE '%_@%_.ac.kr'`), CHECK(`official_link LIKE 'https://%'`) | — |
+| `club_applications` | CHECK(`school_email = lower(school_email)`), CHECK(`school_email LIKE '%_@%_.ac.kr'`), CHECK(`official_link LIKE 'https://%'`), CHECK(`president_post_link LIKE 'https://%'`) | — |
+| `club_applications` | UNIQUE(`id`, `account_id`), 외래 키 (`previous_application_id`, `account_id`) → `club_applications`(`id`, `account_id`) | R54 |
 | `email_verifications` | CHECK(`attempt_count >= 0`), CHECK(`email = lower(email)`) | R5 |
 | `clubs` | UNIQUE(`slug`), CHECK(주소 형식) | R6 |
 | `club_members` | 기본 키(`club_id`, `account_id`). `show_participants`와 `artists`의 외래 키가 가리킨다 | R4, R41 |
@@ -620,6 +624,7 @@ erDiagram
 | R48 | CHECK(`ends_at IS NULL OR ends_at > starts_at`) | `shows` |
 | R50 (계획, #154) | 기본 키(`show_id`, `artist_id`), 같은 동아리 확인 | `show_artists` |
 | R51 (계획, #155) | CHECK(학교가 없으면 학과와 학번도 없다) | `accounts` |
+| R54 | 외래 키 (`previous_application_id`, `account_id`) → `club_applications`(`id`, `account_id`) | `club_applications` |
 
 조건부 UPDATE, 행 잠금, 버전 비교로 지키는 규칙은 아래 열과 행을 쓴다.
 
@@ -658,6 +663,7 @@ erDiagram
 | `tickets`의 유형별 CHECK | 인증 이메일이 없어 R28을 비켜 가는 예매 티켓, 이메일이 있는 현장 입장 티켓, 초대 링크가 없는 초대권 |
 | `invite_links`의 유형 CHECK | 출연자가 없는 출연자 초대 링크, 일반 예매 유형의 초대 링크 |
 | 같은 공연을 맞추는 복합 외래 키 | 다른 동아리의 구성원에게 준 공연 역할, 다른 공연의 티켓이나 입구로 쓴 입장 기록, 다른 공연이나 유형의 초대 링크로 발급한 티켓 |
+| 같은 계정을 맞추는 이전 신청 외래 키 | 다른 계정의 반려된 신청을 바탕으로 낸 다시 신청 |
 | 이메일 소문자 CHECK | 대소문자만 바꿔 R1, R28을 비켜 가는 일 |
 | `outbox_events`의 상태 CHECK | 처리를 마친 뒤에도 남은 메일 내용 |
 | `club_applications`의 상태·결정 CHECK | 결정한 사람이 없는 승인과 반려, 이유 없는 반려, 동아리 없는 승인 |
@@ -682,7 +688,7 @@ erDiagram
 | 테이블 | 열 | 누구의 정보 | 다루는 방법 |
 | --- | --- | --- | --- |
 | `accounts` | `email`, `name`, `photo_key`, `password_hash`. 계획(#155): `phone`, `birth_date`, `school_id`, `department`, `admission_year` | 계정 주인(관객, 대표, 임원진, 부원, STAGE 관리자) | 관객 API에 넣지 않는다. 휴대전화 번호와 생년월일은 본인 응답에만, 학교 소속은 같은 동아리 구성원의 운영 응답에만 담는다(R51). 로그에 남기지 않는다. 비밀번호는 해시만 저장한다. 목적과 보관 기간은 [개인정보 항목](../planning/README.md#개인정보-항목)을 따른다 |
-| `club_applications` | `school_email`, `note`, `account_id` | 신청자 | 신청자 본인의 운영 API와 관리자 API에만 쓴다. 동아리 응답과 관객 API에 넣지 않는다 |
+| `club_applications` | `school_email`, `note`, `president_post_link`, `account_id` | 신청자 | 신청자 본인의 운영 API와 관리자 API에만 쓴다. 동아리 응답과 관객 API에 넣지 않는다 |
 | `account_sessions` | `token_hash` | 대표, 임원진, 부원 | 세션 토큰은 해시만 저장한다. 끝난 세션은 다음 로그인 때 지운다 |
 | `email_verifications` | `email` | 계정을 만드는 사람, 동아리 등록 신청자, 관객 | 응답에 넣지 않는다. 인증 비밀값은 해시만 저장한다 |
 | `tickets` | `verified_email` | 관객 | 관객 API와 QR에 넣지 않는다. 운영 API에서는 그 동아리 임원진의 예매 명단에만 나온다 |

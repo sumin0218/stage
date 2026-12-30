@@ -7,6 +7,15 @@ export function decisionRefusal(status: ClubApplicationStatus): 'APPLICATION_DEC
   return status === 'PENDING' ? undefined : 'APPLICATION_DECIDED';
 }
 
+// R54: only a rejected application is filed again. A pending one is still waiting (R42), and an
+// approved one already made its club.
+export function reapplyRefusal(
+  status: ClubApplicationStatus,
+): 'APPLICATION_PENDING' | 'APPLICATION_NOT_REJECTED' | undefined {
+  if (status === 'REJECTED') return undefined;
+  return status === 'PENDING' ? 'APPLICATION_PENDING' : 'APPLICATION_NOT_REJECTED';
+}
+
 const names = new Intl.Collator('ko');
 
 // The admin club list, by name and then by slug so equal names keep one order.

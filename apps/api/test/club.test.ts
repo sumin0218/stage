@@ -14,7 +14,7 @@ import {
 import { isSchoolEmail } from '../src/auth/domain/school-email.js';
 import { needsSession } from '../src/auth/session.guard.js';
 import { compareArtists, ownerFieldsIn, ownerFieldsRefusal } from '../src/club/domain/artist.js';
-import { compareClubs, decisionRefusal } from '../src/club/domain/club-application.js';
+import { compareClubs, decisionRefusal, reapplyRefusal } from '../src/club/domain/club-application.js';
 import { emailField, slugField } from '../src/common/validation.js';
 
 test('officers add and expel members; only the president names officers and hands over', () => {
@@ -101,6 +101,12 @@ test('R44: only a pending application is decided', () => {
   assert.equal(decisionRefusal('PENDING'), undefined);
   assert.equal(decisionRefusal('APPROVED'), 'APPLICATION_DECIDED');
   assert.equal(decisionRefusal('REJECTED'), 'APPLICATION_DECIDED');
+});
+
+test('R54: only a rejected application is filed again', () => {
+  assert.equal(reapplyRefusal('REJECTED'), undefined);
+  assert.equal(reapplyRefusal('PENDING'), 'APPLICATION_PENDING');
+  assert.equal(reapplyRefusal('APPROVED'), 'APPLICATION_NOT_REJECTED');
 });
 
 test('the admin club list goes by Korean name, then by slug', () => {

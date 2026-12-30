@@ -12,17 +12,40 @@ import { ClubApplicationService } from './club-application.service.js';
 import type { ClubRow } from './club.repository.js';
 import { ClubService } from './club.service.js';
 
+// Checked as text first so the stored link starts with https:// exactly (club_applications_official_link_check,
+// club_applications_president_post_link_check).
+const httpsLink = z.string().regex(/^https:\/\//).pipe(z.url({ protocol: /^https$/ }));
+const applicationName = z.string().trim().min(1).max(50);
+// An empty description is stored as none.
+const applicationDescription = z.string().max(1000).trim().transform((value) => value || null);
+const schoolName = z.string().trim().min(1).max(50);
+const officialLink = z.string().trim().max(500).pipe(httpsLink);
+// Optional (#145): an empty link is stored as none.
+const presidentPostLink = z.string().trim().max(500).transform((value) => value || null).pipe(httpsLink.nullable());
+const applicationNote = z.string().trim().min(1).max(1000);
+// A malformed token is VERIFICATION_EXPIRED like an ended one, not 400.
+const schoolVerificationToken = z.string();
 const clubApplicationRequest = z.object({
   slug: slugField,
-  name: z.string().trim().min(1).max(50),
-  // Optional; an empty description is stored as none.
-  description: z.string().max(1000).trim().optional().transform((value) => value || null),
-  schoolName: z.string().trim().min(1).max(50),
-  // Checked as text first so the stored link starts with https:// exactly (club_applications_official_link_check).
-  officialLink: z.string().trim().max(500).regex(/^https:\/\//).pipe(z.url({ protocol: /^https$/ })),
-  note: z.string().trim().min(1).max(1000),
-  // A malformed token is VERIFICATION_EXPIRED like an ended one, not 400.
-  schoolVerificationToken: z.string(),
+  name: applicationName,
+  description: applicationDescription.optional().transform((value) => value ?? null),
+  schoolName,
+  officialLink,
+  presidentPostLink: presidentPostLink.optional().transform((value) => value ?? null),
+  note: applicationNote,
+  schoolVerificationToken,
+});
+// Filing a rejected application again (R54). Only the fields sent change; null clears the optional
+// ones. The token is sent only when the school email changes (정할 것 10).
+const clubReapplyRequest = z.object({
+  slug: slugField.optional(),
+  name: applicationName.optional(),
+  description: applicationDescription.nullable().optional(),
+  schoolName: schoolName.optional(),
+  officialLink: officialLink.optional(),
+  presidentPostLink: presidentPostLink.nullable().optional(),
+  note: applicationNote.optional(),
+  schoolVerificationToken: schoolVerificationToken.optional(),
 });
 // A new member always starts as a member; the president makes officers (UC-02).
 const memberAddRequest = z.object({ email: emailField });
@@ -72,6 +95,16 @@ export class ClubApplicationStudioController {
   @Get()
   async listMyClubApplications(@CurrentAccount() account: SignedInAccount) {
     return (await this.applications.mine(account.accountId)).map(myApplicationResponse);
+  }
+
+  @Post(':applicationId/reapply')
+  @HttpCode(201)
+  async reapplyClubApplication(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('applicationId', uuid) applicationId: string,
+    @Body(new ZodPipe(clubReapplyRequest)) body: z.output<typeof clubReapplyRequest>,
+  ) {
+    return myApplicationResponse(await this.applications.reapply(account.accountId, applicationId, body));
   }
 }
 
@@ -278,7 +311,8 @@ export class ClubJoinStudioController {
 // The applicant's own view and the base of the admin view. The school email and the note appear
 // only here and in the admin API (ADR 0008).
 export function myApplicationResponse(application: ClubApplicationRow) {
-  const { applicationId, slug, name, description, schoolName, schoolEmail, officialLink, note, status } = application;
+  const { applicationId, slug, name, description, schoolName, schoolEmail, officialLink, presidentPostLink, note, status } =
+    application;
   return {
     applicationId,
     slug,
@@ -287,7 +321,9 @@ export function myApplicationResponse(application: ClubApplicationRow) {
     schoolName,
     schoolEmail,
     officialLink,
+    presidentPostLink,
     note,
+    previousApplicationId: application.previousApplicationId,
     status,
     rejectReason: application.rejectReason,
     clubId: application.clubId,

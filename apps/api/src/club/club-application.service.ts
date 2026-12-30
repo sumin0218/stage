@@ -9,11 +9,15 @@ import {
   type ClubApplicationRow,
 } from './club-application.repository.js';
 import { ClubRepository } from './club.repository.js';
-import { decisionRefusal, type ClubApplicationStatus } from './domain/club-application.js';
+import { decisionRefusal, reapplyRefusal, type ClubApplicationStatus } from './domain/club-application.js';
 
-export type ClubApplicationRequest = Omit<ClubApplicationInput, 'accountId' | 'schoolEmail'> & {
-  schoolVerificationToken: string;
-};
+type ApplicationValues = Omit<ClubApplicationInput, 'accountId' | 'schoolEmail' | 'previousApplicationId'>;
+
+export type ClubApplicationRequest = ApplicationValues & { schoolVerificationToken: string };
+
+// What the applicant changes when filing a rejected application again. A missing value keeps the
+// rejected application's; without a token the verified school email stays (정할 것 10).
+export type ClubReapplyRequest = Partial<ApplicationValues> & { schoolVerificationToken?: string };
 
 export interface AdminClubApplication extends ClubApplicationRow {
   applicant: AccountSummary;
@@ -41,14 +45,50 @@ export class ClubApplicationService {
     const { schoolVerificationToken, ...values } = request;
     return this.transactions.run(async () => {
       const schoolEmail = await this.auth.useSchoolVerification(schoolVerificationToken);
-      const application = await this.applications.insert({ ...values, accountId, schoolEmail });
-      if (!application) {
-        if (await this.applications.hasPending(accountId)) throw new AppError('APPLICATION_PENDING');
-        throw new AppError('ALREADY_EXISTS', { field: 'slug' });
-      }
-      if (await this.clubs.slugTaken(values.slug)) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
-      return application;
+      return this.file({ ...values, accountId, schoolEmail, previousApplicationId: null });
     });
+  }
+
+  // The applicant fixes a rejected application and files it again (R54). The rejected one stays as
+  // it was, with its reason. A rejected application no longer changes, so it needs no lock; a second
+  // filing at once meets the pending one through R42.
+  reapply(accountId: string, previousApplicationId: string, request: ClubReapplyRequest): Promise<ClubApplicationRow> {
+    const { schoolVerificationToken, ...changes } = request;
+    return this.transactions.run(async () => {
+      const previous = await this.applications.findOwn(previousApplicationId, accountId);
+      if (!previous) throw new AppError('NOT_FOUND');
+      const refusal = reapplyRefusal(previous.status);
+      if (refusal) throw new AppError(refusal);
+      const schoolEmail =
+        schoolVerificationToken === undefined
+          ? previous.schoolEmail
+          : await this.auth.useSchoolVerification(schoolVerificationToken);
+      const kept = <K extends keyof ApplicationValues>(key: K) =>
+        changes[key] === undefined ? previous[key] : (changes[key] as ApplicationValues[K]);
+      return this.file({
+        accountId,
+        slug: kept('slug'),
+        name: kept('name'),
+        description: kept('description'),
+        schoolName: kept('schoolName'),
+        officialLink: kept('officialLink'),
+        presidentPostLink: kept('presidentPostLink'),
+        note: kept('note'),
+        schoolEmail,
+        previousApplicationId,
+      });
+    });
+  }
+
+  // The insert of a new pending application, shared by the first filing and a filing again.
+  private async file(values: ClubApplicationInput): Promise<ClubApplicationRow> {
+    const application = await this.applications.insert(values);
+    if (!application) {
+      if (await this.applications.hasPending(values.accountId)) throw new AppError('APPLICATION_PENDING');
+      throw new AppError('ALREADY_EXISTS', { field: 'slug' });
+    }
+    if (await this.clubs.slugTaken(values.slug)) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
+    return application;
   }
 
   mine(accountId: string): Promise<ClubApplicationRow[]> {
@@ -80,7 +120,7 @@ export class ClubApplicationService {
     });
   }
 
-  // Step 5. The applicant files a new application to try again.
+  // Step 5. The applicant files again, from scratch or by fixing this one (reapply).
   reject(adminId: string, applicationId: string, reason: string): Promise<AdminClubApplication> {
     return this.decide(applicationId, () => this.applications.reject(applicationId, adminId, reason));
   }
