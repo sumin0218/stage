@@ -15,6 +15,7 @@ export interface ShowPageData {
   endsAt?: string | null;
   phase?: ProgramPhase | null;
   venueName: string | null;
+  venueLocation: string | null;
   posterUrl: string | null;
   accentColor: string | null;
   booking: { status: BookingStatus; opensAt: string | null } | null;
@@ -51,7 +52,7 @@ export function ShowPageView({ page, formatTime, tools }: {
           <ProgramPhaseBadge />
           <dl className="facts" id="program-facts">
             <div><dt>장소</dt><dd>{page.venueName ?? "미정"}</dd></div>
-            <div><dt>위치</dt><dd className="pre-line">{page.venueGuide ?? "안내 준비 중"}</dd></div>
+            {page.venueLocation && <div><dt>위치</dt><dd>{page.venueLocation}</dd></div>}
             <div><dt>일시</dt><dd>{page.startsAt ? formatTime(page.startsAt) : "미정"}</dd></div>
             <div><dt>참여 동아리</dt><dd>{page.clubName}</dd></div>
           </dl>

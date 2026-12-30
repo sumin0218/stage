@@ -1,7 +1,7 @@
 import type { Schemas } from "@stage/api-client";
 import { Brand, ShowPageView } from "@stage/ui";
 import Link from "next/link";
-import { ProgramTools } from "../../program-tools";
+import { ProgramTools } from "../../../../program-tools";
 import { notFound } from "next/navigation";
 
 const koreanTime = new Intl.DateTimeFormat("ko-KR", {
@@ -16,8 +16,9 @@ function formatProgramTime(instant: string) {
 
 export default async function PublicProgram({ params }: { params: Promise<{ clubSlug: string; showSlug: string }> }) {
   const { clubSlug, showSlug } = await params;
-  const slug = /^[a-z0-9-]{1,60}$/;
-  if (!slug.test(clubSlug) || !slug.test(showSlug)) notFound();
+  // The same rule as Slug in openapi.yaml, so an address the API would refuse is a missing show.
+  const slug = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+  if (![clubSlug, showSlug].every((value) => value.length <= 60 && slug.test(value))) notFound();
   const url = new URL(
     `/public/clubs/${clubSlug}/shows/${showSlug}`,
     process.env.STAGE_API_URL ?? "http://127.0.0.1:8080",
