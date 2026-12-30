@@ -24,7 +24,7 @@ test("UC-03: search, browse and manage a 60-artist directory", async ({ page }) 
 
   const fixtures = Array.from({ length: 59 }, (_, index) => {
     const serial = String(index + 1).padStart(2, "0");
-    return { name: index === 0 ? "DJ SO" : `아티스트 ${serial}`, slug: `fixture-${serial}` };
+    return { name: index === 0 ? "DJ SO" : `아티스트 ${serial}`, slug: `fixture-${serial}`, ...(index === 0 ? { bio: "동아리 내부 소개" } : {}) };
   });
   for (let start = 0; start < fixtures.length; start += 8) {
     const created = await Promise.all(fixtures.slice(start, start + 8).map((artist) => callApi("POST", roster, token, artist)));
@@ -116,5 +116,9 @@ test("UC-03: search, browse and manage a 60-artist directory", async ({ page }) 
   await expect(page.getByRole("link", { name: "아티스트 등록" })).toHaveCount(0);
   await list.getByRole("link", { name: /하늘 트리오/ }).click();
   await expect(page.getByRole("heading", { name: "하늘 트리오" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "변경 저장" })).toHaveCount(0);
+  await page.goto(`${studio}/clubs/${clubId}/artists?q=DJ%20SO`);
+  await list.getByRole("link", { name: /DJ SO/ }).click();
+  await expect(page.getByText("동아리 내부 소개")).toBeVisible();
   await expect(page.getByRole("button", { name: "변경 저장" })).toHaveCount(0);
 });

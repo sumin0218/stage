@@ -121,3 +121,5 @@
 .artist-header .app-pill { margin-left: auto; }
 .artist-editor-eyebrow { color: #ffdb36; font-size: 13px; font-weight: 750; margin-bottom: 8px; }
 .artist-delete-art { display: grid; place-items: center; padding: 22px 0; }
+
+.artist-bio { white-space: pre-line; overflow-wrap: anywhere; }

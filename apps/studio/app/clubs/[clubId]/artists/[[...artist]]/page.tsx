@@ -106,7 +106,15 @@ export default async function ArtistsPage({ params, searchParams }: {
   </ArtistFrame>;
 
   if (artist && !canEdit) return <ArtistFrame title="아티스트" back={listHref} clubHref={clubHref} account={account}>
-    <section className="artist-confirm"><h2>{artist.name}</h2><dl><dt>주소 이름</dt><dd>{artist.slug}</dd><dt>계정</dt><dd>{artist.account?.name ?? "외부 게스트"}</dd></dl></section>
+    <section className="artist-confirm">
+      <h2>{artist.name}</h2>
+      {artist.photoUrl && <Image unoptimized width={420} height={420} className="artist-photo" src={artist.photoUrl} alt="아티스트 사진" />}
+      <dl>
+        <dt>주소 이름</dt><dd>{artist.slug}</dd>
+        <dt>계정</dt><dd>{artist.account?.name ?? "외부 게스트"}</dd>
+        {artist.bio && <><dt>소개</dt><dd className="artist-bio">{artist.bio}</dd></>}
+      </dl>
+    </section>
   </ArtistFrame>;
 
   const members = await callApi<ClubMember[]>("GET", `/studio${clubHref}/members`, { token });
