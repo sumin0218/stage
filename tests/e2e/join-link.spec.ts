@@ -67,10 +67,10 @@ test("UC-29: join a club through a link after making an account, and a link turn
   await newcomer.getByRole("button", { name: "인증 코드 받기" }).click();
   await newcomer.getByLabel("인증 코드").fill(await mailedCode(email));
   await newcomer.getByRole("button", { name: "인증 코드 확인" }).click();
-  await newcomer.getByLabel("이름").fill("새 부원");
+  await newcomer.getByLabel("본명").fill("새 부원");
   await newcomer.getByLabel("비밀번호", { exact: true }).fill(password);
   await newcomer.getByLabel("비밀번호 확인").fill(password);
-  await newcomer.getByRole("button", { name: "계정 만들기" }).click();
+  await newcomer.getByRole("button", { name: "가입 완료" }).click();
 
   await expect(newcomer).toHaveURL(first);
   await expect(newcomer.getByRole("heading", { name: "E2E 가입 동아리에 가입할까요?" })).toBeVisible();
@@ -100,11 +100,11 @@ test("UC-29: join a club through a link after making an account, and a link turn
   const ownerContext = await browser.newContext();
   const ownerPage = await ownerContext.newPage();
   await ownerPage.goto(second);
-  await ownerPage.getByRole("button", { name: "로그인" }).click();
+  await ownerPage.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(ownerPage.getByRole("heading", { name: "로그인" })).toBeVisible();
   await ownerPage.getByLabel("이메일").fill(owner.email);
   await ownerPage.getByLabel("비밀번호").fill(password);
-  await ownerPage.getByRole("button", { name: "로그인" }).click();
+  await ownerPage.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(ownerPage).toHaveURL(clubUrl);
   await expect(ownerPage.getByRole("heading", { name: "가입 링크" })).toBeVisible();
 
