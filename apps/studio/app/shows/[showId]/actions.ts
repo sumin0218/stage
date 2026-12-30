@@ -9,7 +9,8 @@ import { commonFailure, text, unexpected, type FormState } from "../../../lib/me
 
 const fieldNames = {
   name: "공연 이름을 100자까지 적어 주세요.",
-  startsAt: "일시를 확인해 주세요.",
+  startsAt: "시작 예정 시각을 확인해 주세요.",
+  endsAt: "종료 예정 시각은 시작 예정 시각보다 늦어야 합니다.",
   venueName: "공연장을 100자까지 적어 주세요.",
   ticketingMode: "예매 방식을 골라 주세요.",
 };
@@ -17,11 +18,19 @@ const fieldNames = {
 // UC-04: the lead changes the show's basic info. The API checks the role and the show state on
 // every request, so a form drawn before the show was published or the role was taken back is
 // refused and the page is drawn again.
-export async function updateShow(showId: string, _previous: FormState, form: FormData): Promise<FormState> {
+type UpdateShowState = FormState & { confirmEnd?: boolean };
+
+export async function updateShow(
+  showId: string,
+  saved: { startsAt: string | null; endsAt: string | null },
+  previous: UpdateShowState,
+  form: FormData,
+): Promise<UpdateShowState> {
   const token = await requireToken();
   const values: Record<string, string> = {
     name: text(form, "name"),
     startsAt: text(form, "startsAt"),
+    endsAt: text(form, "endsAt"),
     venueName: text(form, "venueName"),
   };
   // A published show's form has its mode disabled, so the mode is not sent at all and the form
@@ -29,11 +38,27 @@ export async function updateShow(showId: string, _previous: FormState, form: For
   if (form.has("ticketingMode")) values.ticketingMode = text(form, "ticketingMode");
   // The date field holds minutes only. Sent back unchanged it would cut the seconds of a time set
   // through the API, so the date goes only when the field differs from the saved time.
-  const saved = text(form, "startsAtSaved") || null;
+  const startsAt = values.startsAt === toLocalInput(saved.startsAt) ? saved.startsAt : fromLocalInput(values.startsAt);
+  const endsAt = values.endsAt === toLocalInput(saved.endsAt) ? saved.endsAt : fromLocalInput(values.endsAt);
+  if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+    return { fields: { endsAt: fieldNames.endsAt }, values };
+  }
+
+  const confirmed = previous.confirmEnd && form.get("confirmEnd") === "yes" &&
+    Object.entries(values).every(([key, value]) => previous.values?.[key] === value);
+  if (endsAt && endsAt !== saved.endsAt && Date.parse(endsAt) <= Date.now() && !confirmed) {
+    const current = await callApi<StudioShow>("GET", `/studio/shows/${encodeURIComponent(showId)}`, { token });
+    leaveIfSignedOut(current);
+    if (current.ok && current.data.status === "PUBLISHED" && current.data.phase !== "ENDED") {
+      return { values, confirmEnd: true };
+    }
+    if (!current.ok) return { ...unexpected(), values };
+  }
   const body = {
     name: values.name,
     venueName: values.venueName.trim() || null,
-    ...(values.startsAt === toLocalInput(saved) ? {} : { startsAt: fromLocalInput(values.startsAt) }),
+    ...(startsAt === saved.startsAt ? {} : { startsAt }),
+    ...(endsAt === saved.endsAt ? {} : { endsAt }),
     ...(values.ticketingMode === undefined ? {} : { ticketingMode: values.ticketingMode }),
   };
   const pagePath = `/shows/${encodeURIComponent(showId)}`;
@@ -41,7 +66,7 @@ export async function updateShow(showId: string, _previous: FormState, form: For
   if (result.ok) {
     revalidatePath(pagePath);
     revalidatePath("/");
-    return { done: "공연 정보를 저장했어요.", values };
+    return { done: "공연 정보를 저장했어요.", values: { ...values, startsAt: toLocalInput(result.data.startsAt), endsAt: toLocalInput(result.data.endsAt) } };
   }
   leaveIfSignedOut(result);
   switch (result.problem.code) {

@@ -145,6 +145,7 @@ sequenceDiagram
 | `NOT_SCHOOL_EMAIL` | 422 | `.ac.kr`로 끝나지 않는 주소로 학교 메일 인증을 요청한다(UC-30) | — |
 | `APPLICATION_PENDING` | 409 | 대기 중인 동아리 등록 신청이 있는 계정이 또 신청한다(R42) | — |
 | `APPLICATION_DECIDED` | 409 | 이미 승인했거나 반려한 신청을 결정하려 한다(R44) | — |
+| `APPLICATION_NOT_REJECTED` | 409 | 승인된 신청을 고쳐 다시 신청하려 한다. 반려된 신청만 다시 낸다(R54) | — |
 | `JOIN_LINK_DISABLED` | 410 | 임원진이 끄거나 새 링크로 바꾼 가입 링크로 확인하거나 들어오려 한다(R40) | — |
 
 공연과 큐시트
@@ -378,6 +379,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | --- | --- | --- | --- | --- |
 | `POST /studio/club-applications` | 동아리 등록 신청 | `ACCOUNT` | UC-30 | 구현됨 |
 | `GET /studio/club-applications` | 내 동아리 등록 신청 | `ACCOUNT` | UC-30 | 구현됨 |
+| `POST /studio/club-applications/{applicationId}/reapply` | 반려된 신청을 고쳐 다시 신청 | `ACCOUNT` | UC-30 | 구현됨 |
 | `POST /studio/join-links/lookup` | 가입 링크 확인 | `ACCOUNT` | UC-29 | 구현됨 |
 | `POST /studio/join-links/join` | 가입 링크로 가입하기 | `ACCOUNT` | UC-29 | 구현됨 |
 | `GET /studio/clubs/{clubId}` | 동아리 정보 | `CLUB_MEMBER` | UC-02 | 구현됨 |
@@ -399,7 +401,11 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `DELETE /studio/me/artists/{artistId}/photo` | 내 계정에 연결된 아티스트 프로필의 사진 지우기 | `ACCOUNT` | UC-31 | 구현됨 |
 
 - 동아리는 등록 신청이 승인될 때 만들어진다. 동아리를 바로 만드는 경로는 없다(D13).
-- 내 신청은 최근 순이다. 학교 메일과 신청 메모는 신청자 본인의 응답과 관리자 API에만 담고 동아리 응답에는 넣지 않는다([ADR 0008](../adr/0008-club-registration.md)).
+- 내 신청은 최근 순이다. 학교 메일, 신청 메모, 회장 소개 게시물 주소는 신청자 본인의 응답과 관리자 API에만 담고 동아리 응답에는 넣지 않는다([ADR 0008](../adr/0008-club-registration.md)).
+- 회장 소개 게시물 주소(`presidentPostLink`)는 처음 신청할 때 넣지 않아도 된다. 공식 SNS 링크처럼 `https://`로 시작해야 하고, 빈 문자열은 없는 것으로 저장한다.
+- 다시 신청은 반려된 내 신청을 바탕으로 새 신청을 대기로 넣는다(R54). 보낸 값만 바뀌고 빠진 값은 반려된 신청의 값을 쓴다. 반려된 신청은 이유와 함께 남고, 새 신청의 `previousApplicationId`가 그것을 가리킨다. 다른 계정의 신청이거나 없는 신청은 404, 대기 중인 신청은 `APPLICATION_PENDING`, 승인된 신청은 `APPLICATION_NOT_REJECTED`다.
+- 다시 신청할 때 학교 메일을 바꾸지 않으면 인증 토큰을 보내지 않고 반려된 신청에서 인증한 메일을 쓴다. 바꾸면 새 메일로 인증한 토큰을 보낸다(UC-30). 만료되거나 이미 쓴 토큰은 `VERIFICATION_EXPIRED`이고 아무것도 넣지 않는다.
+- 다시 신청한 신청도 처음 신청과 같이 R42와 R43을 지킨다. 같은 반려된 신청으로 두 번을 동시에 보내면 하나만 대기로 남고 다른 하나는 `APPLICATION_PENDING`이다.
 - 켜진 가입 링크는 동아리마다 하나라 `/cue-sheet`처럼 단수 경로다(R40). 토큰은 만들 때 응답에만 담고 서버에는 SHA-256 해시만 남긴다. 그래서 켜진 링크 보기에는 토큰이 없고, 잃어버리면 새로 만든다([ERD](erd.md#표기-규칙)).
 - 가입은 새로 부원이 되면 201, 이미 구성원이면 역할을 바꾸지 않고 200이다. 없는 토큰은 404, 꺼진 링크는 410 `JOIN_LINK_DISABLED`다.
 - 아티스트 목록은 이름 순이고 구성원이면 누구나 본다. 프로필에 연결한 계정은 본명과 함께 `account`에 담고, 외부 게스트의 프로필은 `null`이다(D12, D15).

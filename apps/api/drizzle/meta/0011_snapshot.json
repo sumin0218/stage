@@ -1,5 +1,5 @@
 {
-  "id": "54107774-0c72-4c02-a2a1-755dc555eba7",
+  "id": "edac1c02-d55e-4a6f-abe0-2ccd994aa1aa",
   "prevId": "02b4c2a9-4ae4-45e4-a5e7-4b103c7c3a4b",
   "version": "7",
   "dialect": "postgresql",
@@ -696,12 +696,6 @@
           "notNull": true,
           "default": false
         },
-        "tagline": {
-          "name": "tagline",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -741,14 +735,6 @@
           "columns": [
             "club_id",
             "slug"
-          ]
-        },
-        "artists_id_club_id_key": {
-          "name": "artists_id_club_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "club_id"
           ]
         },
         "artists_club_id_account_id_key": {
@@ -821,11 +807,23 @@
           "primaryKey": false,
           "notNull": true
         },
+        "president_post_link": {
+          "name": "president_post_link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "note": {
           "name": "note",
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "previous_application_id": {
+          "name": "previous_application_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "status": {
           "name": "status",
@@ -976,10 +974,33 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "club_applications_previous_application_id_fkey": {
+          "name": "club_applications_previous_application_id_fkey",
+          "tableFrom": "club_applications",
+          "tableTo": "club_applications",
+          "columnsFrom": [
+            "previous_application_id",
+            "account_id"
+          ],
+          "columnsTo": [
+            "id",
+            "account_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
+        "club_applications_id_account_id_key": {
+          "name": "club_applications_id_account_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "account_id"
+          ]
+        },
         "club_applications_club_id_key": {
           "name": "club_applications_club_id_key",
           "nullsNotDistinct": false,
@@ -1009,6 +1030,10 @@
         "club_applications_official_link_check": {
           "name": "club_applications_official_link_check",
           "value": "\"club_applications\".\"official_link\" LIKE 'https://%'"
+        },
+        "club_applications_president_post_link_check": {
+          "name": "club_applications_president_post_link_check",
+          "value": "\"club_applications\".\"president_post_link\" LIKE 'https://%'"
         }
       },
       "isRLSEnabled": false
@@ -1384,110 +1409,6 @@
         "segments_rehearsal_position_check": {
           "name": "segments_rehearsal_position_check",
           "value": "\"segments\".\"rehearsal_position\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.show_artists": {
-      "name": "show_artists",
-      "schema": "",
-      "columns": {
-        "show_id": {
-          "name": "show_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "club_id": {
-          "name": "club_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "artist_id": {
-          "name": "artist_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "show_artists_artist_id_idx": {
-          "name": "show_artists_artist_id_idx",
-          "columns": [
-            {
-              "expression": "artist_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "show_artists_show_id_club_id_fkey": {
-          "name": "show_artists_show_id_club_id_fkey",
-          "tableFrom": "show_artists",
-          "tableTo": "shows",
-          "columnsFrom": [
-            "show_id",
-            "club_id"
-          ],
-          "columnsTo": [
-            "id",
-            "club_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "show_artists_artist_id_club_id_fkey": {
-          "name": "show_artists_artist_id_club_id_fkey",
-          "tableFrom": "show_artists",
-          "tableTo": "artists",
-          "columnsFrom": [
-            "artist_id",
-            "club_id"
-          ],
-          "columnsTo": [
-            "id",
-            "club_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "show_artists_pkey": {
-          "name": "show_artists_pkey",
-          "columns": [
-            "show_id",
-            "artist_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "show_artists_position_check": {
-          "name": "show_artists_position_check",
-          "value": "\"show_artists\".\"position\" >= 0"
         }
       },
       "isRLSEnabled": false

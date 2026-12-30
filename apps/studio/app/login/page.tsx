@@ -1,18 +1,18 @@
-import { ColorCard } from "@stage/ui";
 import Link from "next/link";
-import { Shell } from "../shell";
+import { AccountFrame, AccountIntro } from "../account-frame";
+import { SocialChoices } from "../social-choices";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "로그인 | STAGE Studio" };
 
 export default function LoginPage() {
   return (
-    <Shell width="narrow">
-      <ColorCard tone="blue" title="로그인" mascot="ticket">
-        <p className="form-note">동아리 공연을 준비하는 STAGE 계정으로 로그인하세요.</p>
-        <LoginForm />
-      </ColorCard>
-      <p className="form-links">계정이 없나요? <Link href="/signup">계정 만들기</Link></p>
-    </Shell>
+    <AccountFrame>
+      <AccountIntro title="로그인" mascot="ticket">동아리 LIVE와 같은 STAGE 계정을 사용해요.</AccountIntro>
+      <SocialChoices />
+      <LoginForm />
+      <details className="account-help"><summary>비밀번호 찾기</summary><p>비밀번호 재설정을 준비하고 있어요.</p></details>
+      <p className="form-links"><Link href="/signup">처음이세요? 계정 만들기</Link></p>
+    </AccountFrame>
   );
 }

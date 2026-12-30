@@ -82,8 +82,15 @@
     {
       "idx": 11,
       "version": "7",
-      "when": 1798612103728,
-      "tag": "0011_show_artists",
+      "when": 1798636198154,
+      "tag": "0011_club_reapply",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798644795722,
+      "tag": "0012_show_artists",
       "breakpoints": true
     }
   ]

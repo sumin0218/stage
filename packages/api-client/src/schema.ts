@@ -563,6 +563,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/studio/club-applications/{applicationId}/reapply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 반려된 동아리 등록 신청을 고쳐 다시 신청
+         * @description 반려된 내 신청을 바탕으로 새 신청을 대기 상태로 넣는다(R54). 보낸 값만 바뀌고 빠진 값은 반려된 신청의 값을 쓴다.
+         *     학교 메일을 바꿀 때만 새 메일의 인증 토큰을 보낸다. 보내지 않으면 반려된 신청에서 인증한 학교 메일을 다시 쓴다(정할 것 10).
+         *     반려된 신청은 이유와 함께 그대로 남고, 새 신청의 previousApplicationId가 그 신청을 가리킨다.
+         *     대기 중인 신청이 있는 계정(R42)과 동아리나 다른 대기 중 신청이 쓰는 주소(R43)는 처음 신청과 같이 받지 않는다.
+         */
+        post: operations["reapplyClubApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/studio/join-links/lookup": {
         parameters: {
             query?: never;
@@ -1542,7 +1565,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "LINEUP_CHANGED" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "LINEUP_CHANGED" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -2036,10 +2059,26 @@ export interface components {
             schoolName: string;
             /** @description 동아리 공식 인스타그램이나 홈페이지 주소. https로 시작한다 */
             officialLink: string;
+            /** @description 회장 소개 게시물 주소. 신청자가 회장임을 보여 주는 공식 계정의 게시물이다. https로 시작한다. 선택이고 빈 문자열은 없는 것으로 저장한다(#145) */
+            presidentPostLink?: string;
             /** @description 신청 메모. 신청자의 직책과 임기 */
             note: string;
             /** @description 학교 메일 인증으로 받은 인증 토큰. 신청을 넣으면 쓸 수 없다 */
             schoolVerificationToken: string;
+        };
+        /** @description 반려된 신청을 고쳐 다시 신청할 때 바꿀 값(R54). 빠진 값은 반려된 신청의 값을 쓴다. 빈 객체는 같은 내용으로 다시 신청한다 */
+        ClubApplicationReapplyRequest: {
+            slug?: components["schemas"]["Slug"];
+            name?: string;
+            /** @description null이나 빈 문자열은 소개를 비운다 */
+            description?: string | null;
+            schoolName?: string;
+            officialLink?: string;
+            /** @description 회장 소개 게시물 주소. null이나 빈 문자열은 비운다 */
+            presidentPostLink?: string | null;
+            note?: string;
+            /** @description 학교 메일을 바꿀 때만 보낸다. 새 메일의 인증 토큰이고, 신청을 넣으면 쓸 수 없다 */
+            schoolVerificationToken?: string;
         };
         /** @description 신청자 본인이 보는 신청. 학교 메일과 신청 메모는 신청자와 STAGE 관리자만 본다(ADR 0008) */
         MyClubApplication: {
@@ -2051,7 +2090,14 @@ export interface components {
             schoolName: string;
             schoolEmail: components["schemas"]["Email"];
             officialLink: string;
+            /** @description 회장 소개 게시물 주소. 신청자와 STAGE 관리자만 본다(Q10) */
+            presidentPostLink: string | null;
             note: string;
+            /**
+             * Format: uuid
+             * @description 고쳐 다시 신청한 신청이면 바탕이 된 반려된 신청(R54)
+             */
+            previousApplicationId: string | null;
             status: components["schemas"]["ClubApplicationStatus"];
             /** @description 반려 이유. 반려한 신청에만 있다 */
             rejectReason: string | null;
@@ -3809,6 +3855,61 @@ export interface operations {
                 };
             };
             /** @description VERIFICATION_EXPIRED. 학교 메일 인증 토큰이 만료됐거나 이미 썼다 */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    reapplyClubApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClubApplicationReapplyRequest"];
+            };
+        };
+        responses: {
+            /** @description 넣은 새 신청 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyClubApplication"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description NOT_FOUND. 없는 신청이거나 다른 계정의 신청이다 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description APPLICATION_PENDING(반려되지 않은 대기 중 신청이거나 대기 중인 신청이 따로 있다), APPLICATION_NOT_REJECTED(승인된 신청), ALREADY_EXISTS(slug) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description VERIFICATION_EXPIRED. 보낸 학교 메일 인증 토큰이 만료됐거나 이미 썼다 */
             410: {
                 headers: {
                     [name: string]: unknown;

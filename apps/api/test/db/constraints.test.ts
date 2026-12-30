@@ -203,6 +203,30 @@ describe('club applications', () => {
         sp.insert(clubApplications).values({ ...values, officialLink: 'http://instagram.com/rapin' }),
       );
       await rejects(tx, 'club_applications_slug_check', (sp) => sp.insert(clubApplications).values({ ...values, slug: 'Rap-In' }));
+      await rejects(tx, 'club_applications_president_post_link_check', (sp) =>
+        sp.insert(clubApplications).values({ ...values, presidentPostLink: 'http://instagram.com/p/rapin' }),
+      );
+    }));
+
+  test('an application filed again points at an earlier application of the same account (R54)', () =>
+    inRollback(async (tx) => {
+      const { adminId, values } = await seedApplicant(tx, 'ca4');
+      const { values: stranger } = await seedApplicant(tx, 'ca4b');
+      const rejected = { status: 'REJECTED' as const, rejectReason: '확인할 수 없음', decidedByAccountId: adminId, decidedAt: sql`now()` };
+      const [mine] = await tx.insert(clubApplications).values({ ...values, ...rejected }).returning();
+      const [theirs] = await tx.insert(clubApplications).values({ ...stranger, ...rejected }).returning();
+      await rejects(tx, 'club_applications_previous_application_id_fkey', (sp) =>
+        sp.insert(clubApplications).values({ ...values, previousApplicationId: theirs.id }),
+      );
+      await rejects(tx, 'club_applications_previous_application_id_fkey', (sp) =>
+        sp.insert(clubApplications).values({ ...values, previousApplicationId: randomUUID() }),
+      );
+      const [again] = await tx.insert(clubApplications).values({ ...values, previousApplicationId: mine.id }).returning();
+      assert.equal(again.previousApplicationId, mine.id);
+      // The earlier application stays while one filed from it points at it.
+      await rejects(tx, 'club_applications_previous_application_id_fkey', (sp) =>
+        sp.delete(clubApplications).where(eq(clubApplications.id, mine.id)),
+      );
     }));
 });
 
