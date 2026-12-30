@@ -83,6 +83,10 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
         )}
       </section>
 
+      {myRole && <p className="panel-actions">
+        <Link className="button button-quiet" href={`/clubs/${encodeURIComponent(club.data.clubId)}/artists`}>아티스트 관리</Link>
+      </p>}
+
       <section className="panel" aria-labelledby="members">
         <h2 id="members" className="section-title">구성원 {members.ok ? `${members.data.length}명` : ""}</h2>
         {members.ok ? (
