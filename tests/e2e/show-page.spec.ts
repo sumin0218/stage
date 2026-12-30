@@ -41,7 +41,7 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await expect(pageForm.getByRole("radio", { name: "자동" })).toBeChecked();
   await pageForm.getByRole("radio", { name: "분홍" }).check();
   await pageForm.getByLabel("공연 소개 (선택)").fill("여름밤을 여는 무대\n세 팀이 함께해요.");
-  await pageForm.getByLabel("공연장 안내 (선택)").fill("정문에서 오른쪽 건물 2층");
+  await pageForm.getByLabel("공연장 안내 (선택)").fill("정문에서 오른쪽 건물 2층\n엘리베이터 이용");
   await pageForm.getByLabel("유의사항 (선택)").fill("음식물은 가지고 들어올 수 없어요.");
   await noSideScroll(page);
   await pageForm.getByRole("button", { name: "저장" }).click();
@@ -114,5 +114,7 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await page.goto(publicUrl);
   await expect(page.getByRole("heading", { name: "여름 정기공연" })).toBeVisible();
   await expect(page.locator(".program-content dt")).toHaveText(["장소", "위치", "일시", "참여 동아리"]);
+  await expect(page.locator("#program-facts dd").nth(1)).toHaveCSS("white-space", "pre-line");
+  await expect(page.locator("#program-facts dd").nth(2)).toHaveText("2027년 7월 10일 (토) 18:30");
   await noSideScroll(page);
 });

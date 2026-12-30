@@ -19,6 +19,7 @@
       "persistent": true,
       "passThroughEnv": [
         "STAGE_API_URL",
+        "STAGE_LIVE_URL",
         "DATABASE_URL",
         "PORT",
         "HOST"

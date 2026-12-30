@@ -49,7 +49,7 @@ export function ShowPageView({ page, formatTime, tools }: {
         {page.phase && <span className="program-phase">{phaseLabels[page.phase]}</span>}
         <dl className="facts" id="program-facts">
           <div><dt>장소</dt><dd>{page.venueName ?? "미정"}</dd></div>
-          <div><dt>위치</dt><dd>{page.venueGuide ?? "안내 준비 중"}</dd></div>
+          <div><dt>위치</dt><dd className="pre-line">{page.venueGuide ?? "안내 준비 중"}</dd></div>
           <div><dt>일시</dt><dd>{page.startsAt ? formatTime(page.startsAt) : "미정"}</dd></div>
           <div><dt>참여 동아리</dt><dd>{page.clubName}</dd></div>
         </dl>

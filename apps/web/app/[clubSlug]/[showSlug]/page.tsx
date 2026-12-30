@@ -5,7 +5,7 @@ import { ProgramTools } from "../../program-tools";
 import { notFound } from "next/navigation";
 
 const koreanTime = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric",
+  timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric",
   weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 
