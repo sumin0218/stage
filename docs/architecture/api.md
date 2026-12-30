@@ -151,7 +151,7 @@ sequenceDiagram
 
 | 코드 | HTTP | 언제 | 함께 담는 필드 |
 | --- | --- | --- | --- |
-| `INVALID_SHOW_STATUS` | 409 | 지금 공연 상태에서 할 수 없다. 공개 전의 검표, 종료 뒤의 편집·예매·취소·검표, 다시 공개(R9, R33). 종료는 #152 뒤 공연 진행 상태로 판단한다 | `showStatus` |
+| `INVALID_SHOW_STATUS` | 409 | 지금 공연 상태에서 할 수 없다. 공개 전의 검표, 공연 종료 뒤의 편집·포스터·예매·취소, 다시 공개(R9, R33). 공연 종료는 공연 진행 상태로 판단한다(R49). 일정 때문에 거부하면 `showPhase`가 함께 온다 | `showStatus`, `showPhase` |
 | `PUBLISH_REQUIREMENTS_MISSING` | 422 | 공개하는 데 필요한 일시나 공연장이 없다 | `missingFields` |
 | `TICKETING_MODE_LOCKED` | 409 | 공개한 뒤 예매 방식을 바꾸려 한다(R10) | — |
 | `TICKETING_DISABLED` | 409 | 티켓 없는 공연에서 티켓 기능을 부른다 | — |
@@ -218,21 +218,25 @@ sequenceDiagram
 
 ## 공연 일정과 상태
 
-공연에는 두 가지 상태가 있다. 저장하는 공연 상태 `status`와, 저장하지 않고 공연 일정으로 계산하는 공연 진행 상태 `phase`다(R49, [ADR 0010](../adr/0010-scope-without-live-progress.md)). `phase`, `endsAt`과 일정 검증은 계획이다(#152).
+공연에는 두 가지 상태가 있다. 저장하는 공연 상태 `status`와, 저장하지 않고 공연 일정으로 계산하는 공연 진행 상태 `phase`다(R49, [ADR 0010](../adr/0010-scope-without-live-progress.md)). `endsAt`, `phase`와 일정 검증은 #152에서 구현했다.
 
 | 값 | 뜻 | 바뀌는 때 |
 | --- | --- | --- |
 | `status` = `DRAFT` | 작성 중. 관객 API는 404로 답한다 | 공연을 만들 때 |
 | `status` = `PUBLISHED` | 공개됨 | 공개할 때(R9). 되돌리지 않는다 |
-| `status` = `ENDED` (정리 대상) | 공연 종료 명령으로 끝난 공연 | 종료 명령은 만들지 않았고 #152 뒤 #153에서 값을 지운다 |
+| `status` = `ENDED` (정리 대상) | 공연 종료 명령으로 끝난 공연 | 종료 명령은 만들지 않았고 #153에서 값을 지운다. 그때까지 저장된 `ENDED`는 `phase`도 `ENDED`로 본다 |
 | `phase` = `SCHEDULED` | 공연 예정 | 지금 시각 < `startsAt` |
 | `phase` = `IN_PROGRESS` | 공연 진행 중 | `startsAt` ≤ 지금 시각 < `endsAt` |
 | `phase` = `ENDED` | 공연 종료 | `endsAt` ≤ 지금 시각 |
 
 - 시각은 UTC 시각끼리 비교한다. 화면은 한국 시간(`Asia/Seoul`)으로 보여 준다. 구간은 반열린 구간 `[startsAt, endsAt)`이라 시작 정각은 진행 중이고 종료 정각은 종료다. 예를 들어 19:00–21:00 공연은 18:59:59에 공연 예정, 19:00:00에 공연 진행 중, 20:59:59에 공연 진행 중, 21:00:00에 공연 종료다.
-- 작성 중인 공연의 `phase`는 `null`이다. 공개한 공연은 `startsAt`이 늘 있다. `endsAt`이 없는 공개 공연을 어떻게 볼지와 공개할 때 `endsAt`이 필요한지는 정하지 않았다(UC-40).
+- 작성 중인 공연의 `phase`는 `null`이다. 공개한 공연은 `startsAt`이 늘 있다.
+- 공개할 때 `endsAt`이 꼭 있어야 한다(정할 것 15). 다만 STUDIO 화면이 종료 시각을 보낼 수 있게 된 뒤(#133) #167에서 공개 조건에 넣는다. 그때까지 `endsAt`이 없는 공개 공연은 시작 전에 공연 예정, 시작부터는 공연 진행 중이고 공연 종료가 되지 않는다.
 - 공연 만들기와 수정은 `endsAt`이 `startsAt`보다 늦어야 한다. 같거나 이르면 400 `VALIDATION_FAILED`이고 `errors`에 `endsAt`을 담는다. 시작만 바꿔도 저장된 종료와 함께 같은 규칙으로 검사한다. DB의 CHECK가 한 번 더 막는다(R48).
 - `phase`는 API가 응답할 때 API 서버의 시각으로 계산해 담는다. DB 시각은 쓰지 않는다. 서버가 판단하는 일(종료 뒤 편집과 포스터 잠금, 내 공연 순서, 예매 마감)도 같은 함수를 쓴다.
+- 공개한 공연은 `phase`가 `ENDED`가 되면(종료 예정 시각 정각부터) 공연 정보, 일정, 포스터를 고치지 않는다(정할 것 16, D20). 409 `INVALID_SHOW_STATUS`이고 `showStatus`는 `PUBLISHED`, `showPhase`는 `ENDED`다. 늦게 끝날 것 같으면 종료 전에 종료 예정 시각을 늦춘다. 종료 예정 시각을 지금보다 이르게 저장하면 그때부터 공연 종료이므로 STUDIO는 저장 전에 한 번 더 묻는다. 작성 중인 공연은 지난 일정이어도 고친다.
+- 수정은 조건부 UPDATE 하나다. 종료 예정 시각이 요청 시각보다 늦은지와, 한쪽만 보낸 일정이 저장된 다른 쪽과 맞는지를 `WHERE`에 넣는다. 그래서 시작과 종료를 동시에 고쳐도 둘이 엇갈리지 않고, 나중 요청은 400 `VALIDATION_FAILED`를 받는다.
+- 공연 종료 뒤에도 검표와 수동 입장을 받는다(정할 것 17). 입장 기록은 그대로 남는다. 검표 경로를 만들 때(#41, #43) 적용한다.
 - 관객 웹은 서버에서 페이지를 그린 시각을 함께 내려 보낸다. 화면은 기기 시계와의 차이를 보정해 두고, 다음 경계 시각(`startsAt`이나 `endsAt`)이 되면 서버를 다시 부르지 않고 표시를 바꾼다. 폴링, SSE, 운영진의 시작·종료 버튼은 없다.
 - 일정을 바꾸면 다음 응답부터 새 `phase`가 나온다. 이미 열린 페이지는 새로 불러올 때 바뀐다.
 - 예매를 받는지는 `BookingStatus`가 따로 알린다. 예매 정책은 공연 진행 상태와 별개다.
@@ -301,7 +305,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 
 | 스키마 | 쓰는 곳 | 빼는 것 |
 | --- | --- | --- |
-| `ShowPage`, `ShowSummary` | 공연 페이지, 출연자 페이지, 초대 링크 확인 | 정원, 배정량, 확보분, 잔량, 초대 한도, 공연 스태프. 예매는 `BookingStatus`로만 알린다. `endsAt`, `phase`는 계획(#152)이다 |
+| `ShowPage`, `ShowSummary` | 공연 페이지, 출연자 페이지, 초대 링크 확인 | 정원, 배정량, 확보분, 잔량, 초대 한도, 공연 스태프. 예매는 `BookingStatus`로만 알린다 |
 | `SetlistSegment` (정리 대상), `LiveSegment` (정리 대상) | 셋리스트, 실시간 진행 화면 | 운영 전용 정보, 예상 길이, 전환 시간, 실제 시작·종료 기록. #153에서 `setlist`와 출연자의 `segments`를 응답에서 뺀다 |
 | `PublicArtist`, `PublicArtistRef` | 출연자와 출연 | 공개 동의가 없는 사진과 소개(null), 동의 여부 |
 | `LiveView` (정리 대상) | 실시간 진행 화면 | 진행 이력과 그 번호, 기록한 계정 |
@@ -496,7 +500,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 
 | 이슈 | 계약 | 정하지 않은 것 |
 | --- | --- | --- |
-| #152 공연 일정 | 공연 만들기·수정 요청과 `ShowSummary`, `StudioShow`, `MyShow`, `ShowPage`의 `endsAt`, `phase`(`ShowPhase`). 명세에 필드를 계획으로 넣었다 | 공개할 때 `endsAt`이 필요한지, 종료 뒤 일정 수정 |
+| #167 공개 조건 | 공개에 `endsAt`도 필요하다. `PUBLISH_REQUIREMENTS_MISSING`의 `missingFields`에 `endsAt`, 공개한 공연은 `endsAt`을 비우지 못한다 | 지금 `endsAt`이 없는 공개 공연을 채우는 방법 |
 | #154 공연 아티스트 | 공연 아티스트 목록·배정·해제·순서 경로(임원진). 공연 페이지의 `performers`와 출연자 페이지를 공연 아티스트로 계산한다 | 라인업의 역할 표시, 아티스트 공연 역할을 배정에서 계산할지 |
 | #155 계정 프로필 | 가입 프로필 설정, `GET`·`PATCH /studio/me/profile`(사진, 본명, 휴대전화 번호, 생년월일, 학교 소속), `Me`의 보완 필요 여부 | 항목별 필수 여부와 보관 기간, 휴대전화 소유 인증 |
 | #156 구성원 목록 | `GET /studio/clubs/{clubId}/members`의 사진 주소, 동아리 내부 소속(학교, 학과, 학번), 열 명씩 나누기, 이름 검색, 역할 필터. 아티스트 목록 `account`의 소속(나누기와 검색은 화면에서 한다) | — |

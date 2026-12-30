@@ -12,6 +12,7 @@ import {
   type SegmentInput,
   type StoredSegment,
 } from '../src/show/domain/cue-sheet.js';
+import { scheduleIsValid, showPhase } from '../src/show/domain/show-phase.js';
 import { bookingInfo, plannedStarts, publishRefusal, setlistAndPerformers } from '../src/show/domain/show-page.js';
 import { refusal, updateGuard } from '../src/show/domain/show-update.js';
 
@@ -59,43 +60,113 @@ test('participants list the lead first, then by Korean name; each account has ro
   assert.deepEqual(sortRoles(['ARTIST', 'LEAD', 'STAFF']), ['LEAD', 'STAFF', 'ARTIST']);
 });
 
-test('only clearing the date or the venue limits an update to draft shows', () => {
-  assert.deepEqual(updateGuard({ name: '정기공연' }), { ticketingMode: undefined, draftOnly: false });
-  assert.deepEqual(updateGuard({ startsAt: null }), { ticketingMode: undefined, draftOnly: true });
-  assert.deepEqual(updateGuard({ venueName: null }), { ticketingMode: undefined, draftOnly: true });
-  assert.deepEqual(updateGuard({ venueName: '학생회관', startsAt: new Date() }), { ticketingMode: undefined, draftOnly: false });
-  assert.deepEqual(updateGuard({ ticketingMode: 'NONE' }), { ticketingMode: 'NONE', draftOnly: false });
+// A 19:00–21:00 show in Korean time (docs/architecture/api.md, 공연 일정과 상태).
+const showStart = new Date('2027-03-01T19:00:00+09:00');
+const showEnd = new Date('2027-03-01T21:00:00+09:00');
+const second = (offset: number, from: Date) => new Date(from.getTime() + offset * 1000);
+
+test('R49: the phase is the half-open [startsAt, endsAt): the start second is in progress, the end second ended', () => {
+  const show = { status: 'PUBLISHED', startsAt: showStart, endsAt: showEnd } as const;
+  assert.equal(showPhase(show, second(-1, showStart)), 'SCHEDULED');
+  assert.equal(showPhase(show, showStart), 'IN_PROGRESS');
+  assert.equal(showPhase(show, second(-1, showEnd)), 'IN_PROGRESS');
+  assert.equal(showPhase(show, showEnd), 'ENDED');
+  assert.equal(showPhase(show, second(3600, showEnd)), 'ENDED');
+  // One millisecond before the start is still before it.
+  assert.equal(showPhase(show, new Date(showStart.getTime() - 1)), 'SCHEDULED');
+  // A draft has no phase, whatever its dates; a stored ENDED (retiring, #153) reads as ended. A published
+  // show without an end is in progress from its start on.
+  assert.equal(showPhase({ ...show, status: 'DRAFT' }, showStart), null);
+  assert.equal(showPhase({ ...show, endsAt: null }, second(-1, showStart)), 'SCHEDULED');
+  assert.equal(showPhase({ ...show, endsAt: null }, second(86400, showEnd)), 'IN_PROGRESS');
+  assert.equal(showPhase({ ...show, status: 'ENDED' }, second(-1, showStart)), 'ENDED');
 });
 
-test('R10: a published show keeps its mode, date and venue; an ended show takes no change', () => {
-  const draft = { status: 'DRAFT', ticketingMode: 'FREE_GENERAL_ADMISSION' } as const;
-  const published = { status: 'PUBLISHED', ticketingMode: 'FREE_GENERAL_ADMISSION' } as const;
-  const ended = { status: 'ENDED', ticketingMode: 'NONE' } as const;
+test('R49: instants are compared, not local dates: the same moment in +09:00 and Z is one phase, across midnight too', () => {
+  // 23:00 on 31 December in Korea to 01:00 on 1 January: 14:00–16:00 UTC on 31 December.
+  const startsAt = new Date('2026-12-31T23:00:00+09:00');
+  const endsAt = new Date('2027-01-01T01:00:00+09:00');
+  const show = { status: 'PUBLISHED', startsAt, endsAt } as const;
+  assert.equal(startsAt.getTime(), new Date('2026-12-31T14:00:00Z').getTime());
+  assert.equal(showPhase(show, new Date('2027-01-01T00:30:00+09:00')), 'IN_PROGRESS');
+  assert.equal(showPhase(show, new Date('2026-12-31T15:30:00Z')), 'IN_PROGRESS');
+  assert.equal(showPhase(show, new Date('2027-01-01T01:00:00+09:00')), 'ENDED');
+  assert.equal(showPhase(show, new Date('2026-12-31T16:00:00Z')), 'ENDED');
+  assert.equal(showPhase(show, new Date('2026-12-31T22:59:59+09:00')), 'SCHEDULED');
+});
+
+test('R48: the end is after the start; the same instant is refused; a half not set is not judged', () => {
+  assert.equal(scheduleIsValid(showStart, showEnd), true);
+  assert.equal(scheduleIsValid(showStart, showStart), false);
+  assert.equal(scheduleIsValid(showEnd, showStart), false);
+  assert.equal(scheduleIsValid(showStart, second(1, showStart)), true);
+  // +09:00 and Z of one instant are the same instant.
+  assert.equal(scheduleIsValid(new Date('2027-03-01T19:00:00+09:00'), new Date('2027-03-01T10:00:00Z')), false);
+  assert.equal(scheduleIsValid(null, showEnd), true);
+  assert.equal(scheduleIsValid(showStart, null), true);
+});
+
+test('clearing the date or the venue limits an update to drafts; one half of the schedule is judged with the stored other', () => {
+  const now = new Date('2027-02-01T00:00:00Z');
+  const guard = (over: object) => ({ now, ticketingMode: undefined, draftOnly: false, startsBefore: undefined, endsAfter: undefined, ...over });
+  assert.deepEqual(updateGuard({ name: '정기공연' }, now), guard({}));
+  assert.deepEqual(updateGuard({ startsAt: null }, now), guard({ draftOnly: true }));
+  // The end may be cleared until publishing needs it (decision 15).
+  assert.deepEqual(updateGuard({ endsAt: null }, now), guard({}));
+  assert.deepEqual(updateGuard({ venueName: null }, now), guard({ draftOnly: true }));
+  assert.deepEqual(updateGuard({ ticketingMode: 'NONE' }, now), guard({ ticketingMode: 'NONE' }));
+  // Only the start sent: the stored end must come after it. Only the end sent: the stored start before it.
+  assert.deepEqual(updateGuard({ startsAt: showStart }, now), guard({ endsAfter: showStart }));
+  assert.deepEqual(updateGuard({ endsAt: showEnd }, now), guard({ startsBefore: showEnd }));
+  // Both sent: the request is checked on its own.
+  assert.deepEqual(updateGuard({ venueName: '학생회관', startsAt: showStart, endsAt: showEnd }, now), guard({}));
+  assert.deepEqual(updateGuard({ startsAt: showStart, endsAt: null }, now), guard({}));
+});
+
+test('R10, R48, decision 16: a published show keeps its mode, date and venue; an ended show takes no change', () => {
+  const before = second(-1, showStart);
+  const draft = { status: 'DRAFT', ticketingMode: 'FREE_GENERAL_ADMISSION', startsAt: null, endsAt: null } as const;
+  const published = { status: 'PUBLISHED', ticketingMode: 'FREE_GENERAL_ADMISSION', startsAt: showStart, endsAt: showEnd } as const;
 
   const locked = { code: 'TICKETING_MODE_LOCKED' };
-  const endedShow = { code: 'INVALID_SHOW_STATUS', showStatus: 'ENDED' };
-  assert.equal(refusal(draft, { ticketingMode: 'NONE', startsAt: null }), undefined);
-  assert.deepEqual(refusal(published, { ticketingMode: 'NONE' }), locked);
+  assert.equal(refusal(draft, { ticketingMode: 'NONE', startsAt: null }, before), undefined);
+  assert.deepEqual(refusal(published, { ticketingMode: 'NONE' }, before), locked);
   // Sending the mode it already has is no change.
-  assert.equal(refusal(published, { ticketingMode: 'FREE_GENERAL_ADMISSION', name: '새 이름' }), undefined);
+  assert.equal(refusal(published, { ticketingMode: 'FREE_GENERAL_ADMISSION', name: '새 이름' }, before), undefined);
   // missingFields names what the patch clears (docs/architecture/api.md, 오류 코드).
   const missing = (...missingFields: string[]) => ({ code: 'PUBLISH_REQUIREMENTS_MISSING', missingFields });
-  assert.deepEqual(refusal(published, { startsAt: null }), missing('startsAt'));
-  assert.deepEqual(refusal(published, { venueName: null, startsAt: new Date() }), missing('venueName'));
-  assert.deepEqual(refusal(published, { venueName: null, startsAt: null }), missing('startsAt', 'venueName'));
-  assert.deepEqual(refusal(published, { ticketingMode: 'NONE', venueName: null }), locked);
-  assert.deepEqual(refusal(ended, { name: '새 이름' }), endedShow);
-  assert.deepEqual(refusal(ended, { ticketingMode: 'FREE_GENERAL_ADMISSION' }), endedShow);
+  assert.deepEqual(refusal(published, { startsAt: null }, before), missing('startsAt'));
+  assert.equal(refusal(published, { endsAt: null }, before), undefined);
+  assert.deepEqual(refusal(published, { venueName: null, startsAt: showStart }, before), missing('venueName'));
+  assert.deepEqual(refusal(published, { venueName: null, startsAt: null }, before), missing('startsAt', 'venueName'));
+  assert.deepEqual(refusal(published, { ticketingMode: 'NONE', venueName: null }, before), locked);
+
+  // R48 with the stored half: moving the start to the stored end, or the end to the stored start.
+  const schedule = { code: 'VALIDATION_FAILED', errors: [{ field: 'endsAt', message: '종료 예정 시각은 시작 예정 시각보다 늦어야 합니다.' }] };
+  assert.deepEqual(refusal(published, { startsAt: showEnd }, before), schedule);
+  assert.deepEqual(refusal(published, { endsAt: second(-60, showStart) }, before), schedule);
+  assert.deepEqual(refusal({ ...draft, startsAt: showStart }, { endsAt: showStart }, before), schedule);
+  assert.equal(refusal(published, { endsAt: second(3600, showEnd) }, before), undefined);
+
+  // Ended by the clock: from the end second on, every change is refused, a later end included.
+  const ended = { code: 'INVALID_SHOW_STATUS', showStatus: 'PUBLISHED', showPhase: 'ENDED' };
+  assert.deepEqual(refusal(published, { name: '새 이름' }, showEnd), ended);
+  assert.deepEqual(refusal(published, { endsAt: second(3600, showEnd) }, showEnd), ended);
+  assert.equal(refusal(published, { name: '새 이름' }, second(-1, showEnd)), undefined);
+  // A draft has no phase: its past dates are still changed. A published show without an end never ends.
+  assert.equal(refusal({ ...draft, startsAt: showStart, endsAt: showEnd }, { name: '새 이름' }, second(3600, showEnd)), undefined);
+  assert.equal(refusal({ ...published, endsAt: null }, { name: '새 이름' }, second(86400, showEnd)), undefined);
+  // The stored ENDED (retiring, #153).
+  assert.deepEqual(refusal({ ...published, status: 'ENDED' }, { name: '새 이름' }, before), { ...ended, showStatus: 'ENDED' });
 });
 
 test('R9: only a draft with a date and a venue is published', () => {
-  const startsAt = new Date('2027-03-01T10:00:00Z');
-  assert.equal(publishRefusal({ status: 'DRAFT', startsAt, venueName: '학생회관' }), undefined);
+  assert.equal(publishRefusal({ status: 'DRAFT', startsAt: showStart, venueName: '학생회관' }), undefined);
   assert.deepEqual(publishRefusal({ status: 'DRAFT', startsAt: null, venueName: null }), {
     code: 'PUBLISH_REQUIREMENTS_MISSING',
     missingFields: ['startsAt', 'venueName'],
   });
-  assert.deepEqual(publishRefusal({ status: 'DRAFT', startsAt, venueName: null }), {
+  assert.deepEqual(publishRefusal({ status: 'DRAFT', startsAt: showStart, venueName: null }), {
     code: 'PUBLISH_REQUIREMENTS_MISSING',
     missingFields: ['venueName'],
   });
@@ -105,11 +176,13 @@ test('R9: only a draft with a date and a venue is published', () => {
   }
 });
 
-test('booking stays closed until tickets are allocated (UC-08); a show without booking says nothing', () => {
-  assert.equal(bookingInfo({ status: 'PUBLISHED', ticketingMode: 'NONE' }), null);
-  assert.deepEqual(bookingInfo({ status: 'DRAFT', ticketingMode: 'FREE_GENERAL_ADMISSION' }), { status: 'NOT_OPEN', opensAt: null });
-  assert.deepEqual(bookingInfo({ status: 'PUBLISHED', ticketingMode: 'FREE_GENERAL_ADMISSION' }), { status: 'NOT_OPEN', opensAt: null });
-  assert.deepEqual(bookingInfo({ status: 'ENDED', ticketingMode: 'FREE_GENERAL_ADMISSION' }), { status: 'CLOSED', opensAt: null });
+test('booking stays closed until tickets are allocated (UC-08) and closes when the show ends; a show without booking says nothing', () => {
+  const free = { ticketingMode: 'FREE_GENERAL_ADMISSION' } as const;
+  assert.equal(bookingInfo({ ticketingMode: 'NONE' }, 'SCHEDULED'), null);
+  assert.deepEqual(bookingInfo(free, null), { status: 'NOT_OPEN', opensAt: null });
+  assert.deepEqual(bookingInfo(free, 'SCHEDULED'), { status: 'NOT_OPEN', opensAt: null });
+  assert.deepEqual(bookingInfo(free, 'IN_PROGRESS'), { status: 'NOT_OPEN', opensAt: null });
+  assert.deepEqual(bookingInfo(free, 'ENDED'), { status: 'CLOSED', opensAt: null });
 });
 
 test('planned starts add each length and changeover in order; a skipped segment has none and takes no time', () => {

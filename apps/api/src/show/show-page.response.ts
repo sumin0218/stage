@@ -45,7 +45,7 @@ export function performerPageResponse({ page, performer }: PerformerPage, images
 }
 
 // ShowSummary.
-function showSummaryResponse({ show, club, booking }: ShowPage, images: PageImages) {
+function showSummaryResponse({ show, club, phase, booking }: ShowPage, images: PageImages) {
   return {
     showId: show.showId,
     clubSlug: club.slug,
@@ -54,6 +54,8 @@ function showSummaryResponse({ show, club, booking }: ShowPage, images: PageImag
     name: show.name,
     status: show.status,
     startsAt: iso(show.startsAt),
+    endsAt: iso(show.endsAt),
+    phase,
     venueName: show.venueName,
     posterUrl: images.posterUrl,
     theme: show.theme,

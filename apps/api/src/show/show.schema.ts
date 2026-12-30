@@ -31,6 +31,8 @@ export const shows = pgTable(
     status: showStatus().notNull().default('DRAFT'),
     ticketingMode: ticketingMode().notNull(),
     startsAt: timestamptz(),
+    // Planned end of the show (R48). The show phase is computed from the two, never stored (R49).
+    endsAt: timestamptz(),
     venueName: text(),
     venueGuide: text(),
     posterKey: text(),
@@ -55,6 +57,8 @@ export const shows = pgTable(
       'shows_status_starts_at_venue_name_check',
       sql`${t.status} = 'DRAFT' OR (${t.startsAt} IS NOT NULL AND ${t.venueName} IS NOT NULL)`,
     ),
+    // R48: the end comes after the start. The same instant is refused.
+    check('shows_ends_at_check', sql`${t.endsAt} IS NULL OR ${t.endsAt} > ${t.startsAt}`),
     check('shows_status_published_at_check', sql`(${t.status} = 'DRAFT') = (${t.publishedAt} IS NULL)`),
     check('shows_status_ended_at_check', sql`(${t.status} = 'ENDED') = (${t.endedAt} IS NOT NULL)`),
     check('shows_accent_color_check', sql`${t.accentColor} ~ '^#[0-9A-F]{6}$'`),

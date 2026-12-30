@@ -4,6 +4,7 @@ import { ClubFacade } from '../club/club.facade.js';
 import type { SignedInAccount } from '../common/current-account.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { compareByName, compareMyShows } from './domain/my-shows.js';
+import { showPhase, type ShowPhaseName } from './domain/show-phase.js';
 import type { TicketingModeName } from './domain/show-update.js';
 import { ShowRepository, type ShowStatus } from './show.repository.js';
 
@@ -20,6 +21,8 @@ export interface Me {
     name: string;
     status: ShowStatus;
     startsAt: Date | null;
+    endsAt: Date | null;
+    phase: ShowPhaseName | null;
     ticketingMode: TicketingModeName;
     venueName: string | null;
     accentColor: string | null;
@@ -42,6 +45,7 @@ export class MeService {
 
   of(account: SignedInAccount): Promise<Me> {
     return this.transactions.run(async () => {
+      const now = new Date();
       const [memberships, isStageAdmin] = await Promise.all([
         this.auth.membershipsOf(account.accountId),
         this.auth.isStageAdmin(account.accountId),
@@ -61,7 +65,9 @@ export class MeService {
       });
       const myShows = shows.flatMap((show) => {
         const club = clubs.get(show.clubId);
-        return club ? [{ ...show, clubSlug: club.slug, roles: rolesByShow.get(show.showId) ?? [] }] : [];
+        if (!club) return [];
+        const phase = showPhase(show, now);
+        return [{ ...show, clubSlug: club.slug, phase, roles: rolesByShow.get(show.showId) ?? [] }];
       });
       const { accountId, email, name, photoKey } = account;
       return {

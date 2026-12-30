@@ -97,6 +97,8 @@ interface StudioShow {
   status: string;
   ticketingMode: string;
   startsAt: string | null;
+  endsAt: string | null;
+  phase: string | null;
   venueName: string | null;
   venueGuide: string | null;
   posterUrl: string | null;
@@ -177,6 +179,8 @@ test('UC-04: the president makes a draft show with an empty cue sheet and become
         status: 'DRAFT',
         ticketingMode: 'FREE_GENERAL_ADMISSION',
         startsAt: '2027-03-14T10:00:00.000Z',
+        endsAt: null,
+        phase: null,
         venueName: '학생회관 대강당',
         venueGuide: null,
         posterUrl: null,
@@ -434,11 +438,72 @@ test('R10: after publishing the mode is locked and the date and venue stay; an e
     assert.equal(renamed.statusCode, 200, renamed.body);
     assert.equal((renamed.json() as StudioShow).status, 'PUBLISHED');
 
-    await db().update(shows).set({ status: 'ENDED', endedAt: sql`now()` }).where(eq(shows.id, show.showId));
-    const ended = expectProblem(await call('PATCH', showUrl(show.showId), lead, { name: '끝난 뒤' }), 409, 'INVALID_SHOW_STATUS');
-    assert.equal(ended.showStatus, 'ENDED');
+    // Decision 16: an end saved earlier than now ends the show from then on, and nothing changes after
+    // it, a later end included. The status stays PUBLISHED; the phase says it has ended.
+    const hour = 3600 * 1000;
+    const startsAt = new Date(Date.now() - 3 * hour).toISOString();
+    const endsAt = new Date(Date.now() - hour).toISOString();
+    const early = await call('PATCH', showUrl(show.showId), lead, { startsAt, endsAt });
+    assert.equal(early.statusCode, 200, early.body);
+    assert.deepEqual([(early.json() as StudioShow).status, (early.json() as StudioShow).phase], ['PUBLISHED', 'ENDED']);
+    for (const patch of [{ name: '끝난 뒤' }, { endsAt: new Date(Date.now() + hour).toISOString() }, { venueGuide: null }]) {
+      const ended = expectProblem(await call('PATCH', showUrl(show.showId), lead, patch), 409, 'INVALID_SHOW_STATUS');
+      assert.deepEqual([ended.showStatus, ended.showPhase], ['PUBLISHED', 'ENDED']);
+    }
+    const [row] = await db().select().from(shows).where(eq(shows.id, show.showId));
+    assert.deepEqual([row.name, row.endsAt?.toISOString()], ['가을 정기공연', endsAt]);
     // Reading an ended show still works.
-    assert.equal((await call('GET', showUrl(show.showId), lead)).statusCode, 200);
+    const read = await call('GET', showUrl(show.showId), lead);
+    assert.deepEqual([read.statusCode, (read.json() as StudioShow).phase], [200, 'ENDED']);
+  });
+});
+
+test('R48: the end comes after the start; one half sent alone is judged with the stored other', async () => {
+  await rolledBack(async () => {
+    const lead = await staff('가람');
+    const clubId = await club(lead);
+    const start = '2027-03-14T19:00:00+09:00';
+    const end = '2027-03-14T21:00:00+09:00';
+    const scheduleRefused = (response: Parameters<typeof expectProblem>[0]) => {
+      const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
+      assert.deepEqual((problem.errors as { field: string }[]).map((error) => error.field), ['endsAt']);
+    };
+
+    // Making: the same instant (also written in Z) and an earlier end are refused, and nothing is made.
+    for (const endsAt of [start, '2027-03-14T10:00:00Z', '2027-03-14T18:59:59+09:00']) {
+      const payload = { slug: `show-${hex()}`, name: '정기공연', ticketingMode: 'NONE', startsAt: start, endsAt };
+      scheduleRefused(await call('POST', showsUrl(clubId), lead, payload));
+    }
+    assert.deepEqual(await db().select({ id: shows.id }).from(shows).where(eq(shows.clubId, clubId)), []);
+    // Offsets are kept as instants: the response is UTC, and a draft has no phase.
+    const show = await createShow(clubId, lead, { startsAt: start, endsAt: end });
+    assert.deepEqual([show.startsAt, show.endsAt, show.phase], ['2027-03-14T10:00:00.000Z', '2027-03-14T12:00:00.000Z', null]);
+
+    // Changing: one half is compared with the stored other; both sent are compared with each other.
+    scheduleRefused(await call('PATCH', showUrl(show.showId), lead, { startsAt: end }));
+    scheduleRefused(await call('PATCH', showUrl(show.showId), lead, { endsAt: '2027-03-14T18:00:00+09:00' }));
+    scheduleRefused(await call('PATCH', showUrl(show.showId), lead, { startsAt: end, endsAt: start }));
+    scheduleRefused(await call('PATCH', showUrl(show.showId), lead, { name: '같이 보낸 이름', endsAt: start }));
+    const [kept] = await db().select().from(shows).where(eq(shows.id, show.showId));
+    assert.deepEqual(
+      [kept.name, kept.startsAt?.toISOString(), kept.endsAt?.toISOString()],
+      ['정기공연', '2027-03-14T10:00:00.000Z', '2027-03-14T12:00:00.000Z'],
+    );
+    // A later end, then a start moved inside it, are saved.
+    const later = await call('PATCH', showUrl(show.showId), lead, { endsAt: '2027-03-14T22:30:00+09:00' });
+    assert.equal(later.statusCode, 200, later.body);
+    const moved = await call('PATCH', showUrl(show.showId), lead, { startsAt: '2027-03-14T22:00:00+09:00' });
+    assert.equal(moved.statusCode, 200, moved.body);
+    assert.deepEqual(
+      [(moved.json() as StudioShow).startsAt, (moved.json() as StudioShow).endsAt],
+      ['2027-03-14T13:00:00.000Z', '2027-03-14T13:30:00.000Z'],
+    );
+    // An end may be cleared; publishing does not need it yet (decision 15, #167).
+    const cleared = await call('PATCH', showUrl(show.showId), lead, { endsAt: null });
+    assert.deepEqual([cleared.statusCode, (cleared.json() as StudioShow).endsAt], [200, null]);
+    // An end without an offset is refused like a start without one.
+    const local = expectProblem(await call('PATCH', showUrl(show.showId), lead, { endsAt: '2027-03-14T23:00:00' }), 400, 'VALIDATION_FAILED');
+    assert.deepEqual((local.errors as { field: string }[]).map((error) => error.field), ['endsAt']);
   });
 });
 
@@ -552,6 +617,47 @@ test('R10: a mode change waiting behind a publish sees the show published and is
   assert.deepEqual([row.status, row.ticketingMode], ['PUBLISHED', 'FREE_GENERAL_ADMISSION']);
 });
 
+test('R48: a start and an end changed at once never cross; the later change is judged on the saved one', async (t) => {
+  t.after(removeCommitted);
+  const lead = await committedStaff('가람');
+  const clubId = await committedClub(lead);
+  // 19:00–21:00. Each change alone is fine: a start at 20:30, an end at 20:00. Both would cross.
+  const show = await createShow(clubId, lead, { startsAt: '2027-03-14T19:00:00+09:00', endsAt: '2027-03-14T21:00:00+09:00' });
+  for (let round = 0; round < 5; round++) {
+    await db().update(shows).set({ startsAt: new Date('2027-03-14T10:00:00Z'), endsAt: new Date('2027-03-14T12:00:00Z') }).where(eq(shows.id, show.showId));
+    const responses = await Promise.all([
+      call('PATCH', showUrl(show.showId), lead, { startsAt: '2027-03-14T20:30:00+09:00' }),
+      call('PATCH', showUrl(show.showId), lead, { endsAt: '2027-03-14T20:00:00+09:00' }),
+    ]);
+    // One is saved; the other is 400 on endsAt, not a 500 from shows_ends_at_check.
+    assert.deepEqual(statuses(responses), [200, 400], responses.map((response) => response.body).join('\n'));
+    const [row] = await db().select().from(shows).where(eq(shows.id, show.showId));
+    assert.ok(row.endsAt! > row.startsAt!, `round ${round}: ${row.startsAt?.toISOString()} – ${row.endsAt?.toISOString()}`);
+  }
+});
+
+test('decision 16: a change waiting behind an end saved as past sees the show ended and is refused', async (t) => {
+  t.after(removeCommitted);
+  const lead = await committedStaff('가람');
+  const clubId = await committedClub(lead);
+  const show = await createShow(clubId, lead);
+  await publish(show.showId);
+  const hour = 3600 * 1000;
+  const commit = await hold(async () => {
+    await db()
+      .update(shows)
+      .set({ startsAt: new Date(Date.now() - 3 * hour), endsAt: new Date(Date.now() - hour) })
+      .where(eq(shows.id, show.showId));
+  });
+  const change = call('PATCH', showUrl(show.showId), lead, { name: '늦은 수정' });
+  await someoneWaitsOnLock();
+  await commit();
+  const ended = expectProblem(await change, 409, 'INVALID_SHOW_STATUS');
+  assert.deepEqual([ended.showStatus, ended.showPhase], ['PUBLISHED', 'ENDED']);
+  const [row] = await db().select().from(shows).where(eq(shows.id, show.showId));
+  assert.equal(row.name, '정기공연');
+});
+
 const handOverUrl = (clubId: string, accountId: string) => `/studio/clubs/${clubId}/members/${accountId}/hand-over`;
 
 test('D9, R38: a show made while its maker hands over the president waits, then is refused', async (t) => {
@@ -584,6 +690,7 @@ test('R3: a hand-over waiting behind a show it makes goes through, and the show 
       name: '정기공연',
       ticketingMode: 'NONE',
       startsAt: null,
+      endsAt: null,
       venueName: null,
     }, null);
     showId = show.showId;

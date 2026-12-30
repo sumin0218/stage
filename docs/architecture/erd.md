@@ -2,7 +2,7 @@
 
 [Aggregate와 비즈니스 규칙](../domain/aggregates.md)의 규칙을 PostgreSQL 테이블, 키, 제약조건으로 옮긴다. 테이블은 [컨텍스트](contexts.md#컨텍스트-목록)별로 나눠 적었다. 테이블마다 쓰는 컨텍스트는 그 데이터를 가진 컨텍스트 하나다. 용어는 [도메인 용어 사전](../domain/glossary.md)을 따르고, 결정 이유와 검토한 대안은 [ADR 0005](../adr/0005-data-model.md)에 있다. [Drizzle 스키마](#drizzle-스키마)는 이 문서를 그대로 옮긴다.
 
-> **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)은 **정리 대상**이다. 지금 마이그레이션에는 남아 있고 #153의 순서대로 새 마이그레이션으로 지운다. `shows.ends_at`(#152), `show_artists`(#154), 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 각각 "정리 대상", "계획"으로 적었다.
+> **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)은 **정리 대상**이다. 지금 마이그레이션에는 남아 있고 #153의 순서대로 새 마이그레이션으로 지운다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`(#154), 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 각각 "정리 대상", "계획"으로 적었다.
 
 ## 표기 규칙
 
@@ -241,7 +241,7 @@ erDiagram
     show_status status "ENDED는 정리 대상"
     ticketing_mode ticketing_mode
     timestamptz starts_at "공개할 때 필요"
-    timestamptz ends_at "계획 #152, starts_at보다 늦다"
+    timestamptz ends_at "starts_at보다 늦다"
     text venue_name "공개할 때 필요"
     text venue_guide "장소와 교통편 안내"
     text poster_key "S3 객체 키"
@@ -319,7 +319,7 @@ erDiagram
 | `shows` | UNIQUE(`id`, `club_id`). `show_participants`의 복합 외래 키가 가리킨다 | R4 |
 | `shows` | CHECK(`status = 'DRAFT'` 이거나 `starts_at`과 `venue_name`이 있다) | 공개 조건 |
 | `shows` | CHECK((`status = 'DRAFT'`) = (`published_at IS NULL`)), CHECK((`status = 'ENDED'`) = (`ended_at IS NOT NULL`)). 뒤의 CHECK는 `ENDED`, `ended_at`과 함께 정리 대상이다(#153) | R9 |
-| `shows` (계획, #152) | CHECK(`ends_at IS NULL OR ends_at > starts_at`). 같은 시각은 거부한다 | R48 |
+| `shows` | CHECK `shows_ends_at_check`(`ends_at IS NULL OR ends_at > starts_at`). 같은 시각은 거부한다 | R48 |
 | `shows` | CHECK(`accent_color ~ '^#[0-9A-F]{6}$'`) | — |
 | `shows` | CHECK(`poster_color ~ '^#[0-9A-F]{6}$'`) | R47 |
 | `show_artists` (계획, #154) | 기본 키(`show_id`, `artist_id`), `artist_id` → `artists` 외래 키(삭제 제한). 그 공연을 연 동아리의 아티스트만 받는다. 복합 외래 키로 지킬지 서비스 코드로 지킬지는 #154에서 정한다 | R7, R50 |
@@ -333,7 +333,7 @@ erDiagram
 | `live_logs` (정리 대상) | 부분 UNIQUE(`corrects_log_id`) WHERE `kind = 'CORRECTION' AND effective_at IS NULL` | R20 |
 | `live_logs` (정리 대상) | 수정·삭제·TRUNCATE를 거부하는 트리거 | R18 |
 
-- 계획(#152): `ends_at`은 공연 종료 예정 시각이다. 시작 예정 시각과 같거나 이르면 API가 400 `VALIDATION_FAILED`로 거부하고 CHECK가 한 번 더 막는다. 공개할 때 `ends_at`도 필요할지는 정하지 않았다([유스케이스 UC-40](../domain/use-cases.md#uc-40-공연-일정과-공연-진행-상태)).
+- `ends_at`은 공연 종료 예정 시각이다(#152). 시작 예정 시각과 같거나 이르면 API가 400 `VALIDATION_FAILED`로 거부하고 CHECK가 한 번 더 막는다. 공연 진행 상태는 저장하지 않는다. 공개할 때 `ends_at`도 필요하다는 결정(정할 것 15)은 STUDIO 입력이 생긴 뒤 #167이 공개 조건 CHECK에 더한다([유스케이스 UC-40](../domain/use-cases.md#uc-40-공연-일정과-공연-진행-상태)).
 - 계획(#154): `show_artists`는 공연과 아티스트 프로필을 직접 잇는다. 외부 게스트도 그 동아리의 아티스트 프로필이므로 같은 테이블에 넣는다. 옮길 때는 지금의 출연에서 공연·아티스트 조합을 하나씩 옮긴다. 라인업의 역할 표시(예: "보컬")를 어디에 둘지는 정하지 않았다.
 - 아래는 정리 대상 테이블의 지금 동작이다. #153이 지울 때까지 유지한다.
 - 큐시트 루트는 공연을 만들 때 함께 만든다. 큐시트 저장, 진행 명령, 공연 종료가 이 행을 잠근다(R12–R16, R20, R21).
@@ -615,7 +615,7 @@ erDiagram
 | R42 | 부분 UNIQUE(`account_id`) WHERE `status = 'PENDING'` | `club_applications` |
 | R43 | 부분 UNIQUE(`slug`) WHERE `status = 'PENDING'`, UNIQUE(`slug`) | `club_applications`, `clubs` |
 | R44 | CHECK(상태와 결정 열), UNIQUE(`club_id`) | `club_applications` |
-| R48 (계획, #152) | CHECK(`ends_at IS NULL OR ends_at > starts_at`) | `shows` |
+| R48 | CHECK(`ends_at IS NULL OR ends_at > starts_at`) | `shows` |
 | R50 (계획, #154) | 기본 키(`show_id`, `artist_id`), 같은 동아리 확인 | `show_artists` |
 | R51 (계획, #155) | CHECK(학교가 없으면 학과와 학번도 없다) | `accounts` |
 
@@ -651,7 +651,7 @@ erDiagram
 | 제약조건 | 막는 것 |
 | --- | --- |
 | `shows`의 공개 조건과 상태·시각 CHECK | 일시나 공연장 없이 공개된 공연, 상태와 맞지 않는 공개·종료 시각 |
-| `shows`의 일정 CHECK (계획, #152) | 시작보다 이르거나 같은 종료 예정 시각 |
+| `shows`의 일정 CHECK | 시작보다 이르거나 같은 종료 예정 시각 |
 | `segments`의 상태·시각 CHECK (정리 대상) | 시작 기록이 없는 공연 중 무대, 종료가 시작보다 이른 완료 무대 |
 | `tickets`의 유형별 CHECK | 인증 이메일이 없어 R28을 비켜 가는 예매 티켓, 이메일이 있는 현장 입장 티켓, 초대 링크가 없는 초대권 |
 | `invite_links`의 유형 CHECK | 출연자가 없는 출연자 초대 링크, 일반 예매 유형의 초대 링크 |

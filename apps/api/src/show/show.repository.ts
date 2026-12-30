@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
 import type { SetlistRow } from './domain/show-page.js';
 import type { ShowPatch, TicketingModeName, UpdateGuard } from './domain/show-update.js';
@@ -14,6 +14,7 @@ export interface ShowSummary {
   name: string;
   status: ShowStatus;
   startsAt: Date | null;
+  endsAt: Date | null;
   ticketingMode: TicketingModeName;
   venueName: string | null;
   accentColor: string | null;
@@ -40,6 +41,7 @@ const columns = {
   status: shows.status,
   ticketingMode: shows.ticketingMode,
   startsAt: shows.startsAt,
+  endsAt: shows.endsAt,
   venueName: shows.venueName,
   venueGuide: shows.venueGuide,
   posterKey: shows.posterKey,
@@ -59,6 +61,7 @@ export interface NewShow {
   name: string;
   ticketingMode: TicketingModeName;
   startsAt: Date | null;
+  endsAt: Date | null;
   venueName: string | null;
 }
 
@@ -77,6 +80,7 @@ export class ShowRepository {
         name: shows.name,
         status: shows.status,
         startsAt: shows.startsAt,
+        endsAt: shows.endsAt,
         ticketingMode: shows.ticketingMode,
         venueName: shows.venueName,
         accentColor: shows.accentColor,
@@ -206,12 +210,22 @@ export class ShowRepository {
   }
 
   // Changes the sent fields if the show meets the guard and has not ended. Returns nothing otherwise.
+  // A published show is changed only before its end by the request's clock (decision 16), as
+  // showPhase reads it: a draft, and a published show without an end, are never ended. The stored ENDED
+  // is retiring (#153).
   async update(showId: string, patch: ShowPatch, guard: UpdateGuard): Promise<ShowRow | undefined> {
-    const conditions: SQL[] = [eq(shows.id, showId), ne(shows.status, 'ENDED')];
+    const conditions: SQL[] = [
+      eq(shows.id, showId),
+      ne(shows.status, 'ENDED'),
+      or(eq(shows.status, 'DRAFT'), isNull(shows.endsAt), gt(shows.endsAt, guard.now))!,
+    ];
     if (guard.ticketingMode) {
       conditions.push(or(eq(shows.status, 'DRAFT'), eq(shows.ticketingMode, guard.ticketingMode))!);
     }
     if (guard.draftOnly) conditions.push(eq(shows.status, 'DRAFT'));
+    // R48 with the half of the schedule the patch leaves as stored. shows_ends_at_check stops the rest.
+    if (guard.startsBefore) conditions.push(or(isNull(shows.startsAt), lt(shows.startsAt, guard.startsBefore))!);
+    if (guard.endsAfter) conditions.push(or(isNull(shows.endsAt), gt(shows.endsAt, guard.endsAfter))!);
     const [row] = await this.transactions
       .executor()
       .update(shows)

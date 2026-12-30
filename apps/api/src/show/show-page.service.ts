@@ -4,12 +4,15 @@ import { ClubFacade, type ClubSummary } from '../club/club.facade.js';
 import { AppError } from '../common/app-error.js';
 import { slugField } from '../common/validation.js';
 import { TransactionService } from '../database/transaction.service.js';
+import { showPhase, type ShowPhaseName } from './domain/show-phase.js';
 import { bookingInfo, setlistAndPerformers, type ArtistProfile, type BookingInfo, type PageSegment } from './domain/show-page.js';
 import { ShowRepository, type ShowRow } from './show.repository.js';
 
 export interface ShowPage {
   show: ShowRow;
   club: ClubSummary;
+  // By the API server's clock when the page was read (R49).
+  phase: ShowPhaseName | null;
   booking: BookingInfo | null;
   setlist: PageSegment[];
   performers: ArtistProfile[];
@@ -76,6 +79,13 @@ export class ShowPageService {
     const { segments, appearances } = await this.shows.setlist(show.showId);
     const artistIds = [...new Set(appearances.map((appearance) => appearance.artistId))];
     const profiles = await this.clubs.publicArtists(show.clubId, artistIds);
-    return { show, club, booking: bookingInfo(show), ...setlistAndPerformers(show.startsAt, segments, appearances, profiles) };
+    const phase = showPhase(show, new Date());
+    return {
+      show,
+      club,
+      phase,
+      booking: bookingInfo(show, phase),
+      ...setlistAndPerformers(show.startsAt, segments, appearances, profiles),
+    };
   }
 }

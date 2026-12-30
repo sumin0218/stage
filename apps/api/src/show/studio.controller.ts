@@ -5,6 +5,7 @@ import { slugField, ZodPipe } from '../common/validation.js';
 import { uploadedImage } from '../storage/image-body.js';
 import { ImageStorage } from '../storage/image-storage.js';
 import { CueSheetService } from './cue-sheet.service.js';
+import { scheduleIsValid, scheduleMessage, showPhase } from './domain/show-phase.js';
 import { MeService } from './me.service.js';
 import { showPageImages, showPageResponse } from './show-page.response.js';
 import { ShowPageService } from './show-page.service.js';
@@ -14,25 +15,38 @@ import { ShowService } from './show.service.js';
 const ticketingMode = z.enum(['FREE_GENERAL_ADMISSION', 'NONE']);
 const showName = z.string().trim().min(1).max(100);
 const venueName = z.string().trim().min(1).max(100);
-// With an offset, so the moment does not depend on the API's time zone.
-const startsAt = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
+// With an offset, so the moment does not depend on the API's time zone. Seconds are kept as sent; the
+// studio sends whole minutes in Korean time (+09:00).
+const instant = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
 // Free text that may be cleared: null or an empty string is stored as none.
 const clearable = (max: number) =>
   z.string().max(max).trim().nullable().transform((value) => value || null);
 
-const showCreateRequest = z.object({
-  slug: slugField,
-  name: showName,
-  ticketingMode,
-  startsAt: startsAt.optional().transform((value) => value ?? null),
-  venueName: venueName.optional().transform((value) => value ?? null),
-  leadAccountId: z.uuid().optional().transform((value) => value ?? null),
-});
+// R48 on a request that sends both halves of the schedule. A half left out is checked against the
+// stored one by the update itself.
+const endsAfterStart = (schedule: { startsAt?: Date | null; endsAt?: Date | null }, context: z.RefinementCtx) => {
+  if (!scheduleIsValid(schedule.startsAt ?? null, schedule.endsAt ?? null)) {
+    context.addIssue({ code: 'custom', path: ['endsAt'], message: scheduleMessage });
+  }
+};
+
+const showCreateRequest = z
+  .object({
+    slug: slugField,
+    name: showName,
+    ticketingMode,
+    startsAt: instant.optional().transform((value) => value ?? null),
+    endsAt: instant.optional().transform((value) => value ?? null),
+    venueName: venueName.optional().transform((value) => value ?? null),
+    leadAccountId: z.uuid().optional().transform((value) => value ?? null),
+  })
+  .superRefine(endsAfterStart);
 const showUpdateRequest = z
   .object({
     name: showName.optional(),
     ticketingMode: ticketingMode.optional(),
-    startsAt: startsAt.nullable().optional(),
+    startsAt: instant.nullable().optional(),
+    endsAt: instant.nullable().optional(),
     venueName: venueName.nullable().optional(),
     venueGuide: clearable(2000).optional(),
     theme: z.enum(['UNDERGROUND']).optional(),
@@ -40,7 +54,8 @@ const showUpdateRequest = z
     description: clearable(5000).optional(),
     notice: clearable(2000).optional(),
   })
-  .refine((patch) => Object.values(patch).some((value) => value !== undefined), '바꿀 값을 하나 이상 보내 주세요.');
+  .refine((patch) => Object.values(patch).some((value) => value !== undefined), '바꿀 값을 하나 이상 보내 주세요.')
+  .superRefine(endsAfterStart);
 const uuid = new ZodPipe(z.uuid());
 
 // SegmentInput and CueSheetSaveRequest. A stage plan field left out is cleared, as the save sends the
@@ -102,7 +117,7 @@ export class ShowStudioController {
     return {
       ...me,
       account: { ...summary, photoUrl: await this.storage.urlOf(photoKey) },
-      shows: me.shows.map((show) => ({ ...show, startsAt: show.startsAt?.toISOString() ?? null })),
+      shows: me.shows.map((show) => ({ ...show, startsAt: iso(show.startsAt), endsAt: iso(show.endsAt) })),
     };
   }
 
@@ -183,7 +198,8 @@ export class CueSheetStudioController {
   }
 }
 
-// StudioShow, field by field. posterUrl is the signed address of poster_key.
+// StudioShow, field by field. posterUrl is the signed address of poster_key. The phase is read with this
+// server's clock as the response is made (R49).
 function showResponse(show: ShowRow, posterUrl: string | null) {
   return {
     showId: show.showId,
@@ -193,6 +209,8 @@ function showResponse(show: ShowRow, posterUrl: string | null) {
     status: show.status,
     ticketingMode: show.ticketingMode,
     startsAt: iso(show.startsAt),
+    endsAt: iso(show.endsAt),
+    phase: showPhase(show, new Date()),
     venueName: show.venueName,
     venueGuide: show.venueGuide,
     posterUrl,

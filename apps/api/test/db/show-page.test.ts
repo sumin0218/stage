@@ -150,10 +150,6 @@ test('UC-07: the lead publishes a draft with a date and a venue; booking stays c
     assert.equal((await showRow(showId)).publishedAt?.toISOString(), show.publishedAt);
     // R10: the mode is fixed from here.
     expectProblem(await call('PATCH', showUrl(showId), president, { ticketingMode: 'NONE' }), 409, 'TICKETING_MODE_LOCKED');
-
-    await db().update(shows).set({ status: 'ENDED', endedAt: sql`now()` }).where(eq(shows.id, showId));
-    const ended = expectProblem(await call('POST', publishUrl(showId), president), 409, 'INVALID_SHOW_STATUS');
-    assert.equal(ended.showStatus, 'ENDED');
   });
 });
 
@@ -213,9 +209,11 @@ const pageKeys = [
   'clubName',
   'clubSlug',
   'description',
+  'endsAt',
   'name',
   'notice',
   'performers',
+  'phase',
   'posterUrl',
   'setlist',
   'showId',
@@ -318,6 +316,9 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
         name: '봄 정기공연',
         status: 'DRAFT',
         startsAt: '2027-03-14T10:00:00.000Z',
+        // A draft has no phase (R49).
+        endsAt: null,
+        phase: null,
         venueName: '학생회관 대강당',
         posterUrl: null,
         ticketingMode: 'FREE_GENERAL_ADMISSION',
@@ -417,10 +418,24 @@ test('UC-22: a published show opens by its address without a session; a draft or
       assert.deepEqual(Object.keys(response.json() as object).sort(), ['code', 'status', 'title'], url);
     }
 
-    // An ended show still opens; booking is closed.
-    await db().update(shows).set({ status: 'ENDED', endedAt: sql`now()` }).where(eq(shows.id, showId));
-    const ended = (await anonymous(pageUrl(clubSlug, showSlug))).json() as Page;
-    assert.deepEqual([ended.status, ended.booking], ['ENDED', { status: 'CLOSED', opensAt: null }]);
+    // R49: the phase follows the schedule by the API's clock, and the page reads it again on every
+    // request. Booking closes when the show ends, and an ended show still opens.
+    const phaseNow = async () => {
+      const response = await anonymous(pageUrl(clubSlug, showSlug));
+      assert.equal(response.statusCode, 200, response.body);
+      const body = response.json() as Page;
+      return [body.status, body.phase, body.booking];
+    };
+    const notOpen = { status: 'NOT_OPEN', opensAt: null };
+    await db().update(shows).set({ startsAt: sql`now() + interval '1 hour'`, endsAt: sql`now() + interval '3 hours'` }).where(eq(shows.id, showId));
+    assert.deepEqual(await phaseNow(), ['PUBLISHED', 'SCHEDULED', notOpen]);
+    await db().update(shows).set({ startsAt: sql`now() - interval '1 hour'` }).where(eq(shows.id, showId));
+    assert.deepEqual(await phaseNow(), ['PUBLISHED', 'IN_PROGRESS', notOpen]);
+    await db().update(shows).set({ startsAt: sql`now() - interval '3 hours'`, endsAt: sql`now() - interval '1 hour'` }).where(eq(shows.id, showId));
+    assert.deepEqual(await phaseNow(), ['PUBLISHED', 'ENDED', { status: 'CLOSED', opensAt: null }]);
+    // A published show without an end never ends (decision 15 comes with #167).
+    await db().update(shows).set({ endsAt: null }).where(eq(shows.id, showId));
+    assert.deepEqual(await phaseNow(), ['PUBLISHED', 'IN_PROGRESS', notOpen]);
   });
 });
 
