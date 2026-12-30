@@ -51,6 +51,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
   const club = me.ok ? me.data.clubs.find((mine) => mine.clubId === data.clubId) : undefined;
   const officer = isOfficer(club?.role);
   const canEdit = roles.includes("LEAD") || officer;
+  const ended = data.status === "ENDED" || data.phase === "ENDED";
   const published = data.status !== "DRAFT";
   const look = showLook(data.showId, data.accentColor);
   const showHref = `/shows/${encodeURIComponent(data.showId)}`;
@@ -64,7 +65,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
           ...(club ? [{ href: `/clubs/${encodeURIComponent(club.clubId)}`, label: club.name }] : []),
         ]}
       />
-      {canEdit && data.status !== "ENDED" && (
+      {canEdit && !ended && (
         <nav className="work-links" aria-label="공연 관리">
           <a href="#show-name">개요</a>
           <a href="#edit-info">기본 정보</a>
@@ -75,7 +76,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
       <article className={`show-card show-detail tone-${look.tone}`} aria-labelledby="show-name">
         <div className="show-card-head">
           <h1 id="show-name">{data.name}</h1>
-          <StatusSticker status={data.status} />
+          <StatusSticker status={ended ? "ENDED" : data.status} />
         </div>
         <div className="show-card-body">
           {/* eslint-disable-next-line @next/next/no-img-element -- external poster URLs from the show API */}
@@ -85,6 +86,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
               <dt>일시</dt>
               <dd>{data.startsAt ? formatShowTime(data.startsAt) : "미정"}</dd>
             </div>
+            {data.endsAt && <div className="fact-wide"><dt>공연 종료 예정</dt><dd>{formatShowTime(data.endsAt)}</dd></div>}
             <div>
               <dt>공연장</dt>
               <dd>{data.venueName ?? "미정"}</dd>
@@ -115,17 +117,19 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
         {officer && <Link href={`${showHref}/participants`} className="button button-quiet">공연 참여자 관리</Link>}
       </p>
 
-      {canEdit && data.status !== "ENDED" ? (
+      {canEdit && !ended ? (
         <section className="sheet" aria-labelledby="edit-info">
           <details>
             <summary id="edit-info">기본 정보 수정</summary>
             <ShowInfoForm
               showId={data.showId}
               savedStartsAt={data.startsAt}
+              savedEndsAt={data.endsAt}
               published={published}
               initial={{
                 name: data.name,
                 startsAt: toLocalInput(data.startsAt),
+                endsAt: toLocalInput(data.endsAt),
                 venueName: data.venueName ?? "",
                 ticketingMode: data.ticketingMode,
               }}
@@ -134,11 +138,11 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
         </section>
       ) : (
         <p className="empty">
-          {data.status === "ENDED" ? "종료된 공연은 고칠 수 없어요." : "공연 정보 수정과 공개는 공연 대표와 임원진이 해요."}
+          {ended ? "종료된 공연은 고칠 수 없어요." : "공연 정보 수정과 공개는 공연 대표와 임원진이 해요."}
         </p>
       )}
 
-      {canEdit && data.status !== "ENDED" && (
+      {canEdit && !ended && (
         <section className="sheet" aria-labelledby="edit-page">
           <h2 id="edit-page" className="sheet-title">공연 페이지 꾸미기</h2>
           <ShowPageForm
@@ -159,6 +163,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
         <section className="sheet" aria-labelledby="publish">
           <h2 id="publish" className="sheet-title">공개</h2>
           <p className="form-note">공개하기 전에는 이 공연의 참여자와 임원진만 공연 페이지를 미리 볼 수 있어요.</p>
+          {!data.endsAt && <p className="form-note">공개 전에 공연 종료 예정 시각을 입력해 주세요.</p>}
           <PublishPanel
             showId={data.showId}
             missing={missing}

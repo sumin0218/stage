@@ -386,6 +386,22 @@ describe('show and live progress', () => {
       );
     }));
 
+  test('a planned end comes after the start; the same instant is refused (R48)', () =>
+    inRollback(async (tx) => {
+      const { showId } = await seedShow(tx, 'end');
+      const startsAt = new Date('2027-03-14T10:00:00Z');
+      await tx.update(shows).set({ startsAt, endsAt: new Date('2027-03-14T12:00:00Z') }).where(eq(shows.id, showId));
+      for (const endsAt of [startsAt, new Date('2027-03-14T09:59:59Z')]) {
+        await rejects(tx, 'shows_ends_at_check', (sp) => sp.update(shows).set({ endsAt }).where(eq(shows.id, showId)));
+      }
+      await rejects(tx, 'shows_ends_at_check', (sp) =>
+        sp.update(shows).set({ startsAt: new Date('2027-03-14T12:00:00Z') }).where(eq(shows.id, showId)),
+      );
+      // Without a start there is nothing to compare, and an end may be cleared.
+      await tx.update(shows).set({ startsAt: null }).where(eq(shows.id, showId));
+      await tx.update(shows).set({ endsAt: null, startsAt }).where(eq(shows.id, showId));
+    }));
+
   test('segment positions are unique at commit and one segment is live (R11, R12)', () =>
     inRollback(async (tx) => {
       const { showId } = await seedShow(tx, 'a');
