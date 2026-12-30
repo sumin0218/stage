@@ -100,11 +100,11 @@ test("UC-29: join a club through a link after making an account, and a link turn
   const ownerContext = await browser.newContext();
   const ownerPage = await ownerContext.newPage();
   await ownerPage.goto(second);
-  await ownerPage.getByRole("button", { name: "로그인" }).click();
+  await ownerPage.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(ownerPage.getByRole("heading", { name: "로그인" })).toBeVisible();
   await ownerPage.getByLabel("이메일").fill(owner.email);
   await ownerPage.getByLabel("비밀번호").fill(password);
-  await ownerPage.getByRole("button", { name: "로그인" }).click();
+  await ownerPage.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(ownerPage).toHaveURL(clubUrl);
   await expect(ownerPage.getByRole("heading", { name: "가입 링크" })).toBeVisible();
 

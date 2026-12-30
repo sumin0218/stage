@@ -10,7 +10,7 @@
   background: #121214;
   border-bottom: 1px solid #303037;
 }
-.account-header a {
+.account-top-inner > a {
   max-width: 1060px;
   margin: auto;
   padding: 0 20px;
@@ -21,7 +21,7 @@
   color: inherit;
   text-decoration: none;
 }
-.account-header a > span:first-child { font: 30px/1 sans-serif; margin-right: 6px; }
+.account-top-inner > a > span:first-child { font: 30px/1 sans-serif; margin-right: 6px; }
 .account-header .logo { width: 90px; height: auto; }
 .account-columns { max-width: 1060px; margin: auto; padding: 20px 20px 32px; }
 .account-columns > .concert-art { display: none; }
@@ -37,8 +37,8 @@
 @media (min-width: 951px) {
   .account-columns { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); align-items: center; gap: 52px; }
   .account-columns > .concert-art { display: flex; min-height: 557px; border-radius: 16px; }
-  .account-header a { height: 76px; }
-  .account-header a > span:first-child { display: none; }
+  .account-top-inner > a { height: 76px; }
+  .account-top-inner > a > span:first-child { display: none; }
 }
 .social-choices { display: grid; gap: 8px; margin: 22px 0 0; }
 .social-choices button { width: 100%; height: 48px; border: 0; border-radius: 10px; display: grid; grid-template-columns: 22px 1fr 22px; place-items: center; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
@@ -51,7 +51,7 @@
 .account-help, .account-content .form-links { margin: 14px 0 0; font-size: 14px; text-align: center; }
 .account-help summary { cursor: pointer; list-style: none; }
 .account-intro > img { display: block; }
-.account-header a > span:first-child { width: 24px; margin-right: 4px; }
+.account-top-inner > a > span:first-child { width: 24px; margin-right: 4px; }
 .account-header .logo { width: 92px; }
 .social-choices { padding: 16px 0; border-bottom: 1px solid #303037; }
 .social-divider { margin: 12px 0 16px; }
@@ -59,3 +59,11 @@
 .account-content .form-links { padding: 4px 0; }
 .account-frame .account-help { background: transparent; border: 0; padding: 0; }
 .account-content .stage-form .button { background: #ffda37; font-size: 16px; font-weight: 800; }
+
+.account-top-inner { max-width: 1060px; padding: 0 20px; margin: auto; display: flex; align-items: center; justify-content: space-between; }
+.account-top-inner > a { margin: 0; padding: 0; }
+.account-top-inner nav { display: none; }
+@media (min-width: 951px) {
+  .account-top-inner nav { display: flex; align-items: center; gap: 18px; }
+  .account-top-inner nav :is(a,button,span) { color: inherit; border: 0; background: transparent; text-decoration: none; font: inherit; font-size: 14px; }
+}
