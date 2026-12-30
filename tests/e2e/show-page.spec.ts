@@ -14,7 +14,7 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   const artist = await signUp("무대 아티스트", "page-artist");
   const clubSlug = `e2e-${randomBytes(4).toString("hex")}`;
   const showSlug = `page-${randomBytes(4).toString("hex")}`;
-  const publicUrl = `http://127.0.0.1:3000/${clubSlug}/${showSlug}`;
+  const publicUrl = `http://127.0.0.1:3000/clubs/${clubSlug}/shows/${showSlug}`;
   const clubId = await registerClub(owner, admin.token, { name: "E2E 페이지 동아리", slug: clubSlug });
   const token = await apiSession(owner);
   const added = await callApi("POST", `/studio/clubs/${clubId}/members`, token, { email: artist.email });
@@ -62,7 +62,9 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await expect(audience.locator("dl.facts")).toContainText("미정");
   await expect(audience.locator(".program-booking")).toContainText("오픈 전");
   await expect(page.getByRole("region", { name: "공연 소개" })).toContainText("세 팀이 함께해요.");
-  await expect(audience.locator("dl.facts")).toContainText("정문에서 오른쪽 건물 2층");
+  await expect(page.getByRole("region", { name: "오시는 길" })).toContainText("정문에서 오른쪽 건물 2층");
+  // No venue location yet, so the row is not drawn (venueLocation null).
+  await expect(audience.locator("dl.facts dt").filter({ hasText: "위치" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "유의사항" })).toContainText("음식물은 가지고 들어올 수 없어요.");
   // No segments yet, so no setlist or performers; nothing names the club's members.
   await expect(page.getByRole("region", { name: "셋리스트" })).toHaveCount(0);
@@ -111,10 +113,21 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   expect(((await again.json()) as { code: string }).code).toBe("INVALID_SHOW_STATUS");
   await page.goto(previewUrl);
   await expect(page.getByRole("note")).toContainText("공개한 공연이라 관객도 이 페이지를 봐요.");
+  // The location row shows venueLocation once it is set. STUDIO has no field for it yet (#133).
+  const located = await callApi("PATCH", `/studio/shows/${showId}`, token, { venueLocation: "스테이지대학교 학생회관 2층" });
+  expect(located.status).toBe(200);
   await page.goto(publicUrl);
   await expect(page.getByRole("heading", { name: "여름 정기공연" })).toBeVisible();
   await expect(page.locator(".program-content dt")).toHaveText(["장소", "위치", "일시", "참여 동아리"]);
-  await expect(page.locator("#program-facts dd").nth(1)).toHaveCSS("white-space", "pre-line");
+  await expect(page.locator("#program-facts dd").nth(1)).toHaveText("스테이지대학교 학생회관 2층");
   await expect(page.locator("#program-facts dd").nth(2)).toHaveText("2027년 7월 10일 (토) 18:30");
   await noSideScroll(page);
+
+  // The detail and pamphlet address forms move to the canonical address for good, query and all.
+  const moved = await page.request.get(`${publicUrl}/pamphlet?from=share`, { maxRedirects: 0 });
+  expect(moved.status()).toBe(308);
+  expect(new URL(moved.headers().location, publicUrl).href).toBe(`${publicUrl}?from=share`);
+  await page.goto(`${publicUrl}/detail`);
+  await expect(page).toHaveURL(publicUrl);
+  await expect(page.getByRole("heading", { name: "여름 정기공연" })).toBeVisible();
 });

@@ -53,7 +53,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
   const liveOrigin = process.env.STAGE_LIVE_URL ??
     (process.env.NODE_ENV === "development" ? "http://localhost:3000" : undefined);
   const publicProgram = data.status !== "DRAFT" && club && liveOrigin
-    ? new URL(`/${encodeURIComponent(club.slug)}/${encodeURIComponent(data.slug)}`, liveOrigin).href
+    ? new URL(`/clubs/${encodeURIComponent(club.slug)}/shows/${encodeURIComponent(data.slug)}`, liveOrigin).href
     : undefined;
   const canEdit = roles.includes("LEAD") || officer;
   const published = data.status !== "DRAFT";
