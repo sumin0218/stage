@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { toLocalInput } from "../../apps/studio/lib/datetime";
 import { apiSession, callApi, logIn, noSideScroll, registerClub, signUp, stageAdmin, studio } from "./helpers";
 
 // UC-07 end to end: the president sets the page of a draft (theme, accent, introduction, venue guide,
@@ -106,4 +107,23 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   expect(((await again.json()) as { code: string }).code).toBe("INVALID_SHOW_STATUS");
   await page.goto(previewUrl);
   await expect(page.getByRole("note")).toContainText("공개한 공연이라 관객도 이 페이지를 봐요.");
+
+  // Saving a past end on an ongoing show requires confirmation before sending the update.
+  const now = Date.now();
+  const pastStart = new Date(now - 3 * 3600_000).toISOString();
+  const pastEnd = new Date(now - 2 * 3600_000).toISOString();
+  const futureEnd = new Date(now + 3600_000).toISOString();
+  const showPath = `/studio/shows/${showId}`;
+  expect((await callApi("PATCH", showPath, token, { startsAt: pastStart, endsAt: futureEnd })).status).toBe(200);
+  await page.goto(showUrl);
+  await page.locator("summary#edit-info").click();
+  await info.getByLabel("공연 종료 예정").fill(toLocalInput(pastEnd));
+  await info.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(info.getByText("저장하면 공연이 바로 종료돼요.")).toBeVisible();
+  const beforeConfirm = await callApi("GET", showPath, token);
+  expect(await beforeConfirm.json()).toMatchObject({ endsAt: futureEnd, phase: "IN_PROGRESS" });
+  await info.getByRole("button", { name: "공연 종료하고 저장" }).click();
+  await expect(page.getByText("종료된 공연은 고칠 수 없어요.")).toBeVisible();
+  const afterConfirm = await callApi("GET", showPath, token);
+  expect(await afterConfirm.json()).toMatchObject({ phase: "ENDED" });
 });
