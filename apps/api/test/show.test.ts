@@ -4,7 +4,7 @@
 // show-page.test.ts and cue-sheet.test.ts cover the routes against PostgreSQL, races included.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allowsShow, heldAccess, participantsOf, sortRoles } from '../src/auth/domain/show-roles.js';
+import { allowsShow, heldAccess, participantsOf, sortRoles, withLineupRole } from '../src/auth/domain/show-roles.js';
 import {
   planSave,
   studioCueSheet,
@@ -13,7 +13,8 @@ import {
   type StoredSegment,
 } from '../src/show/domain/cue-sheet.js';
 import { scheduleIsValid, showPhase } from '../src/show/domain/show-phase.js';
-import { bookingInfo, plannedStarts, publishRefusal, setlistAndPerformers } from '../src/show/domain/show-page.js';
+import { isReorderOf, lineupOrder } from '../src/show/domain/show-artists.js';
+import { bookingInfo, lineupProfiles, pageSetlist, plannedStarts, publishRefusal } from '../src/show/domain/show-page.js';
 import { refusal, updateGuard } from '../src/show/domain/show-update.js';
 
 test('a show route needs one of its x-stage-roles in this show; SHOW_PARTICIPANT is any show role', () => {
@@ -211,7 +212,7 @@ test('planned starts add each length and changeover in order; a skipped segment 
   assert.deepEqual([...plannedStarts(null, [segment('a', 600, 0)]).values()], [null]);
 });
 
-test('the setlist follows positions; performers come in the order of their first segment, once each', () => {
+test('the setlist follows positions and names the artists of a segment by name, until #153', () => {
   const startsAt = new Date('2027-03-01T10:00:00Z');
   const row = (segmentId: string, position: number, title: string) => ({
     segmentId,
@@ -221,8 +222,8 @@ test('the setlist follows positions; performers come in the order of their first
     expectedDuration: 600,
     changeoverDuration: 0,
   });
-  const artist = (artistId: string, name: string) => ({ artistId, slug: artistId, name, photoKey: null, bio: '소개' });
-  const { setlist, performers } = setlistAndPerformers(
+  const artist = (artistId: string, name: string) => ({ artistId, slug: artistId, name, tagline: null, photoKey: null, bio: '소개' });
+  const setlist = pageSetlist(
     startsAt,
     [row('s2', 2, '두 번째'), row('s1', 1, '첫 무대'), row('s3', 3, '인터미션')],
     [
@@ -243,10 +244,46 @@ test('the setlist follows positions; performers come in the order of their first
     ],
   );
   assert.deepEqual(Object.keys(setlist[0]!.artists[0]!).sort(), ['artistId', 'name', 'slug']);
+});
+
+test('D27: the performers are the lineup in its order; a profile the club no longer has is left out', () => {
+  const artist = (artistId: string, name: string) => ({ artistId, slug: artistId, name, tagline: '보컬', photoKey: null, bio: null });
   assert.deepEqual(
-    performers.map((p) => p.name),
-    ['하늘', '나래'],
+    lineupProfiles(['nare', 'gone', 'sky'], [artist('sky', '하늘'), artist('nare', '나래')]).map(({ name }) => name),
+    ['나래', '하늘'],
   );
+  assert.deepEqual(lineupProfiles([], [artist('sky', '하늘')]), []);
+});
+
+test('the lineup orders by position, then by assignment time and id; a new order names the whole lineup once', () => {
+  const at = (minute: number) => new Date(Date.UTC(2027, 2, 1, 10, minute));
+  assert.deepEqual(
+    lineupOrder([
+      { artistId: 'c', position: 1, createdAt: at(0) },
+      { artistId: 'b', position: 0, createdAt: at(5) },
+      { artistId: 'a', position: 0, createdAt: at(5) },
+      { artistId: 'd', position: 0, createdAt: at(1) },
+    ]),
+    ['d', 'a', 'b', 'c'],
+  );
+  assert.equal(isReorderOf(['a', 'b', 'c'], ['c', 'a', 'b']), true);
+  assert.equal(isReorderOf([], []), true);
+  // An artist assigned or taken off meanwhile, a repeat, or a stranger: the lineup changed.
+  assert.equal(isReorderOf(['a', 'b', 'c'], ['a', 'b']), false);
+  assert.equal(isReorderOf(['a', 'b'], ['a', 'b', 'c']), false);
+  assert.equal(isReorderOf(['a', 'b'], ['a', 'a']), false);
+  assert.equal(isReorderOf(['a', 'b'], ['a', 'x']), false);
+});
+
+test('decision 18: a linked profile in the lineup gives the artist role, sorted with the stored ones and never twice', () => {
+  assert.deepEqual(withLineupRole([], true), ['ARTIST']);
+  assert.deepEqual(withLineupRole(['STAFF', 'LEAD'], true), ['LEAD', 'STAFF', 'ARTIST']);
+  assert.deepEqual(withLineupRole(['ARTIST'], true), ['ARTIST']);
+  assert.deepEqual(withLineupRole(['STAFF'], false), ['STAFF']);
+  // A stored artist role still counts until #153.
+  assert.deepEqual(withLineupRole(['ARTIST'], false), ['ARTIST']);
+  assert.equal(allowsShow(withLineupRole([], true), 'MEMBER', ['SHOW_PARTICIPANT']), true);
+  assert.equal(allowsShow(withLineupRole([], true), 'MEMBER', ['LEAD', 'OFFICER']), false);
 });
 
 test('a route open to several roles learns which ones the account holds, in the order the route lists them', () => {

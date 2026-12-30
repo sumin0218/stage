@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AuthFacade, isOfficer, type ClubRole, type ShowRole } from '../auth/auth.facade.js';
+import { AuthFacade, isOfficer, withLineupRole, type ClubRole, type ShowRole } from '../auth/auth.facade.js';
 import { ClubFacade } from '../club/club.facade.js';
 import type { SignedInAccount } from '../common/current-account.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { compareByName, compareMyShows } from './domain/my-shows.js';
 import { showPhase, type ShowPhaseName } from './domain/show-phase.js';
 import type { TicketingModeName } from './domain/show-update.js';
+import { ShowAccessService } from './show-access.service.js';
 import { ShowRepository, type ShowStatus } from './show.repository.js';
 
 export interface Me {
@@ -33,7 +34,8 @@ export interface Me {
 // GET /studio/me (UC-01 step 2). show answers it because it is the one context that may call both
 // auth and club (docs/architecture/contexts.md, 유스케이스 배정). Shows where the account holds a
 // show role are listed with those roles; the other shows of clubs where it is an officer are listed
-// with no roles, because an officer may open every show of its club (docs/architecture/api.md).
+// with no roles, because an officer may open every show of its club (docs/architecture/api.md). A show
+// whose lineup holds the account's linked artist profile has the artist role (decision 18).
 @Injectable()
 export class MeService {
   constructor(
@@ -41,17 +43,20 @@ export class MeService {
     @Inject(AuthFacade) private readonly auth: AuthFacade,
     @Inject(ClubFacade) private readonly clubs: ClubFacade,
     @Inject(ShowRepository) private readonly shows: ShowRepository,
+    @Inject(ShowAccessService) private readonly access: ShowAccessService,
   ) {}
 
   of(account: SignedInAccount): Promise<Me> {
     return this.transactions.run(async () => {
       const now = new Date();
-      const [memberships, isStageAdmin] = await Promise.all([
+      const [memberships, isStageAdmin, lineupShows] = await Promise.all([
         this.auth.membershipsOf(account.accountId),
         this.auth.isStageAdmin(account.accountId),
+        this.access.lineupShowsOf(account.accountId),
       ]);
       const officerClubIds = memberships.clubs.filter((club) => isOfficer(club.role)).map((club) => club.clubId);
       const rolesByShow = new Map<string, ShowRole[]>(memberships.shows.map((show) => [show.showId, show.roles]));
+      for (const showId of lineupShows) rolesByShow.set(showId, withLineupRole(rolesByShow.get(showId) ?? [], true));
       for (const showId of await this.shows.idsInClubs(officerClubIds)) {
         if (!rolesByShow.has(showId)) rolesByShow.set(showId, []);
       }

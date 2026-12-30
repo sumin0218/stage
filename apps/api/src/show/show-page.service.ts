@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AuthFacade } from '../auth/auth.facade.js';
 import { ClubFacade, type ClubSummary } from '../club/club.facade.js';
 import { AppError } from '../common/app-error.js';
 import { slugField } from '../common/validation.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { showPhase, type ShowPhaseName } from './domain/show-phase.js';
-import { bookingInfo, setlistAndPerformers, type ArtistProfile, type BookingInfo, type PageSegment } from './domain/show-page.js';
+import { bookingInfo, lineupProfiles, pageSetlist, type ArtistProfile, type BookingInfo, type PageSegment } from './domain/show-page.js';
+import { ShowAccessService } from './show-access.service.js';
+import { ShowArtistRepository } from './show-artist.repository.js';
 import { ShowRepository, type ShowRow } from './show.repository.js';
 
 export interface ShowPage {
@@ -14,7 +15,9 @@ export interface ShowPage {
   // By the API server's clock when the page was read (R49).
   phase: ShowPhaseName | null;
   booking: BookingInfo | null;
+  // Until #153: the cue sheet's segments. Its appearances no longer make performers.
   setlist: PageSegment[];
+  // The lineup, in order (D27).
   performers: ArtistProfile[];
 }
 
@@ -32,7 +35,8 @@ export class ShowPageService {
   constructor(
     @Inject(TransactionService) private readonly transactions: TransactionService,
     @Inject(ShowRepository) private readonly shows: ShowRepository,
-    @Inject(AuthFacade) private readonly auth: AuthFacade,
+    @Inject(ShowArtistRepository) private readonly artists: ShowArtistRepository,
+    @Inject(ShowAccessService) private readonly access: ShowAccessService,
     @Inject(ClubFacade) private readonly clubs: ClubFacade,
   ) {}
 
@@ -51,9 +55,9 @@ export class ShowPageService {
     });
   }
 
-  // UC-20, UC-22: no role, as for the show page, whose rules come first. The performer is an artist on a
-  // segment of the show; any other slug, an artist taken off every segment included, is
-  // PERFORMER_NOT_FOUND, and the audience web sends the visitor on to the show page.
+  // UC-20, UC-22: no role, as for the show page, whose rules come first. The performer is an artist in
+  // the show's lineup; any other slug, an artist taken off the lineup included, is PERFORMER_NOT_FOUND,
+  // and the audience web sends the visitor on to the show page.
   performer(clubSlug: string, showSlug: string, artistSlug: string): Promise<PerformerPage> {
     return this.transactions.run(async () => {
       const page = await this.published(clubSlug, showSlug);
@@ -68,7 +72,7 @@ export class ShowPageService {
     return this.transactions.run(async () => {
       const show = await this.shows.find(showId);
       if (!show) throw new AppError('NOT_FOUND');
-      await this.auth.requireShowAccess(show, accountId, ['SHOW_PARTICIPANT', 'OFFICER']);
+      await this.access.require(show, accountId, ['SHOW_PARTICIPANT', 'OFFICER']);
       return this.page(show);
     });
   }
@@ -76,16 +80,20 @@ export class ShowPageService {
   private async page(show: ShowRow): Promise<ShowPage> {
     const [club] = await this.clubs.summaries([show.clubId]);
     if (!club) throw new Error(`show ${show.showId} has no club`);
-    const { segments, appearances } = await this.shows.setlist(show.showId);
-    const artistIds = [...new Set(appearances.map((appearance) => appearance.artistId))];
-    const profiles = await this.clubs.publicArtists(show.clubId, artistIds);
+    const [{ segments, appearances }, lineup] = await Promise.all([
+      this.shows.setlist(show.showId),
+      this.artists.lineup(show.showId),
+    ]);
+    const cast = [...new Set(appearances.map((appearance) => appearance.artistId))];
+    const profiles = await this.clubs.publicArtists(show.clubId, [...new Set([...lineup, ...cast])]);
     const phase = showPhase(show, new Date());
     return {
       show,
       club,
       phase,
       booking: bookingInfo(show, phase),
-      ...setlistAndPerformers(show.startsAt, segments, appearances, profiles),
+      setlist: pageSetlist(show.startsAt, segments, appearances, profiles),
+      performers: lineupProfiles(lineup, profiles),
     };
   }
 }

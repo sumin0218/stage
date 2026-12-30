@@ -32,9 +32,12 @@ const joinTokenRequest = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$
 const artistName = z.string().trim().min(1).max(50);
 // An empty bio is stored as none, like an empty club description.
 const artistBio = z.string().max(1000).trim().transform((value) => value || null);
+// The short line beside the name in a lineup, such as 보컬 (decision 19). Empty is stored as none.
+const artistTagline = z.string().max(30).trim().transform((value) => value || null);
 const artistCreateRequest = z.object({
   slug: slugField,
   name: artistName,
+  tagline: artistTagline.optional(),
   accountId: z.uuid().optional(),
   bio: artistBio.optional(),
   photoPublicConsent: z.boolean().optional(),
@@ -46,6 +49,7 @@ const artistUpdateRequest = z
   .object({
     slug: slugField.optional(),
     name: artistName.optional(),
+    tagline: artistTagline.nullable().optional(),
     accountId: z.uuid().nullable().optional(),
     bio: artistBio.nullable().optional(),
     photoPublicConsent: z.boolean().optional(),
@@ -298,11 +302,12 @@ export function myApplicationResponse(application: ClubApplicationRow) {
 
 // Club members see the photo whatever the consent, which decides only what audiences see (R45).
 async function artistResponse(storage: ImageStorage, artist: StudioArtist) {
-  const { artistId, slug, name, account, photoPublicConsent, bio, bioPublicConsent } = artist;
+  const { artistId, slug, name, tagline, account, photoPublicConsent, bio, bioPublicConsent } = artist;
   return {
     artistId,
     slug,
     name,
+    tagline,
     account,
     photoUrl: await storage.urlOf(artist.photoKey),
     photoPublicConsent,

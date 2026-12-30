@@ -68,6 +68,37 @@ export const shows = pgTable(
   ],
 );
 
+// The artist profiles assigned to a show, in lineup order (D27, R50). Any profile of the club that runs
+// the show, an external guest included. The two composite foreign keys keep the artist in that club:
+// club_id is the show's club, and the artist must have the same one. The artist key blocks deleting a
+// profile that is in a lineup (R7). position is kept 0, 1, 2… by the show service under the show's row
+// lock; created_at and artist_id break ties, so a gap or a repeat never hides a row.
+export const showArtists = pgTable(
+  'show_artists',
+  {
+    showId: uuid().notNull(),
+    clubId: uuid().notNull(),
+    artistId: uuid().notNull(),
+    position: integer().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'show_artists_pkey', columns: [t.showId, t.artistId] }),
+    foreignKey({
+      name: 'show_artists_show_id_club_id_fkey',
+      columns: [t.showId, t.clubId],
+      foreignColumns: [shows.id, shows.clubId],
+    }),
+    foreignKey({
+      name: 'show_artists_artist_id_club_id_fkey',
+      columns: [t.artistId, t.clubId],
+      foreignColumns: [artists.id, artists.clubId],
+    }),
+    index('show_artists_artist_id_idx').on(t.artistId),
+    check('show_artists_position_check', sql`${t.position} >= 0`),
+  ],
+);
+
 // Cue sheet root: one row per show, locked by cue sheet saves, live commands and show end.
 export const cueSheets = pgTable(
   'cue_sheets',

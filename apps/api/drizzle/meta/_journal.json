@@ -78,6 +78,13 @@
       "when": 1798609708706,
       "tag": "0010_show_venue_location",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798612103728,
+      "tag": "0011_show_artists",
+      "breakpoints": true
     }
   ]
 }

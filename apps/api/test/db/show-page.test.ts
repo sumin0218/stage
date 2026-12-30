@@ -239,12 +239,14 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
     const officer = await staff('임원진');
     const crew = await staff('스태프');
     const artist = await staff('아티스트');
+    const legacy = await staff('예전 아티스트');
     const member = await staff('부원');
-    const clubId = await club(president, officer, crew, artist, member);
+    const clubId = await club(president, officer, crew, artist, legacy, member);
     await promote(clubId, president, officer);
     const showId = await createShow(clubId, president);
     await give(showId, president, crew, 'STAFF');
-    await give(showId, president, artist, 'ARTIST');
+    // A stored artist role still counts until #153; the lineup gives it to `artist` below (decision 18).
+    await give(showId, president, legacy, 'ARTIST');
     const page = {
       venueLocation: '스테이지대학교 학생회관 2층',
       venueGuide: '정문에서 오른쪽',
@@ -258,13 +260,19 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
     // Segments are made with the cue sheet (UC-10); the rows are put in directly with every staff-only
     // field filled, to show none of them comes out.
     const secret = `운영진만-${hex()}`;
-    const [sky, nare] = await db()
+    const [sky, nare, offLineup] = await db()
       .insert(artists)
       .values([
-        { clubId, slug: `sky-${hex()}`, name: '하늘', photoKey: `photo-${secret}`, photoPublicConsent: false, bio: '소개 공개', bioPublicConsent: true },
-        { clubId, slug: `nare-${hex()}`, name: '나래', photoKey: `photo-${secret}`, photoPublicConsent: true, bio: secret, bioPublicConsent: false },
+        { clubId, slug: `sky-${hex()}`, name: '하늘', tagline: '재즈 밴드', photoKey: `photo-${secret}`, photoPublicConsent: false, bio: '소개 공개', bioPublicConsent: true },
+        { clubId, accountId: artist.accountId, slug: `nare-${hex()}`, name: '나래', photoKey: `photo-${secret}`, photoPublicConsent: true, bio: secret, bioPublicConsent: false },
+        // On a segment but not in the lineup: the setlist names it, the performers do not.
+        { clubId, slug: `cast-${hex()}`, name: '가람' },
       ])
       .returning({ id: artists.id });
+    // The lineup is nare then sky, so nare's linked account holds the artist role (decision 18).
+    for (const artistId of [nare.id, sky.id]) {
+      assert.equal((await call('PUT', `/studio/shows/${showId}/artists/${artistId}`, officer)).statusCode, 200);
+    }
     const otherClubId = await club(await staff('다른 대표'));
     const [stranger] = await db()
       .insert(artists)
@@ -292,11 +300,12 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
         { segmentId: first.id, artistId: nare.id },
         { segmentId: first.id, artistId: sky.id },
         { segmentId: last.id, artistId: sky.id },
+        { segmentId: last.id, artistId: offLineup.id },
         // An appearance by another club's artist is not this club's to show.
         { segmentId: last.id, artistId: stranger.id },
       ]);
 
-    for (const who of [president, officer, crew, artist]) {
+    for (const who of [president, officer, crew, artist, legacy]) {
       assert.equal((await call('GET', previewUrl(showId), who)).statusCode, 200);
     }
     expectProblem(await call('GET', previewUrl(showId), member), 403, 'FORBIDDEN');
@@ -306,7 +315,7 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
     const body = response.json() as Page;
     assert.deepEqual(Object.keys(body).sort(), pageKeys);
     assert.ok(!response.body.includes(secret), 'no staff-only text, unconsented photo or bio');
-    for (const who of [president, officer, crew, artist, member]) assert.ok(!response.body.includes(who.email));
+    for (const who of [president, officer, crew, artist, legacy, member]) assert.ok(!response.body.includes(who.email));
     const [clubRow] = await db().select().from(clubs).where(eq(clubs.id, clubId));
     assert.deepEqual(
       { ...body, setlist: [], performers: [] },
@@ -347,18 +356,23 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
         segmentId: last.id,
         position: 3,
         title: '앙코르',
-        artists: [{ artistId: sky.id, slug: body.performers[1]!.slug, name: '하늘' }],
+        artists: [
+          { artistId: offLineup.id, slug: body.setlist[2]!.artists[0]!.slug, name: '가람' },
+          { artistId: sky.id, slug: body.performers[1]!.slug, name: '하늘' },
+        ],
         status: 'SCHEDULED',
         // The skipped segment takes no time: 10 minutes and a 2 minute changeover after the opening.
         plannedStartAt: '2027-03-14T10:12:00.000Z',
       },
     ]);
-    // Photos come with uploads (#29); a bio only with consent.
+    // The performers are the lineup in its order (D27), never the linked account. Photos come with
+    // uploads (#29); a bio only with consent; the tagline without (decision 19).
+    assert.deepEqual(Object.keys(body.performers[0]!).sort(), ['artistId', 'bio', 'name', 'photoUrl', 'slug', 'tagline']);
     assert.deepEqual(
-      body.performers.map(({ artistId, name, photoUrl, bio }) => ({ artistId, name, photoUrl, bio })),
+      body.performers.map(({ artistId, name, tagline, photoUrl, bio }) => ({ artistId, name, tagline, photoUrl, bio })),
       [
-        { artistId: nare.id, name: '나래', photoUrl: null, bio: null },
-        { artistId: sky.id, name: '하늘', photoUrl: null, bio: '소개 공개' },
+        { artistId: nare.id, name: '나래', tagline: null, photoUrl: null, bio: null },
+        { artistId: sky.id, name: '하늘', tagline: '재즈 밴드', photoUrl: null, bio: '소개 공개' },
       ],
     );
 

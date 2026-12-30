@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ClubRepository, type ArtistRef, type ClubSummary, type PublicArtist } from './club.repository.js';
+import { ClubRepository, type ArtistRef, type ClubSummary, type LineupArtist, type PublicArtist } from './club.repository.js';
 
-export type { ArtistRef, ClubSummary, PublicArtist } from './club.repository.js';
+export type { ArtistRef, ClubSummary, LineupArtist, PublicArtist } from './club.repository.js';
 
 // What other contexts call on club.
 @Injectable()
@@ -27,5 +27,22 @@ export class ClubFacade {
   // UC-07, UC-22: the club's artists as the show page shows them, with public consent applied.
   publicArtists(clubId: string, artistIds: readonly string[]): Promise<PublicArtist[]> {
     return this.clubs.publicArtists(clubId, artistIds);
+  }
+
+  // UC-05: the club's artists as the studio lineup names them, linked account included. Unknown ids
+  // and ids of other clubs are left out, which is also how assigning checks the club (R50).
+  lineupArtists(clubId: string, artistIds: readonly string[]): Promise<LineupArtist[]> {
+    return this.clubs.lineupArtists(clubId, artistIds);
+  }
+
+  // Decision 18: the account's linked artist profile in the club, if any.
+  linkedArtistIn(clubId: string, accountId: string): Promise<string | undefined> {
+    return this.clubs.linkedArtistIn(clubId, accountId);
+  }
+
+  // Decision 18: the artist profiles linked to the account, with their clubs. The show context looks
+  // them up in its lineups to give the artist role.
+  linkedArtistsOf(accountId: string): Promise<{ artistId: string; clubId: string }[]> {
+    return this.clubs.linkedArtistsOf(accountId);
   }
 }

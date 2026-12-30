@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { AccountRepository, type AccountSummary } from './account.repository.js';
 import { ClubMembershipService } from './club-membership.service.js';
-import { heldAccess, sortRoles, type ShowAccess } from './domain/show-roles.js';
+import { heldAccess, sortRoles, withLineupRole, type ShowAccess } from './domain/show-roles.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { JoinLinkService, type JoinLink, type JoinResult } from './join-link.service.js';
 import { MembershipRepository, type ClubRole, type MemberRow, type ShowRole } from './membership.repository.js';
@@ -12,6 +12,7 @@ import { StageAdminRepository } from './stage-admin.repository.js';
 export type { ClubRole, ShowRole } from './membership.repository.js';
 export type { ShowAccess } from './domain/show-roles.js';
 export { isOfficer } from './domain/club-roles.js';
+export { withLineupRole } from './domain/show-roles.js';
 export type ClubMember = MemberRow;
 export type { AccountSummary } from './account.repository.js';
 export type { JoinLink, JoinResult } from './join-link.service.js';
@@ -119,18 +120,21 @@ export class AuthFacade {
 
   // A show route's x-stage-roles, checked against the database on every request (docs/architecture/api.md,
   // 공연별 권한). show.clubId is the club that runs the show: an officer there may use the routes that
-  // allow OFFICER. Roles in other shows and other clubs do not count. Returns the required values the
-  // account holds, in the order given. Throws FORBIDDEN if it holds none.
+  // allow OFFICER. Roles in other shows and other clubs do not count. inLineup is whether the account's
+  // linked artist profile is in this show's lineup, which show reads in the same transaction; it gives
+  // the artist role (decision 18). Returns the required values the account holds, in the order given.
+  // Throws FORBIDDEN if it holds none.
   async requireShowAccess(
     show: { showId: string; clubId: string },
     accountId: string,
     required: readonly ShowAccess[],
+    inLineup = false,
   ): Promise<ShowAccess[]> {
-    const [held, clubRole] = await Promise.all([
+    const [stored, clubRole] = await Promise.all([
       this.memberships.rolesInShow(show.showId, accountId),
       this.memberships.roleIn(show.clubId, accountId),
     ]);
-    const access = heldAccess(held, clubRole, required);
+    const access = heldAccess(withLineupRole(stored, inLineup), clubRole, required);
     if (access.length === 0) throw new AppError('FORBIDDEN');
     return access;
   }

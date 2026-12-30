@@ -2,7 +2,7 @@
 
 [Aggregate와 비즈니스 규칙](../domain/aggregates.md)의 규칙을 PostgreSQL 테이블, 키, 제약조건으로 옮긴다. 테이블은 [컨텍스트](contexts.md#컨텍스트-목록)별로 나눠 적었다. 테이블마다 쓰는 컨텍스트는 그 데이터를 가진 컨텍스트 하나다. 용어는 [도메인 용어 사전](../domain/glossary.md)을 따르고, 결정 이유와 검토한 대안은 [ADR 0005](../adr/0005-data-model.md)에 있다. [Drizzle 스키마](#drizzle-스키마)는 이 문서를 그대로 옮긴다.
 
-> **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)은 **정리 대상**이다. 지금 마이그레이션에는 남아 있고 #153의 순서대로 새 마이그레이션으로 지운다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`(#154), 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 각각 "정리 대상", "계획"으로 적었다.
+> **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)은 **정리 대상**이다. 지금 마이그레이션에는 남아 있고 #153의 순서대로 새 마이그레이션으로 지운다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`와 `artists.tagline`은 #154에서 더했다(마이그레이션 0011). 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 각각 "정리 대상", "계획"으로 적었다.
 
 ## 표기 규칙
 
@@ -38,7 +38,7 @@
 | 동아리 | `clubs` | 동아리 | `Club` | `id` |
 | 동아리 | `artists` | 아티스트 | `Artist` | `id` |
 | 공연 | `shows` | 공연 | `Show` | `id` |
-| 공연 | `show_artists` (계획, #154) | 공연 아티스트 | `ShowArtist` | `show_id`, `artist_id` |
+| 공연 | `show_artists` | 공연 아티스트 | `ShowArtist` | `show_id`, `artist_id` |
 | 공연 | `cue_sheets` (정리 대상) | 큐시트 루트 | `CueSheet` | `show_id` |
 | 공연 | `segments` (정리 대상) | 무대(큐시트 항목) | `CueSheet` | `id` |
 | 공연 | `appearances` (정리 대상) | 출연 | `CueSheet` | `segment_id`, `artist_id` |
@@ -164,6 +164,7 @@ erDiagram
     uuid account_id FK "연결한 부원 계정"
     text slug "동아리 안에서 UNIQUE"
     text name
+    text tagline "한 줄 소개"
     text photo_key "S3 객체 키"
     boolean photo_public_consent
     text bio "소개"
@@ -196,6 +197,7 @@ erDiagram
 | `show_participants` | 외래 키 (`club_id`, `account_id`) → `club_members`, (`show_id`, `club_id`) → `shows`(`id`, `club_id`) | R4 |
 | `show_participants` | 부분 UNIQUE(`show_id`) WHERE `role = 'LEAD'` | R3 |
 | `artists` | UNIQUE(`club_id`, `slug`), CHECK(주소 형식) | R6 |
+| `artists` | UNIQUE `artists_id_club_id_key`(`id`, `club_id`). `show_artists`의 복합 외래 키가 가리킨다 | R50 |
 | `artists` | 외래 키 (`club_id`, `account_id`) → `club_members` ON DELETE SET NULL (`account_id`), UNIQUE(`club_id`, `account_id`) | R41 |
 
 - 주소는 `^[a-z0-9]+(-[a-z0-9]+)*$` 형식에 60자 이하다. 소문자만 받으므로 대소문자만 다른 주소가 생기지 않는다. 동아리, 아티스트, 공연이 같은 형식을 쓴다.
@@ -223,8 +225,8 @@ erDiagram
 ~~~mermaid
 erDiagram
   clubs ||--o{ shows : "연다"
-  shows ||--o{ show_artists : "공연 아티스트(계획)"
-  artists ||--o{ show_artists : "배정(계획)"
+  shows ||--o{ show_artists : "공연 아티스트"
+  artists ||--o{ show_artists : "배정"
   shows ||--|| cue_sheets : "큐시트 루트(정리 대상)"
   cue_sheets ||--o{ segments : "무대(정리 대상)"
   segments ||--o{ appearances : "출연(정리 대상)"
@@ -258,8 +260,9 @@ erDiagram
   }
   show_artists {
     uuid show_id PK, FK
+    uuid club_id FK "공연을 연 동아리"
     uuid artist_id PK, FK
-    integer position "라인업 순서"
+    integer position "라인업 순서, 0부터"
     timestamptz created_at
   }
   cue_sheets {
@@ -323,7 +326,8 @@ erDiagram
 | `shows` | CHECK `shows_ends_at_check`(`ends_at IS NULL OR ends_at > starts_at`). 같은 시각은 거부한다 | R48 |
 | `shows` | CHECK(`accent_color ~ '^#[0-9A-F]{6}$'`) | — |
 | `shows` | CHECK(`poster_color ~ '^#[0-9A-F]{6}$'`) | R47 |
-| `show_artists` (계획, #154) | 기본 키(`show_id`, `artist_id`), `artist_id` → `artists` 외래 키(삭제 제한). 그 공연을 연 동아리의 아티스트만 받는다. 복합 외래 키로 지킬지 서비스 코드로 지킬지는 #154에서 정한다 | R7, R50 |
+| `show_artists` | 기본 키(`show_id`, `artist_id`). 외래 키 (`show_id`, `club_id`) → `shows`(`id`, `club_id`)와 (`artist_id`, `club_id`) → `artists`(`id`, `club_id`)(삭제 제한). 두 외래 키가 같은 `club_id`를 써서 그 공연을 연 동아리의 아티스트만 받는다 | R7, R50 |
+| `show_artists` | CHECK(`position >= 0`). 순서에는 UNIQUE를 두지 않는다. 라인업을 바꾸는 요청이 공연 행을 잠근 뒤 0부터 다시 매긴다 | R52 |
 | `cue_sheets` (정리 대상) | CHECK(`version >= 0`) | R14 |
 | `segments` (정리 대상) | UNIQUE(`show_id`, `position`) DEFERRABLE INITIALLY DEFERRED, CHECK(`position > 0`) | R11 |
 | `segments` (정리 대상) | 부분 UNIQUE(`show_id`) WHERE `status = 'LIVE'` | R12 |
@@ -336,7 +340,10 @@ erDiagram
 
 - `ends_at`은 공연 종료 예정 시각이다(#152). 시작 예정 시각과 같거나 이르면 API가 400 `VALIDATION_FAILED`로 거부하고 CHECK가 한 번 더 막는다. 공연 진행 상태는 저장하지 않는다. 공개할 때 `ends_at`도 필요하다는 결정(정할 것 15)은 STUDIO 입력이 생긴 뒤 #167이 공개 조건 CHECK에 더한다([유스케이스 UC-40](../domain/use-cases.md#uc-40-공연-일정과-공연-진행-상태)).
 - `venue_location`은 공연 위치다(#163). 공연장 이름(`venue_name`), 오시는 길(`venue_guide`)과 따로 두고 공연 팸플릿의 "위치"에 보인다(D29). 공개 조건이 아니며 100자 제한은 API가 검사한다. 공용 공연장(#118)을 고른 공연에서 등록된 주소와 어떻게 합칠지는 #118에서 정한다.
-- 계획(#154): `show_artists`는 공연과 아티스트 프로필을 직접 잇는다. 외부 게스트도 그 동아리의 아티스트 프로필이므로 같은 테이블에 넣는다. 옮길 때는 지금의 출연에서 공연·아티스트 조합을 하나씩 옮긴다. 라인업의 역할 표시(예: "보컬")를 어디에 둘지는 정하지 않았다.
+- `show_artists`는 공연과 아티스트 프로필을 직접 잇는다(#154). 외부 게스트도 그 동아리의 아티스트 프로필이므로 같은 테이블에 넣는다. 마이그레이션 0011이 지금의 출연에서 공연·아티스트 조합을 하나씩 옮겼고, 공연마다 처음 나온 무대 순서대로 `position`을 매겼다. 셋리스트는 #153에서 지울 때까지 출연에서 읽는다.
+- 라인업 순서 `position`은 공연마다 0부터 빈틈없다. 순서가 잠시 겹쳐도 되도록 UNIQUE를 두지 않고, 배정·빼기·순서 바꾸기가 공연 행을 `FOR NO KEY UPDATE`로 잠근 뒤 쓴다. 빈틈이 없는지는 [정합성 점검 쿼리](#정합성-점검-쿼리)로 본다(R52).
+- 라인업과 출연자 페이지의 역할 표시(예: "보컬")는 `artists.tagline`이다(정할 것 19). 30자 제한은 API가 검사한다.
+- 아티스트 역할은 저장하지 않는다. 계정에 연결된 프로필(`artists.account_id`)이 `show_artists`에 있으면 그 계정이 가진다(R53, [ADR 0011](../adr/0011-artist-role-from-lineup.md)). `show_participants`의 `ARTIST` 행은 #153에서 지울 때까지 함께 센다.
 - 아래는 정리 대상 테이블의 지금 동작이다. #153이 지울 때까지 유지한다.
 - 큐시트 루트는 공연을 만들 때 함께 만든다. 큐시트 저장, 진행 명령, 공연 종료가 이 행을 잠근다(R12–R16, R20, R21).
 - 무대의 `started_at`과 `ended_at`은 지금 유효한 실제 기록이다. 진행 명령과 정정이 같은 트랜잭션에서 무대와 진행 이력을 함께 바꾼다(R19). 지난 기록은 진행 이력에 남는다.
@@ -344,7 +351,7 @@ erDiagram
 - 운영 전용 정보는 무대 행의 열이다. 관객 API는 셋리스트에 필요한 열만 골라 읽는다([관객 응답에서 빼는 필드](contexts.md#관객-응답에서-빼는-필드)).
 - 진행 이력의 `segment_id`와 `completed_segment_id`에는 외래 키를 두지 않는다. 정정으로 예정에 돌아간 무대는 지울 수 있고, 그 무대의 진행 이력은 남아야 한다(R18).
 - `sequence`는 공연마다 1부터 하나씩 는다. 진행 명령은 모두 큐시트 루트를 잠근 뒤 쓰므로 번호가 겹치거나 빠지지 않는다. 정정 요청에 담는 "요청자가 본 마지막 진행 이력"이 이 번호다(R20).
-- 인덱스: `appearances(artist_id)`. 출연자 페이지와 R7의 외래 키 검사가 쓴다. #154 뒤에는 `show_artists(artist_id)`가 이 일을 한다.
+- 인덱스: `show_artists(artist_id)`. 계정에 연결된 프로필의 공연 목록(`GET /studio/me`)과 R7의 외래 키 검사가 쓴다. `appearances(artist_id)`는 정리할 때까지 남는다.
 - `poster_key`, `artists.photo_key`, `accounts.photo_key`는 이미지 저장소의 객체 키다. 이미지를 바꿀 때마다 새 키를 쓰고, 이전 객체는 커밋한 뒤 지운다. 이미지 주소는 응답을 만들 때 서명한다(R46, [ADR 0009](../adr/0009-image-upload.md)).
 - `poster_color`는 포스터를 올릴 때 서버가 고른 색이다. 포스터를 지우면 함께 비우고, 자동이던 `accent_color`도 비운다. `accent_color`가 비었거나 이 값과 같으면 포인트 컬러를 자동으로 둔 것으로 보고, 새 포스터를 올릴 때 새 포스터 색으로 바꾼다(R47).
 
@@ -599,7 +606,7 @@ erDiagram
 | R3 | 부분 UNIQUE(`show_id`) WHERE `role = 'LEAD'` | `show_participants` |
 | R4 | 외래 키 (`club_id`, `account_id`) → `club_members`, (`show_id`, `club_id`) → `shows` | `show_participants` |
 | R6 | UNIQUE(`slug`), UNIQUE(`club_id`, `slug`) | `clubs`, `artists` |
-| R7 | `artist_id` → `artists` 외래 키(삭제 제한) | `appearances`(정리 대상), `show_artists`(계획), `invite_quotas`, `invite_links`, `booking_referrals`, `visit_referrals` |
+| R7 | `artist_id` → `artists` 외래 키(삭제 제한) | `appearances`(정리 대상), `show_artists`, `invite_quotas`, `invite_links`, `booking_referrals`, `visit_referrals` |
 | R8 | UNIQUE(`club_id`, `slug`) | `shows` |
 | R11 (정리 대상) | 기본 키(`id`), UNIQUE(`show_id`, `position`) DEFERRABLE | `segments` |
 | R12 (정리 대상) | 부분 UNIQUE(`show_id`) WHERE `status = 'LIVE'` | `segments` |
@@ -618,7 +625,7 @@ erDiagram
 | R43 | 부분 UNIQUE(`slug`) WHERE `status = 'PENDING'`, UNIQUE(`slug`) | `club_applications`, `clubs` |
 | R44 | CHECK(상태와 결정 열), UNIQUE(`club_id`) | `club_applications` |
 | R48 | CHECK(`ends_at IS NULL OR ends_at > starts_at`) | `shows` |
-| R50 (계획, #154) | 기본 키(`show_id`, `artist_id`), 같은 동아리 확인 | `show_artists` |
+| R50 | 기본 키(`show_id`, `artist_id`), 같은 `club_id`를 쓰는 두 복합 외래 키 | `show_artists` |
 | R51 (계획, #155) | CHECK(학교가 없으면 학과와 학번도 없다) | `accounts` |
 
 조건부 UPDATE, 행 잠금, 버전 비교로 지키는 규칙은 아래 열과 행을 쓴다.
@@ -638,6 +645,7 @@ erDiagram
 | 행 잠금 | 아티스트에 연결할 `club_members` 행(`FOR KEY SHARE`) | R41 |
 | 행 잠금 | 고칠 `artists` 행 | R45 |
 | 행 잠금 | 결정할 `club_applications` 행 | R44 |
+| 행 잠금 | 라인업을 바꿀 공연의 `shows` 행(`FOR NO KEY UPDATE`) | R52 |
 | 행 잠금 (정리 대상) | `cue_sheets` 행 | R12, R13, R15, R16, R20, R21 |
 | 행 잠금 | `inventories` 행 | R22 |
 | 행 잠금 | 초대 유형의 `ticket_allocations` 행 | R23, R24 |
@@ -702,7 +710,7 @@ erDiagram
 | 테이블 | 복제 | 새 공연의 값 |
 | --- | --- | --- |
 | `shows` | 복사한다 | 새 식별자와 주소, `DRAFT`. `starts_at`, `ends_at`, `published_at`은 비운다 |
-| `show_artists` (계획) | 복사한다 | 같은 아티스트와 순서 |
+| `show_artists` | 복사한다 | 같은 아티스트와 순서 |
 | `inventories`, `ticket_allocations` | 복사한다 | 정원과 배정량만. `valid_count`는 0, `booking_opens_at`은 비운다 |
 | `invite_quotas` | 복사한다 | 그대로 |
 | `gates` | 복사한다 | 새 식별자 |
@@ -731,6 +739,12 @@ FROM shows AS s
 LEFT JOIN show_participants AS p ON p.show_id = s.id AND p.role = 'LEAD'
 GROUP BY s.id
 HAVING count(p.account_id) <> 1;
+
+-- R52: 라인업 순서가 공연마다 0부터 빈틈없다.
+SELECT show_id
+FROM show_artists
+GROUP BY show_id
+HAVING min(position) <> 0 OR max(position) <> count(*) - 1 OR count(DISTINCT position) <> count(*);
 
 -- R11 (정리 대상): 순번이 1부터 빈틈없다.
 SELECT show_id

@@ -66,6 +66,7 @@ export interface ArtistProfile {
   artistId: string;
   slug: string;
   name: string;
+  tagline: string | null;
   photoKey: string | null;
   bio: string | null;
 }
@@ -86,27 +87,34 @@ export interface PageSegment {
 
 const byName = new Intl.Collator('ko');
 
-// The setlist and the performers of the show page. A performer is an artist with an appearance in the
-// show (docs/domain/glossary.md, 출연자); they come in the order of their first segment, and the
-// artists of one segment by name. Segments keep only what audiences see: no staff notes, lengths or
-// actual times (docs/architecture/api.md, 관객 응답).
-export function setlistAndPerformers(
+// The performers of the show page: the lineup in its order (docs/domain/glossary.md, 출연자, D27).
+// A profile the club no longer has is left out.
+export function lineupProfiles(lineup: readonly string[], profiles: readonly ArtistProfile[]): ArtistProfile[] {
+  const profileOf = new Map(profiles.map((profile) => [profile.artistId, profile]));
+  return lineup.flatMap((artistId) => {
+    const profile = profileOf.get(artistId);
+    return profile ? [profile] : [];
+  });
+}
+
+// The setlist of the show page, until #153 takes it away. The artists of one segment come by name.
+// Segments keep only what audiences see: no staff notes, lengths or actual times
+// (docs/architecture/api.md, 관객 응답). Appearances no longer make performers: the lineup does.
+export function pageSetlist(
   startsAt: Date | null,
   segments: readonly SetlistRow[],
   appearances: readonly { segmentId: string; artistId: string }[],
   profiles: readonly ArtistProfile[],
-): { setlist: PageSegment[]; performers: ArtistProfile[] } {
+): PageSegment[] {
   const ordered = [...segments].sort((a, b) => a.position - b.position);
   const planned = plannedStarts(startsAt, ordered);
   const profileOf = new Map(profiles.map((profile) => [profile.artistId, profile]));
-  const performers = new Map<string, ArtistProfile>();
-  const setlist = ordered.map((segment) => {
+  return ordered.map((segment) => {
     const artists = appearances
       .filter((appearance) => appearance.segmentId === segment.segmentId)
       .map((appearance) => profileOf.get(appearance.artistId))
       .filter((profile): profile is ArtistProfile => profile !== undefined)
       .sort((a, b) => byName.compare(a.name, b.name) || a.artistId.localeCompare(b.artistId));
-    for (const artist of artists) if (!performers.has(artist.artistId)) performers.set(artist.artistId, artist);
     return {
       segmentId: segment.segmentId,
       position: segment.position,
@@ -116,5 +124,4 @@ export function setlistAndPerformers(
       artists: artists.map(({ artistId, slug, name }) => ({ artistId, slug, name })),
     };
   });
-  return { setlist, performers: [...performers.values()] };
 }

@@ -16,6 +16,7 @@ export interface StudioArtist extends ArtistRow {
 export interface ArtistCreate {
   slug: string;
   name: string;
+  tagline?: string | null;
   accountId?: string;
   bio?: string | null;
   photoPublicConsent?: boolean;
@@ -64,6 +65,7 @@ export class ArtistService {
         accountId,
         slug: request.slug,
         name: request.name,
+        tagline: request.tagline ?? null,
         bio: request.bio ?? null,
         photoPublicConsent: request.photoPublicConsent ?? false,
         bioPublicConsent: request.bioPublicConsent ?? false,
