@@ -18,6 +18,7 @@ test("UC-01: make an account with a mailed code, log out and log back in", async
   await page.getByRole("button", { name: "인증 코드 받기" }).click();
   await expect(page.getByText(`${email}으로 보낸`, { exact: false })).toBeVisible();
   const code = await mailedCode(email);
+  await expect(page.getByLabel("인증 코드")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
   await page.getByLabel("인증 코드").fill(code === "000000" ? "111111" : "000000");
   await page.getByRole("button", { name: "인증 코드 확인" }).click();

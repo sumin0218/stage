@@ -31,7 +31,7 @@
 .account-intro h1 { margin: 14px 0 0; font-size: 30px; line-height: 1.28; font-weight: 900; }
 .account-intro p { margin: 10px 0 0; color: #b3b4bd; font-size: 15px; line-height: 1.54; }
 .account-content .stage-form { display: grid; gap: 16px; }
-.account-content .stage-form input { min-height: 49px; background: #1e1e23; color: #f5f5fa; border: 1px solid #38383e; border-radius: 10px; }
+.account-content .stage-form input:not(.code-input) { min-height: 49px; background: #1e1e23; color: #f5f5fa; border: 1px solid #38383e; border-radius: 10px; }
 .account-content .stage-form .button { min-height: 52px; width: 100%; border-radius: 12px; }
 .account-content .form-links { margin-top: 18px; text-align: center; }
 @media (min-width: 951px) {
