@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ShowScene, showLook } from "./show-look";
 
 type BookingStatus = "NOT_OPEN" | "OPEN" | "SOLD_OUT" | "CLOSED";
@@ -9,6 +10,8 @@ export interface ShowPageData {
   clubName: string;
   name: string;
   startsAt: string | null;
+  endsAt?: string | null;
+  phase?: "SCHEDULED" | "IN_PROGRESS" | "ENDED" | null;
   venueName: string | null;
   posterUrl: string | null;
   accentColor: string | null;
@@ -21,31 +24,34 @@ export interface ShowPageData {
 
 // Names as audiences see them (docs/domain/glossary.md, 예매 상태, 무대 상태).
 const bookingNames: Record<BookingStatus, string> = { NOT_OPEN: "오픈 전", OPEN: "예매 중", SOLD_OUT: "매진", CLOSED: "마감" };
-export function ShowPageView({ page, formatTime }: {
+export function ShowPageView({ page, formatTime, tools }: {
   page: ShowPageData;
+  tools?: ReactNode;
   formatTime: (instant: string) => string;
 }) {
   const look = showLook(page.showId, page.accentColor);
+  const phaseLabels = { SCHEDULED: "공연 예정", IN_PROGRESS: "공연 진행 중", ENDED: "공연 종료" };
   const booking = page.booking
     ? `${bookingNames[page.booking.status]}${page.booking.status === "NOT_OPEN" && page.booking.opensAt ? ` · ${formatTime(page.booking.opensAt)}부터` : ""}`
-    : "티켓 없이 입장";
+    : "티켓 없이 선착순 입장해요.";
   return (
     <article className={`show-page program-page tone-${look.tone}`} aria-labelledby="show-page-name">
       <div className="program-poster">
         {page.posterUrl
           ? <img src={page.posterUrl} alt={`${page.name} 포스터`} />
           : <ShowScene scene={look.scene} />}
+        <p className="program-booking">{booking}</p>
       </div>
       <div className="program-content">
-        <p className="show-page-club">{page.clubName}</p>
+        <div className="program-kicker"><p className="show-page-club">{page.clubName}</p>{tools}</div>
         <h1 id="show-page-name">{page.name}</h1>
+        {page.phase && <span className="program-phase">{phaseLabels[page.phase]}</span>}
         <dl className="facts" id="program-facts">
           <div><dt>장소</dt><dd>{page.venueName ?? "미정"}</dd></div>
           <div><dt>위치</dt><dd>{page.venueGuide ?? "안내 준비 중"}</dd></div>
           <div><dt>일시</dt><dd>{page.startsAt ? formatTime(page.startsAt) : "미정"}</dd></div>
           <div><dt>참여 동아리</dt><dd>{page.clubName}</dd></div>
         </dl>
-        <p className="program-booking">{booking}</p>
         {page.performers.length > 0 && (
           <section className="page-section" aria-labelledby="show-page-performers">
             <h2 id="show-page-performers" className="section-title">라인업</h2>
@@ -70,6 +76,18 @@ export function ShowPageView({ page, formatTime }: {
           </section>
         )}
 
+        {page.startsAt && (
+          <section className="page-section" aria-labelledby="program-schedule">
+            <h2 id="program-schedule" className="section-title">공연 일정</h2>
+            <p>{formatTime(page.startsAt)}{page.endsAt && <> – {formatTime(page.endsAt)}</>}</p>
+          </section>
+        )}
+        {page.venueGuide && (
+          <section className="page-section" aria-labelledby="program-directions">
+            <h2 id="program-directions" className="section-title">오시는 길</h2>
+            <p className="page-text">{page.venueGuide}</p>
+          </section>
+        )}
         {page.notice && (
           <section className="page-section" aria-labelledby="show-page-notice">
             <h2 id="show-page-notice" className="section-title">유의사항</h2>
