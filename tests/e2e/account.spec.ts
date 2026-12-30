@@ -16,7 +16,7 @@ test("UC-01: make an account with a mailed code, log out and log back in", async
 
   await page.getByLabel("이메일").fill(email.toUpperCase());
   await page.getByRole("button", { name: "인증 코드 받기" }).click();
-  await expect(page.getByText(`${email}(으)로 보낸`)).toBeVisible();
+  await expect(page.getByText(`${email}으로 보낸`, { exact: false })).toBeVisible();
   const code = await mailedCode(email);
 
   await page.getByLabel("인증 코드").fill(code === "000000" ? "111111" : "000000");
@@ -25,11 +25,11 @@ test("UC-01: make an account with a mailed code, log out and log back in", async
   await page.getByLabel("인증 코드").fill(code);
   await page.getByRole("button", { name: "인증 코드 확인" }).click();
 
-  await expect(page.getByText(`${email} 인증을 마쳤어요.`)).toBeVisible();
-  await page.getByLabel("이름").fill("스테이지 운영진");
+  await expect(page.getByText("이메일 인증이 완료됐어요.")).toBeVisible();
+  await page.getByLabel("본명").fill("스테이지 운영진");
   await page.getByLabel("비밀번호", { exact: true }).fill(password);
   await page.getByLabel("비밀번호 확인").fill(password);
-  await page.getByRole("button", { name: "계정 만들기" }).click();
+  await page.getByRole("button", { name: "가입 완료" }).click();
 
   await expect(page.getByRole("heading", { name: "공연 스튜디오" })).toBeVisible();
   await expect(page.getByText("스테이지 운영진님, 반가워요!")).toBeVisible();

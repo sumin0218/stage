@@ -72,3 +72,8 @@
 .account-help, .account-content .form-links { margin: 14px 0 0; font-size: 14px; text-align: center; }
 .account-help summary { cursor: pointer; list-style: none; }
 .account-intro > img { display: block; }
+.profile-fields { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 14px; }
+.profile-fields legend { margin-bottom: 10px; font-weight: 700; }
+.profile-fields label { display: grid; gap: 7px; }
+.profile-fields select { height: 49px; width: 100%; border: 1px solid #38383e; border-radius: 10px; padding: 0 13px; background: #1e1e23; color: inherit; }
+.profile-privacy, .profile-availability { margin: 0; color: #b2b2bd; font-size: 13px; line-height: 1.5; }

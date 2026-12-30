@@ -15,7 +15,7 @@ export default async function SignupPage() {
       {!signup ? (
         <EmailStep />
       ) : signup.verificationToken ? (
-        <AccountStep email={signup.email} />
+        <AccountStep />
       ) : (
         <CodeStep email={signup.email} />
       )}
