@@ -118,11 +118,52 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   // The location row shows venueLocation once it is set. STUDIO has no field for it yet (#133).
   const located = await callApi("PATCH", `/studio/shows/${showId}`, token, { venueLocation: "스테이지대학교 학생회관 2층" });
   expect(located.status).toBe(200);
+  const scheduled = await callApi("PATCH", `/studio/shows/${showId}`, token, { endsAt: "2027-07-10T20:30:00+09:00" });
+  expect(scheduled.status).toBe(200);
+  let documentRequests = 0;
+  page.on("request", (request) => {
+    if (request.url() === publicUrl && request.isNavigationRequest()) documentRequests++;
+  });
   await page.goto(publicUrl);
   await expect(page.getByRole("heading", { name: "여름 정기공연" })).toBeVisible();
   await expect(page.locator(".program-content dt")).toHaveText(["장소", "위치", "일시", "참여 동아리"]);
   await expect(page.locator("#program-facts dd").nth(1)).toHaveText("스테이지대학교 학생회관 2층");
   await expect(page.locator("#program-facts dd").nth(2)).toHaveText("2027년 7월 10일 (토) 18:30");
+  const badge = page.locator(".program-phase");
+  await expect(badge).toHaveText("공연 예정");
+  await expect(page.getByRole("region", { name: "공연 일정" })).toContainText("2027년 7월 10일 18:30–20:30");
+  // A schedule changed after publishing shows on the reopened page.
+  const changed = await callApi("PATCH", `/studio/shows/${showId}`, token, { endsAt: "2027-07-10T21:30:00+09:00" });
+  expect(changed.status).toBe(200);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "공연 일정" })).toContainText("2027년 7월 10일 18:30–21:30");
+
+  // The boundaries are timed on the server's clock: a device clock set to the middle of the show
+  // still shows the phase the server worked out.
+  await page.clock.install({ time: new Date("2027-07-10T19:00:00+09:00") });
+  await page.reload();
+  await expect(badge).toHaveText("공연 예정");
+
+  // Boundaries just ahead of the real clock: the badge changes as each one comes, without loading
+  // the page again. The device clock runs from the real time and jumps over each boundary; the
+  // margin covers the moments between drawing and showing the page.
+  const startsAt = Math.ceil(Date.now() / 60_000) * 60_000 + 60_000;
+  const endsAt = startsAt + 60 * 60_000;
+  const near = await callApi("PATCH", `/studio/shows/${showId}`, token, {
+    startsAt: new Date(startsAt).toISOString(),
+    endsAt: new Date(endsAt).toISOString(),
+  });
+  expect(near.status).toBe(200);
+  await page.clock.setSystemTime(new Date());
+  await page.reload();
+  await expect(badge).toHaveText("공연 예정");
+  const loads = documentRequests;
+  await page.clock.fastForward(startsAt - Date.now() + 10_000);
+  await expect(badge).toHaveText("공연 진행 중");
+  await page.clock.fastForward(endsAt - startsAt);
+  await expect(badge).toHaveText("공연 종료");
+  await expect(page.locator(".program-booking")).toHaveText("공연 종료");
+  expect(documentRequests).toBe(loads);
   await noSideScroll(page);
 
   // The detail and pamphlet address forms move to the canonical address for good, query and all.
@@ -132,6 +173,9 @@ test("UC-07: set the show page, preview it, and publish once the date and venue 
   await page.goto(`${publicUrl}/detail`);
   await expect(page).toHaveURL(publicUrl);
   await expect(page.getByRole("heading", { name: "여름 정기공연" })).toBeVisible();
+
+  // Back to the real time on the device for the studio steps below.
+  await page.clock.setSystemTime(new Date());
 
   // Saving a past end on an ongoing show requires confirmation before sending the update.
   const now = Date.now();
