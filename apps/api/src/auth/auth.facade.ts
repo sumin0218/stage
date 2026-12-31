@@ -12,7 +12,7 @@ import { StageAdminRepository } from './stage-admin.repository.js';
 export type { ClubRole, ShowRole } from './membership.repository.js';
 export type { ShowAccess } from './domain/show-roles.js';
 export { isOfficer } from './domain/club-roles.js';
-export { withLineupRole } from './domain/show-roles.js';
+export { withLineupRole, withOfficerStaff } from './domain/show-roles.js';
 export type ClubMember = MemberRow;
 export type { AccountSummary } from './account.repository.js';
 export type { JoinLink, JoinResult } from './join-link.service.js';
@@ -109,8 +109,8 @@ export class AuthFacade {
   }
 
   // UC-04 step 3: the lead the president names is a member of the club. Throws NOT_CLUB_MEMBER.
-  requireClubMember(clubId: string, accountId: string): Promise<void> {
-    return this.participants.requireMember(clubId, accountId);
+  async requireClubMember(clubId: string, accountId: string): Promise<void> {
+    await this.participants.requireMember(clubId, accountId);
   }
 
   // UC-04 step 3: the show's first lead, the named member or else the president that made it.

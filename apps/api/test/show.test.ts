@@ -4,7 +4,15 @@
 // show-page.test.ts and cue-sheet.test.ts cover the routes against PostgreSQL, races included.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allowsShow, heldAccess, participantsOf, sortRoles, withLineupRole } from '../src/auth/domain/show-roles.js';
+import {
+  allowsShow,
+  heldAccess,
+  participantsOf,
+  sortRoles,
+  staffChangeFor,
+  withLineupRole,
+  withOfficerStaff,
+} from '../src/auth/domain/show-roles.js';
 import {
   planSave,
   studioCueSheet,
@@ -37,27 +45,62 @@ test('OFFICER is the club role in the club that runs the show; the president cou
   assert.equal(allowsShow([], 'MEMBER', ['SHOW_PARTICIPANT', 'OFFICER']), false);
   // Not a member of the show's club, so an officer elsewhere does not count.
   assert.equal(allowsShow([], undefined, ['LEAD', 'OFFICER']), false);
-  // An officer is not a show role: a route without OFFICER still needs the show role.
-  assert.equal(allowsShow([], 'OFFICER', ['SHOW_PARTICIPANT']), false);
-  // Officers run live commands and check-in only with the staff role (D10).
-  assert.equal(allowsShow([], 'OFFICER', ['LEAD', 'STAFF']), false);
   assert.equal(allowsShow([], 'OFFICER', ['PRESIDENT']), false);
   assert.equal(allowsShow([], 'PRESIDENT', ['PRESIDENT']), true);
 });
 
+test('R55: an officer of the club that runs the show is its staff without a stored row; a member needs the row', () => {
+  // Check-in, walk-in, manual entry, entry status and the roster take the lead or staff (D48).
+  assert.equal(allowsShow([], 'OFFICER', ['LEAD', 'STAFF']), true);
+  assert.equal(allowsShow([], 'PRESIDENT', ['LEAD', 'STAFF']), true);
+  assert.equal(allowsShow([], 'MEMBER', ['LEAD', 'STAFF']), false);
+  assert.equal(allowsShow(['STAFF'], 'MEMBER', ['LEAD', 'STAFF']), true);
+  // An officer elsewhere is no officer here.
+  assert.equal(allowsShow([], undefined, ['LEAD', 'STAFF']), false);
+  // Staff is a show role, so an officer is a show participant too.
+  assert.equal(allowsShow([], 'OFFICER', ['SHOW_PARTICIPANT']), true);
+  // An officer is staff but not the lead.
+  assert.equal(allowsShow([], 'OFFICER', ['LEAD']), false);
+  assert.deepEqual(heldAccess([], 'OFFICER', ['OFFICER', 'STAFF']), ['OFFICER', 'STAFF']);
+
+  assert.deepEqual(withOfficerStaff(['ARTIST', 'LEAD'], 'PRESIDENT'), ['LEAD', 'STAFF', 'ARTIST']);
+  // A staff row stored for an officer (ADR 0013) gives the role once.
+  assert.deepEqual(withOfficerStaff(['STAFF'], 'OFFICER'), ['STAFF']);
+  assert.deepEqual(withOfficerStaff(['ARTIST'], 'MEMBER'), ['ARTIST']);
+  assert.deepEqual(withOfficerStaff([], undefined), []);
+
+  assert.equal(staffChangeFor('OFFICER', 'GRANT'), 'NOTHING');
+  assert.equal(staffChangeFor('PRESIDENT', 'GRANT'), 'NOTHING');
+  assert.equal(staffChangeFor('OFFICER', 'REMOVE'), 'OFFICER_IS_STAFF');
+  assert.equal(staffChangeFor('PRESIDENT', 'REMOVE'), 'OFFICER_IS_STAFF');
+  assert.equal(staffChangeFor('MEMBER', 'GRANT'), 'STORE');
+  assert.equal(staffChangeFor('MEMBER', 'REMOVE'), 'STORE');
+});
+
 test('participants list the lead first, then by Korean name; each account has roles in the order LEAD, STAFF, ARTIST', () => {
-  const row = (name: string, role: 'LEAD' | 'STAFF' | 'ARTIST') => ({ accountId: name, email: `${name}@example.com`, name, role });
+  const row = (name: string, role: 'LEAD' | 'STAFF' | 'ARTIST') => ({ accountId: name, role });
+  const member = (name: string, role: 'PRESIDENT' | 'OFFICER' | 'MEMBER' = 'MEMBER') => ({
+    accountId: name,
+    email: `${name}@example.com`,
+    name,
+    role,
+  });
+  const members = [member('하늘'), member('가람'), member('나래'), member('다온'), member('마루', 'OFFICER'), member('바다', 'PRESIDENT')];
   assert.deepEqual(
-    participantsOf([row('하늘', 'ARTIST'), row('가람', 'STAFF'), row('하늘', 'STAFF'), row('나래', 'ARTIST'), row('나래', 'LEAD')]).map(
-      ({ name, roles }) => [name, roles],
+    participantsOf([row('하늘', 'ARTIST'), row('가람', 'STAFF'), row('하늘', 'STAFF'), row('나래', 'ARTIST'), row('나래', 'LEAD')], members).map(
+      ({ name, clubRole, roles }) => [name, clubRole, roles],
     ),
     [
-      ['나래', ['LEAD', 'ARTIST']],
-      ['가람', ['STAFF']],
-      ['하늘', ['STAFF', 'ARTIST']],
+      ['나래', 'MEMBER', ['LEAD', 'ARTIST']],
+      ['가람', 'MEMBER', ['STAFF']],
+      // R55: officers are staff with no stored row. A member with no role is left out.
+      ['마루', 'OFFICER', ['STAFF']],
+      ['바다', 'PRESIDENT', ['STAFF']],
+      ['하늘', 'MEMBER', ['STAFF', 'ARTIST']],
     ],
   );
-  assert.deepEqual(participantsOf([]), []);
+  assert.deepEqual(participantsOf([], [member('다온')]), []);
+  assert.deepEqual(participantsOf([], []), []);
   assert.deepEqual(sortRoles(['ARTIST', 'LEAD', 'STAFF']), ['LEAD', 'STAFF', 'ARTIST']);
 });
 

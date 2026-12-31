@@ -11,7 +11,8 @@ export type ParticipantRoleName = Exclude<ShowRoleName, 'LEAD'>;
 export type ShowAccess = 'SHOW_PARTICIPANT' | 'OFFICER' | 'PRESIDENT' | ShowRoleName;
 
 // held are the account's roles in this show only, and clubRole its role in the club that runs this
-// show, both read from the database for this request. One of the required values is enough.
+// show, both read from the database for this request. One of the required values is enough. An
+// officer holds the staff role in every show of its club without a stored row (D48, R55).
 export function allowsShow(
   held: readonly ShowRoleName[],
   clubRole: ClubRoleName | undefined,
@@ -27,11 +28,12 @@ export function heldAccess(
   clubRole: ClubRoleName | undefined,
   required: readonly ShowAccess[],
 ): ShowAccess[] {
+  const roles = withOfficerStaff(held, clubRole);
   return required.filter((access) => {
-    if (access === 'SHOW_PARTICIPANT') return held.length > 0;
+    if (access === 'SHOW_PARTICIPANT') return roles.length > 0;
     if (access === 'OFFICER') return isOfficer(clubRole);
     if (access === 'PRESIDENT') return clubRole === 'PRESIDENT';
-    return held.includes(access);
+    return roles.includes(access);
   });
 }
 
@@ -45,37 +47,69 @@ export function withLineupRole(stored: readonly ShowRoleName[], inLineup: boolea
   return sortRoles(inLineup && !stored.includes('ARTIST') ? [...stored, 'ARTIST'] : stored);
 }
 
+// D48, R55: an officer of the club that runs the show is its staff. The role is computed from the club
+// role on every request and never stored for officers, so naming or taking back an officer reaches
+// every show at once. A staff row stored while the account was a member stays (ADR 0013).
+export function withOfficerStaff(roles: readonly ShowRoleName[], clubRole: ClubRoleName | undefined): ShowRoleName[] {
+  return sortRoles(isOfficer(clubRole) && !roles.includes('STAFF') ? [...roles, 'STAFF'] : roles);
+}
+
+// Giving the staff role to an officer stores nothing, because it holds the role already (R55).
+// Taking it back is refused: an officer stays staff while it is an officer.
+export function staffChangeFor(
+  clubRole: ClubRoleName | undefined,
+  change: 'GRANT' | 'REMOVE',
+): 'STORE' | 'NOTHING' | 'OFFICER_IS_STAFF' {
+  if (!isOfficer(clubRole)) return 'STORE';
+  return change === 'GRANT' ? 'NOTHING' : 'OFFICER_IS_STAFF';
+}
+
 // One account's roles in the order LEAD, STAFF, ARTIST (docs/architecture/api.md).
 export function sortRoles(roles: readonly ShowRoleName[]): ShowRoleName[] {
   return [...roles].sort((a, b) => roleOrder.indexOf(a) - roleOrder.indexOf(b));
 }
 
+// A stored show role.
 export interface ParticipantRole {
+  accountId: string;
+  role: ShowRoleName;
+}
+
+// A member of the club that runs the show.
+export interface ClubPerson {
   accountId: string;
   email: string;
   name: string;
-  role: ShowRoleName;
+  role: ClubRoleName;
 }
 
 export interface Participant {
   accountId: string;
   email: string;
   name: string;
+  // The account's role in the club that runs the show. The screen shows officers as staff that cannot
+  // be taken back and the members added as staff apart (S116).
+  clubRole: ClubRoleName;
   roles: ShowRoleName[];
 }
 
 const names = new Intl.Collator('ko');
 
-// One entry per account: the lead first, then by real name and account (UC-05 step 4).
-export function participantsOf(rows: readonly ParticipantRole[]): Participant[] {
-  const byAccount = new Map<string, Participant>();
-  for (const { accountId, email, name, role } of rows) {
-    const participant = byAccount.get(accountId) ?? { accountId, email, name, roles: [] };
-    participant.roles.push(role);
-    byAccount.set(accountId, participant);
-  }
+// One entry per member with a show role, stored or computed: every officer is staff (R55). A stored
+// role always belongs to a member (R4), so the club's members cover every row. The lead comes first,
+// then by real name and account (UC-05 step 4).
+export function participantsOf(stored: readonly ParticipantRole[], members: readonly ClubPerson[]): Participant[] {
+  const storedRoles = new Map<string, ShowRoleName[]>();
+  for (const { accountId, role } of stored) storedRoles.set(accountId, [...(storedRoles.get(accountId) ?? []), role]);
   const leads = (p: Participant) => (p.roles.includes('LEAD') ? 0 : 1);
-  return [...byAccount.values()]
-    .map((p) => ({ ...p, roles: sortRoles(p.roles) }))
+  return members
+    .map(({ accountId, email, name, role }) => ({
+      accountId,
+      email,
+      name,
+      clubRole: role,
+      roles: withOfficerStaff(storedRoles.get(accountId) ?? [], role),
+    }))
+    .filter((p) => p.roles.length > 0)
     .sort((a, b) => leads(a) - leads(b) || names.compare(a.name, b.name) || a.accountId.localeCompare(b.accountId));
 }

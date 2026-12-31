@@ -141,10 +141,13 @@ test('UC-05: officers list the participants, the lead first and then by real nam
     }
     const listed = await call('GET', participantsUrl(showId), officer);
     assert.equal(listed.statusCode, 200, listed.body);
+    // R55: the president and the officer are staff with no stored row; clubRole tells them apart.
     assert.deepEqual(listed.json(), [
-      { accountId: lead.accountId, email: lead.email, name: '하늘', roles: ['LEAD', 'ARTIST'] },
-      { accountId: staffer.accountId, email: staffer.email, name: '가람', roles: ['STAFF', 'ARTIST'] },
-      { accountId: artist.accountId, email: artist.email, name: '나래', roles: ['ARTIST'] },
+      { accountId: lead.accountId, email: lead.email, name: '하늘', clubRole: 'MEMBER', roles: ['LEAD', 'ARTIST'] },
+      { accountId: staffer.accountId, email: staffer.email, name: '가람', clubRole: 'MEMBER', roles: ['STAFF', 'ARTIST'] },
+      { accountId: artist.accountId, email: artist.email, name: '나래', clubRole: 'MEMBER', roles: ['ARTIST'] },
+      { accountId: president.accountId, email: president.email, name: '손수민', clubRole: 'PRESIDENT', roles: ['STAFF'] },
+      { accountId: officer.accountId, email: officer.email, name: '임원', clubRole: 'OFFICER', roles: ['STAFF'] },
     ]);
     // The president is an officer too.
     assert.equal((await call('GET', participantsUrl(showId), president)).statusCode, 200);
@@ -181,6 +184,54 @@ test('D10: officers give and take back staff and artist roles; the next request 
     expectProblem(await call('GET', `/studio/shows/${showId}`, member), 403, 'FORBIDDEN');
     // Taking back a role nobody holds changes nothing.
     assert.equal((await call('DELETE', roleUrl(showId, member, 'ARTIST'), officer)).statusCode, 204);
+    assert.deepEqual(await rolesIn(showId), [`${lead.accountId}:LEAD`]);
+  });
+});
+
+test('R55: officers are staff of every show without a stored row; their staff role is not taken back', async () => {
+  await rolledBack(async () => {
+    const president = await staff('손수민');
+    const officer = await staff('임원');
+    const lead = await staff('하늘');
+    const member = await staff('가람');
+    const clubId = await club(president, officer, lead, member);
+    await promote(clubId, president, officer);
+    const showId = await createShow(clubId, president, lead);
+    const staffOf = async () =>
+      ((await call('GET', participantsUrl(showId), president)).json() as { accountId: string; roles: string[] }[])
+        .filter(({ roles }) => roles.includes('STAFF'))
+        .map(({ accountId }) => accountId)
+        .sort();
+
+    // Giving the staff role to an officer stores nothing; taking it back is refused.
+    assert.equal((await call('PUT', roleUrl(showId, officer, 'STAFF'), president)).statusCode, 204);
+    assert.equal((await call('PUT', roleUrl(showId, president, 'STAFF'), officer)).statusCode, 204);
+    assert.deepEqual(await rolesIn(showId), [`${lead.accountId}:LEAD`]);
+    expectProblem(await call('DELETE', roleUrl(showId, officer, 'STAFF'), president), 409, 'OFFICER_IS_STAFF');
+    expectProblem(await call('DELETE', roleUrl(showId, president, 'STAFF'), officer), 409, 'OFFICER_IS_STAFF');
+    assert.deepEqual(await staffOf(), [president.accountId, officer.accountId].sort());
+
+    // The officer's home lists the show with the staff role.
+    const home = (await call('GET', '/studio/me', officer)).json() as { shows: { showId: string; roles: string[] }[] };
+    assert.deepEqual(home.shows.find((show) => show.showId === showId)?.roles, ['STAFF']);
+
+    // A member added as staff and then named an officer keeps the stored row, which cannot go while it
+    // is an officer. Taken back to a member, it stays staff of this show only (ADR 0013).
+    assert.equal((await call('PUT', roleUrl(showId, member, 'STAFF'), officer)).statusCode, 204);
+    await promote(clubId, president, member);
+    expectProblem(await call('DELETE', roleUrl(showId, member, 'STAFF'), officer), 409, 'OFFICER_IS_STAFF');
+    const demoted = await call('PATCH', `/studio/clubs/${clubId}/members/${member.accountId}`, president, { role: 'MEMBER' });
+    assert.equal(demoted.statusCode, 200, demoted.body);
+    assert.deepEqual(await staffOf(), [president.accountId, officer.accountId, member.accountId].sort());
+    const otherShow = await createShow(clubId, president);
+    expectProblem(await call('GET', `/studio/shows/${otherShow}`, member), 403, 'FORBIDDEN');
+    assert.equal((await call('DELETE', roleUrl(showId, member, 'STAFF'), officer)).statusCode, 204);
+
+    // An officer taken back with no stored row leaves the list and the show on its next request.
+    const back = await call('PATCH', `/studio/clubs/${clubId}/members/${officer.accountId}`, president, { role: 'MEMBER' });
+    assert.equal(back.statusCode, 200, back.body);
+    assert.deepEqual(await staffOf(), [president.accountId]);
+    expectProblem(await call('GET', `/studio/shows/${showId}`, officer), 403, 'FORBIDDEN');
     assert.deepEqual(await rolesIn(showId), [`${lead.accountId}:LEAD`]);
   });
 });
@@ -240,6 +291,8 @@ test('R38: only the president changes the lead; the old lead keeps its staff and
       (changed.json() as { accountId: string; roles: string[] }[]).map(({ accountId, roles }) => [accountId, roles]),
       [
         [next.accountId, ['LEAD']],
+        [president.accountId, ['STAFF']],
+        [officer.accountId, ['STAFF']],
         [first.accountId, ['ARTIST']],
       ],
     );
