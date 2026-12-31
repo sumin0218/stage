@@ -1,4 +1,3 @@
-import { showLook } from "@stage/ui";
 import Link from "next/link";
 import { Fragment } from "react";
 import type { Me, ShowStatus } from "../lib/api";
@@ -26,11 +25,10 @@ export function ShowCards({ shows, clubs }: { shows: MyShow[]; clubs: Me["clubs"
   return (
     <ul className="show-cards">
       {shows.map((show) => {
-        const look = showLook(show.showId, show.accentColor);
         const club = clubsById.get(show.clubId);
         const named = rolesToName(show.roles, club?.role);
         return (
-          <li key={show.showId} className={`show-card tone-${look.tone}`}>
+          <li key={show.showId} className="show-card tone-yellow">
             <div className="show-scene" aria-hidden="true" />
             <div className="show-card-head">
               <h3>

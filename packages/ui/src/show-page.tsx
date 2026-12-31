@@ -17,7 +17,6 @@ export interface ShowPageData {
   venueName: string | null;
   venueLocation: string | null;
   posterUrl: string | null;
-  accentColor: string | null;
   booking: { status: BookingStatus; opensAt: string | null } | null;
   venueGuide: string | null;
   description: string | null;
@@ -32,7 +31,7 @@ export function ShowPageView({ page, formatTime, tools }: {
   tools?: ReactNode;
   formatTime: (instant: string) => string;
 }) {
-  const look = showLook(page.showId, page.accentColor);
+  const look = showLook(page.showId);
   const booking = page.booking
     ? `${bookingNames[page.booking.status]}${page.booking.status === "NOT_OPEN" && page.booking.opensAt ? ` · ${formatTime(page.booking.opensAt)}부터` : ""}`
     : "티켓 없이 선착순 입장해요.";
@@ -40,7 +39,8 @@ export function ShowPageView({ page, formatTime, tools }: {
   const renderedAt = Date.now();
   return (
     <ProgramPhaseProvider key={`${page.showId}/${page.phase}/${page.startsAt}/${page.endsAt}`} phase={page.phase ?? null} startsAt={page.startsAt} endsAt={page.endsAt ?? null} renderedAt={renderedAt}>
-      <article className={`show-page program-page tone-${look.tone}`} aria-labelledby="show-page-name">
+      {/* The audience page and its studio preview are LIVE's, so they take LIVE pink (D55). */}
+      <article className="show-page program-page tone-pink" aria-labelledby="show-page-name">
         <div className="program-poster">
           {page.posterUrl && <img className="program-backdrop" src={page.posterUrl} alt="" aria-hidden="true" />}
           {page.posterUrl
