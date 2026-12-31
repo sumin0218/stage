@@ -60,3 +60,45 @@ export function showClock(instant: string): string {
   const part = Object.fromEntries(shortParts.formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
   return `${part.hour}:${part.minute}`;
 }
+
+const dayParts = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  weekday: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+function seoul(instant: string) {
+  return Object.fromEntries(dayParts.formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
+}
+
+// The day alone in the show frame and the booking tab: 3월 14일 (일).
+export function frameDay(instant: string): string {
+  const part = seoul(instant);
+  return `${part.month}월 ${part.day}일 (${part.weekday})`;
+}
+
+// A time in the show frame: 3월 14일 (일) 19:00.
+export function frameTime(instant: string): string {
+  const part = seoul(instant);
+  return `${frameDay(instant)} ${part.hour}:${part.minute}`;
+}
+
+// A show's span: 3월 14일 (일) 19:00–20:00, or with the end day when it ends on another day.
+export function frameSpan(startsAt: string, endsAt: string | null): string {
+  if (!endsAt) return frameTime(startsAt);
+  const start = seoul(startsAt);
+  const end = seoul(endsAt);
+  const sameDay = start.year === end.year && start.month === end.month && start.day === end.day;
+  return `${frameTime(startsAt)}–${sameDay ? `${end.hour}:${end.minute}` : frameTime(endsAt)}`;
+}
+
+// Days from today to the show day, both in Korea time: 12 on the twelfth day before, 0 on the day.
+export function daysUntil(instant: string, now = Date.now()): number {
+  const day = (time: number) => Math.floor((time + seoulOffsetMs) / 86_400_000);
+  return day(Date.parse(instant)) - day(now);
+}

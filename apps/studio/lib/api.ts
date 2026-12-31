@@ -29,6 +29,11 @@ export type ClubJoinLink = Schemas["ClubJoinLink"];
 export type ClubJoinLinkCreated = Schemas["ClubJoinLinkCreated"];
 export type ClubJoinLinkPreview = Schemas["ClubJoinLinkPreview"];
 export type ClubJoinResult = Schemas["ClubJoinResult"];
+export type MyClub = Schemas["MyClub"];
+export type ShowArtist = Schemas["ShowArtist"];
+export type Inventory = Schemas["Inventory"];
+export type InventorySaveRequest = Schemas["InventorySaveRequest"];
+export type TicketType = Schemas["TicketType"];
 
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }

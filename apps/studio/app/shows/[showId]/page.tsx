@@ -1,187 +1,241 @@
-import { showLook } from "@stage/ui";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { callApi, type Me, type StudioShow } from "../../../lib/api";
-import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
-import { formatShowTime, toLocalInput } from "../../../lib/datetime";
-import { clubRoles, rolesToName, showRoles, ticketingModes } from "../../../lib/labels";
-import { isOfficer } from "../../../lib/roles";
-import { LogoutButton } from "../../logout-button";
-import { Crumbs, Shell } from "../../shell";
-import { StatusSticker } from "../../show-card";
-import { PublishPanel } from "./publish-panel";
-import { ShowInfoForm } from "./show-info-form";
-import { ShowPageForm } from "./show-page-form";
+import type { Inventory, ShowArtist, ShowParticipant } from "../../../lib/api";
+import { frameSpan, frameTime } from "../../../lib/datetime";
+import { Icon } from "../../ui/icons";
+import { allocationOf, readInventory, readLineup, readParticipants, staffCounts } from "./data";
+import { ShowFrame, ShowRefused } from "./frame";
+import { loadShow, programUrl, type ShowContext } from "./load";
+import { CopyLink, ReadyActions, Rows, type RowItem } from "./parts";
+import { counted, readiness } from "./readiness";
 
-export const metadata = { title: "공연 | STAGE Studio" };
+export const metadata = { title: "공연 관리 | STAGE Studio" };
 export const dynamic = "force-dynamic";
 
-// UC-04: a show's basic info for its participants and the officers of its club, and the form to change
-// it for its lead and those officers. UC-05: officers go from here to the show participants. UC-07:
-// everyone who opens the show previews its page; the lead and the officers set the page and publish.
-// The page reads the roles from /studio/me, and the API checks them again on every request.
-export default async function ShowPage({ params }: { params: Promise<{ showId: string }> }) {
+// The 개요 tab (D53): 공연 준비 while the show is a draft (S115, S207), 공연 개요 once it is published
+// (S119). The result screen after the show (S155) is not built yet, so an ended show keeps 공연 개요
+// without the buttons that change it.
+export default async function OverviewPage({ params }: { params: Promise<{ showId: string }> }) {
   const { showId } = await params;
-  const token = await requireToken();
-  const [show, me] = await Promise.all([
-    callApi<StudioShow>("GET", `/studio/shows/${encodeURIComponent(showId)}`, { token }),
-    callApi<Me>("GET", "/studio/me", { token }),
+  const load = await loadShow(showId);
+  if (!load.ok) return <ShowRefused forbidden={load.forbidden} me={load.me} />;
+  const context = load.context;
+  const [lineup, participants, inventory] = await Promise.all([
+    readLineup(context),
+    readParticipants(context),
+    readInventory(context),
   ]);
-  for (const result of [show, me]) leaveIfSignedOut(result);
 
-  if (!show.ok) {
-    if (show.problem.code === "NOT_FOUND" || show.problem.code === "VALIDATION_FAILED") notFound();
+  if (!context.published) {
+    const items = readiness(context.show, inventory, context.href);
+    const known = counted(items);
+    const done = known.filter((item) => item.done).length;
+    const ready = done === known.length;
     return (
-      <Shell actions={<LogoutButton />} width="form">
-        <div className="page-head">
-          <h1>공연</h1>
-          <p className="lead">
-            {show.problem.code === "FORBIDDEN"
-              ? "이 공연의 공연 참여자와 동아리 임원진만 볼 수 있어요. 임원진에게 공연 역할을 받아야 해요."
-              : "지금은 공연을 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요."}
-          </p>
+      <ShowFrame context={context} tab="overview" ready={ready}>
+        <div className="s-body s-two">
+          <Ready context={context} items={items} done={done} total={known.length} ready={ready} />
+          <aside className="s-side" aria-label="참여자와 공개 뒤 메뉴">
+            <PeopleRows context={context} lineup={lineup} participants={participants} />
+            <p className="s-hint">참여자는 공개 조건이 아닙니다. 공개한 뒤에도 바꿀 수 있습니다.</p>
+            <h3>공개하면 열리는 메뉴</h3>
+            <ul className="s-opens">
+              <li>공연 링크 복사와 관객용 팸플릿</li>
+              <li>초대 링크와 예매 명단</li>
+              <li>공연 당일 QR 검표, 현장 발급, 수동 입장</li>
+            </ul>
+          </aside>
         </div>
-        <p><Link href="/" className="button button-quiet">스튜디오 홈으로</Link></p>
-      </Shell>
+      </ShowFrame>
     );
   }
 
-  const data = show.data;
-  const roles = me.ok ? (me.data.shows.find((mine) => mine.showId === data.showId)?.roles ?? []) : [];
-  const club = me.ok ? me.data.clubs.find((mine) => mine.clubId === data.clubId) : undefined;
-  const named = rolesToName(roles, club?.role);
-  const officer = isOfficer(club?.role);
-  const liveOrigin = process.env.STAGE_LIVE_URL ??
-    (process.env.NODE_ENV === "development" ? "http://localhost:3000" : undefined);
-  const publicProgram = data.status !== "DRAFT" && club && liveOrigin
-    ? new URL(`/clubs/${encodeURIComponent(club.slug)}/shows/${encodeURIComponent(data.slug)}`, liveOrigin).href
-    : undefined;
-  const canEdit = roles.includes("LEAD") || officer;
-  const ended = data.status === "ENDED" || data.phase === "ENDED";
-  const published = data.status !== "DRAFT";
-  const look = showLook(data.showId, data.accentColor);
-  const showHref = `/shows/${encodeURIComponent(data.showId)}`;
-  const missing = (["startsAt", "venueName"] as const).filter((field) => data[field] === null);
-
+  const url = programUrl(context);
+  const lead = participants?.find((participant) => participant.roles.includes("LEAD"));
+  const editable = context.canEdit && !context.ended;
+  const page = `${context.href}/show-page`;
   return (
-    <Shell actions={<LogoutButton />} width="form">
-      <Crumbs
-        items={[
-          { href: "/", label: "스튜디오 홈" },
-          ...(club ? [{ href: `/clubs/${encodeURIComponent(club.clubId)}`, label: club.name }] : []),
-        ]}
-      />
-      {canEdit && !ended && (
-        <nav className="work-links" aria-label="공연 관리">
-          <a href="#show-name">개요</a>
-          <a href="#edit-info">기본 정보</a>
-          <a href="#edit-page">공연 페이지</a>
-          {!published && <a href="#publish">공개</a>}
-        </nav>
-      )}
-      <article className={`show-card show-detail tone-${look.tone}`} aria-labelledby="show-name">
-        <div className="show-card-head">
-          <h1 id="show-name">{data.name}</h1>
-          <StatusSticker status={ended ? "ENDED" : data.status} />
-        </div>
-        <div className="show-card-body">
-          {/* eslint-disable-next-line @next/next/no-img-element -- external poster URLs from the show API */}
-          {data.posterUrl && <img className="show-poster" src={data.posterUrl} alt={data.name + " 포스터"} />}
-          <dl className="facts">
-            <div className="fact-wide">
-              <dt>일시</dt>
-              <dd>{data.startsAt ? formatShowTime(data.startsAt) : "미정"}</dd>
+    <ShowFrame context={context} tab="overview">
+      <div className="s-body s-two">
+        <section className="s-main" aria-label="공연 개요">
+          {url && (
+            <div className="s-linkbar">
+              <span className="s-link-l"><small>공연 링크</small><b>{url.replace(/^https?:\/\//, "")}</b></span>
+              <span className="s-link-b">
+                <CopyLink url={url} />
+                <a href={url} className="s-btn-gray">팸플릿 보기</a>
+              </span>
             </div>
-            {data.endsAt && <div className="fact-wide"><dt>공연 종료 예정</dt><dd>{formatShowTime(data.endsAt)}</dd></div>}
-            <div>
-              <dt>공연장</dt>
-              <dd>{data.venueName ?? "미정"}</dd>
-            </div>
-            <div>
-              <dt>예매 방식</dt>
-              <dd>{ticketingModes[data.ticketingMode].name}</dd>
-            </div>
-            <div className="fact-wide">
-              <dt>공연 주소</dt>
-              <dd className="email">{data.slug}</dd>
-            </div>
+          )}
+          {context.free && context.officer && <Pulse context={context} inventory={inventory} />}
+        </section>
+        <aside className="s-side" aria-labelledby="facts">
+          <h3 id="facts">공연 정보</h3>
+          <dl className="s-facts">
+            <Fact label="일정" value={context.show.startsAt ? frameSpan(context.show.startsAt, context.show.endsAt) : "정하지 않았습니다"}
+              href={editable ? `${page}#when` : undefined} />
+            <Fact label="장소" value={context.show.venueName ?? "정하지 않았습니다"} href={editable ? `${page}#when` : undefined} />
+            <Fact label="예매" value={bookingFact(context, inventory)}
+              href={editable && context.officer ? `${context.href}/booking/settings` : undefined} />
+            {lead && <Fact label="공연 대표" value={lead.name} href={editable ? `${context.href}/participants#staff` : undefined} />}
           </dl>
-          <div className="show-card-foot">
-            <span>{club?.name ?? ""}</span>
-            <span className="tags">
-              <span className="sr-only">내 역할: </span>
-              {named.length === 0 && club
-                ? <span className="tag">{clubRoles[club.role]}</span>
-                : named.map((role) => <span key={role} className="tag">{showRoles[role]}</span>)}
+        </aside>
+      </div>
+    </ShowFrame>
+  );
+}
+
+function Ready({ context, items, done, total, ready }: {
+  context: ShowContext;
+  items: ReturnType<typeof readiness>;
+  done: number;
+  total: number;
+  ready: boolean;
+}) {
+  const left = total - done;
+  const firstMissing = items.find((item) => !item.done && item.href);
+  return (
+    <section className="s-main" aria-labelledby="ready-title">
+      <div className="s-ready-head">
+        <h2 id="ready-title">{ready ? "공개할 준비가 됐습니다" : `공개까지 ${left}개 남았습니다`}</h2>
+        <span className="s-frac" role="img" aria-label={`${total}개 중 ${done}개 완료`}><b>{done}</b>/{total}</span>
+      </div>
+      <div className="s-seg" aria-hidden="true">
+        {Array.from({ length: total }, (_, index) => <i key={index} data-on={index < done ? "" : undefined} />)}
+      </div>
+      <ul className="s-checks">
+        {items.map((item) => (
+          <li key={item.key} data-ok={item.done ? "" : undefined} data-next={item === firstMissing && context.canEdit ? "" : undefined}>
+            <span className="s-tick">{item.done && <Icon name="tick" size={14} stroke={1.9} />}</span>
+            <span className="s-cl">
+              <b>{item.label}<span className="sr-only">{item.done ? ", 완료" : ", 입력 필요"}</span></b>
+              <small>{item.detail}</small>
             </span>
-          </div>
-        </div>
-      </article>
+            {context.canEdit && item.href && (
+              <Link href={item.href} className={item === firstMissing ? "s-next" : "s-edit"} aria-label={`${item.label} ${item.done ? "수정" : "입력하기"}`}>
+                {item.done ? "수정" : "입력하기"}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+      <ReadyActions
+        showId={context.show.showId}
+        previewHref={`${context.href}/preview`}
+        canPublish={context.canEdit}
+        ready={ready}
+        hint={!context.canEdit
+          ? "공연 정보 수정과 공개는 공연 대표와 임원진이 합니다."
+          : ready
+            ? "공개하면 공연 링크가 생기고 예매·입장 메뉴가 모두 열립니다."
+            : "빠진 항목을 채우면 공개하기 버튼이 켜집니다."}
+      />
+    </section>
+  );
+}
 
-      <p className="panel-actions panel-actions-even">
-        <Link href={`${showHref}/preview`} className="button button-quiet">공연 페이지 미리보기</Link>
-        {publicProgram && <a href={publicProgram} className="button button-quiet">관객 팸플릿 열기</a>}
-        {officer && <Link href={`${showHref}/participants`} className="button button-quiet">공연 참여자 관리</Link>}
-      </p>
+function PeopleRows({ context, lineup, participants }: {
+  context: ShowContext;
+  lineup: ShowArtist[] | undefined;
+  participants: ShowParticipant[] | undefined;
+}) {
+  const rows: RowItem[] = [];
+  const people = `${context.href}/participants`;
+  if (lineup) {
+    rows.push({
+      label: "라인업",
+      detail: lineup.length ? lineup.map((artist) => artist.name).join(", ") : "아직 넣은 아티스트가 없습니다",
+      value: `${lineup.length}명`,
+      href: context.officer ? `${people}#lineup` : undefined,
+      locked: context.officer ? undefined : "라인업은 임원진이 정합니다.",
+    });
+  }
+  if (participants) {
+    const staff = staffCounts(participants);
+    rows.push({ label: "스태프", detail: `임원진 ${staff.officers}명은 자동으로 스태프입니다`, value: `${staff.total}명`, href: `${people}#staff` });
+  }
+  if (!rows.length) return <h3>참여자</h3>;
+  return (
+    <>
+      <h3>참여자</h3>
+      <Rows rows={rows} />
+    </>
+  );
+}
 
-      {canEdit && !ended ? (
-        <section className="sheet" aria-labelledby="edit-info">
-          <details>
-            <summary id="edit-info">기본 정보 수정</summary>
-            <ShowInfoForm
-              showId={data.showId}
-              savedStartsAt={data.startsAt}
-              savedEndsAt={data.endsAt}
-              published={published}
-              initial={{
-                name: data.name,
-                startsAt: toLocalInput(data.startsAt),
-                endsAt: toLocalInput(data.endsAt),
-                venueName: data.venueName ?? "",
-                ticketingMode: data.ticketingMode,
-              }}
-            />
-          </details>
-        </section>
-      ) : (
-        <p className="empty">
-          {ended ? "종료된 공연은 고칠 수 없어요." : "공연 정보 수정과 공개는 공연 대표와 임원진이 해요."}
-        </p>
-      )}
+function Fact({ label, value, href }: { label: string; value: string; href?: string }) {
+  return (
+    <div className="s-fact">
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+      {href ? <Link href={href} className="s-edit" aria-label={`${label} 바꾸기`}>바꾸기</Link> : <span />}
+    </div>
+  );
+}
 
-      {canEdit && !ended && (
-        <section className="sheet" aria-labelledby="edit-page">
-          <h2 id="edit-page" className="sheet-title">공연 페이지 꾸미기</h2>
-          <ShowPageForm
-            showId={data.showId}
-            published={published}
-            initial={{
-              theme: data.theme,
-              accentColor: data.accentColor ?? "",
-              description: data.description ?? "",
-              venueGuide: data.venueGuide ?? "",
-              notice: data.notice ?? "",
-            }}
-          />
-        </section>
-      )}
+function bookingFact(context: ShowContext, inventory: Inventory | "none" | undefined): string {
+  if (!context.free) return "티켓 없는 공연";
+  if (inventory && inventory !== "none") return `무료 자유석 · 정원 ${inventory.capacity}명`;
+  return "무료 자유석";
+}
 
-      {canEdit && data.status === "DRAFT" && (
-        <section className="sheet" aria-labelledby="publish">
-          <h2 id="publish" className="sheet-title">공개</h2>
-          <p className="form-note">공개하기 전에는 이 공연의 참여자와 임원진만 공연 페이지를 미리 볼 수 있어요.</p>
-          {!data.endsAt && <p className="form-note">공개 전에 공연 종료 예정 시각을 입력해 주세요.</p>}
-          <PublishPanel
-            showId={data.showId}
-            missing={missing}
-            modeName={ticketingModes[data.ticketingMode].name}
-            free={data.ticketingMode === "FREE_GENERAL_ADMISSION"}
-          />
-        </section>
-      )}
-      {data.status === "PUBLISHED" && data.publishedAt && (
-        <p className="lead-sub">{formatShowTime(data.publishedAt)}에 공개했어요.</p>
-      )}
-    </Shell>
+// The booking lamp of a published show: 오픈 전 until the opening time, then 진행 중 until the online
+// seats run out.
+function bookingLamp(ended: boolean, opens: string | null, remaining: number, now = Date.now()) {
+  if (ended) return { s: "end", text: "마감" };
+  if (!opens) return { s: "soon", text: "예매 오픈 시각을 정하지 않았습니다" };
+  if (Date.parse(opens) > now) return { s: "soon", text: `오픈 전 · ${frameTime(opens)} 오픈` };
+  if (remaining === 0) return { s: "end", text: "매진" };
+  return { s: "on", text: `진행 중 · ${frameTime(opens)} 오픈` };
+}
+
+// 예매 at a glance: tickets given against the capacity, by kind (S119). The lists behind it (S135, S131)
+// are not built yet, so their rows are locked.
+function Pulse({ context, inventory }: { context: ShowContext; inventory: Inventory | "none" | undefined }) {
+  const settings = `${context.href}/booking/settings`;
+  if (!inventory || inventory === "none") {
+    return (
+      <section className="s-pulse" aria-labelledby="pulse-title">
+        <div className="s-pulse-head"><h2 id="pulse-title">예매</h2></div>
+        <p className="s-hint">{inventory === "none" ? "정원과 예매 오픈 시각을 아직 정하지 않았습니다." : "지금은 예매 현황을 불러올 수 없습니다."}</p>
+        {inventory === "none" && <Rows rows={[{ label: "예매 설정", detail: "정원과 배정, 예매 오픈 시각", href: settings }]} />}
+      </section>
+    );
+  }
+  const general = allocationOf(inventory, "GENERAL");
+  const performer = allocationOf(inventory, "PERFORMER_INVITE");
+  const guest = allocationOf(inventory, "GUEST_INVITE");
+  const walkIn = allocationOf(inventory, "WALK_IN");
+  const sold = general?.validCount ?? 0;
+  const invited = (performer?.validCount ?? 0) + (guest?.validCount ?? 0);
+  const invites = (performer?.allocation ?? 0) + (guest?.allocation ?? 0);
+  const walk = walkIn?.allocation ?? 0;
+  const issued = inventory.allocations.reduce((sum, row) => sum + row.validCount, 0);
+  const left = Math.max(0, inventory.capacity - sold - invited - walk);
+  const lamp = bookingLamp(context.ended, inventory.bookingOpensAt, general?.remaining ?? 0);
+  const held = (performer?.held ?? 0) + (guest?.held ?? 0);
+  return (
+    <section className="s-pulse" aria-labelledby="pulse-title">
+      <div className="s-pulse-head">
+        <h2 id="pulse-title">예매</h2>
+        <span className="s-lamp" data-s={lamp.s}>{lamp.s !== "end" && <i aria-hidden="true" />}{lamp.text}</span>
+      </div>
+      <p className="s-big"><b>{issued}</b><span>/ {inventory.capacity}명 발급</span></p>
+      <div className="s-meter" role="img" aria-label={`일반 ${sold}명, 초대 ${invited}명 발급, 온라인 남은 자리 ${left}석, 현장 입장 ${walk}석`}>
+        <i className="a" style={{ flex: sold }} />
+        <i className="b" style={{ flex: invited }} />
+        <i className="c" style={{ flex: left }} />
+        <i className="d" style={{ flex: walk }} />
+      </div>
+      <ul className="s-legend">
+        <li><i className="a" />일반 {sold} / {general?.allocation ?? 0}</li>
+        <li><i className="b" />초대 {invited} / {invites}</li>
+        <li><i className="c" />남은 자리 {left}</li>
+        <li><i className="d" />현장 {walk}석은 공연 당일</li>
+      </ul>
+      <Rows rows={[
+        { label: "예매 명단", detail: "이름, 연락처, 입장 상태를 표로 봅니다", value: `${issued}명`, locked: "예매 명단은 준비 중입니다." },
+        { label: "초대 링크", detail: "아직 쓰지 않은 링크", value: `${held}개`, locked: "초대 링크는 준비 중입니다." },
+      ]} />
+    </section>
   );
 }

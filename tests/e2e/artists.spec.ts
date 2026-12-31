@@ -34,8 +34,8 @@ test("UC-03: search, browse and manage a 60-artist directory", async ({ page }) 
   expect(linked.status).toBe(201);
 
   await logIn(page, owner);
-  await page.goto(`${studio}/shows/${showId}/participants`);
-  await page.getByRole("link", { name: /아티스트 관리/ }).click();
+  // The artist directory opened from a show comes back to its 참여자 tab.
+  await page.goto(`${studio}/clubs/${clubId}/artists?show=${showId}`);
   const list = page.locator(".artist-grid");
   const count = page.locator(".artist-range");
   await expect(page.getByRole("heading", { name: "아티스트 목록 60개" })).toBeVisible();
