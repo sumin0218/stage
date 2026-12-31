@@ -2,10 +2,12 @@ import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { alertWith, apiSession, callApi, logIn, noSideScroll, registerClub, signUp, stageAdmin, studio } from "./helpers";
 
-// UC-05 end to end: the president names a member as the lead when making a show (UC-04 step 3),
-// is staff of the show as an officer without a stored role (D48, R55), gives one member the staff and
-// artist roles together (D10) and takes them back, which shuts the show to that member on the next
-// request, then hands the lead to that member (R38), who now cannot be expelled (R3). Needs a migrated database, the built API and Mailpit (docs/operations/README.md, e2e).
+// UC-05 end to end on the 참여자 tab (S116, S126): the president names a member as the lead when
+// making a show (UC-04 step 3) and is staff of the show as an officer without a stored role (D48,
+// R55). One member gets an artist profile put into the lineup, which gives the artist role, and is
+// added as staff (D10); taking both back shuts the show to that member on the next request. The
+// president then hands the lead to that member (R38), who now cannot be expelled (R3). Needs a
+// migrated database, the built API and Mailpit (docs/operations/README.md, e2e).
 
 test("UC-05: name the lead, give and take back show roles, and change the lead", async ({ page, browser }) => {
   const admin = await stageAdmin();
@@ -32,32 +34,39 @@ test("UC-05: name the lead, give and take back show roles, and change the lead",
   await page.getByLabel("공연 대표", { exact: true }).selectOption(option(lead));
   await noSideScroll(page);
   await page.getByRole("button", { name: "공연 만들기" }).click();
-  await expect(page.getByRole("heading", { name: "가을 정기공연" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "공연", exact: true })).toContainText("가을 정기공연");
   const showUrl = page.url();
 
-  // Officers manage the participants. The named lead and the president, staff as an officer, are there
-  // so far; an officer's staff role is not taken back.
-  await page.getByRole("link", { name: "공연 참여자 관리" }).click();
-  await expect(page.getByRole("heading", { name: "공연 참여자", level: 1 })).toBeVisible();
-  const row = (name: string) => page.locator("li.member").filter({ hasText: name });
-  await expect(page.getByRole("heading", { name: "참여자 2명" })).toBeVisible();
-  await expect(row(lead.name).locator(".tag")).toHaveText(["공연 대표"]);
-  await expect(row(owner.name).locator(".tag")).toHaveText(["스태프"]);
-  await expect(row(owner.name)).toContainText("임원진이라 모든 공연의 스태프예요.");
-  await expect(row(owner.name).getByRole("button", { name: "스태프 해제" })).toHaveCount(0);
+  // The 참여자 tab. The named lead is there, and the president is staff as an officer; an officer's
+  // staff role is not taken back.
+  await page.getByRole("navigation", { name: "공연 관리" }).getByRole("link", { name: "참여자" }).click();
+  await expect(page).toHaveURL(`${showUrl}/participants`);
+  const roles = page.locator("#staff");
+  await expect(roles.locator(".s-role-row")).toContainText(lead.name);
+  await expect(roles.locator(".s-officers li")).toHaveCount(1);
+  await expect(roles.locator(".s-officers li b")).toHaveText(owner.name);
+  await expect(roles.locator(".s-officers li small")).toHaveText("대표");
+  await expect(roles.getByText("아직 추가한 부원이 없습니다.")).toBeVisible();
+  await expect(page.getByRole("button", { name: `${owner.name} 스태프 해제` })).toHaveCount(0);
+  await expect(page.getByText("아직 비어 있습니다. 아래 아티스트 찾기에서 넣어 주세요.")).toBeVisible();
 
-  // One member takes the staff and the artist role together.
-  for (const role of ["스태프", "아티스트"]) {
-    await page.getByLabel("구성원", { exact: true }).selectOption(option(staff));
-    await page.getByRole("radio", { name: new RegExp(`^${role}`) }).check();
-    await page.getByRole("button", { name: "역할 주기" }).click();
-    await expect(page.getByRole("status").filter({ hasText: `${role} 역할을 줬어요.` })).toBeVisible();
-  }
-  await expect(page.getByRole("heading", { name: "참여자 3명" })).toBeVisible();
-  await expect(row(staff.name).locator(".tag")).toHaveText(["스태프", "아티스트"]);
+  // One member gets an artist profile, straight into the lineup, and is added as staff.
+  const register = page.locator("form.s-reg-card").filter({ hasText: "부원을 아티스트로" });
+  await register.getByLabel("동아리 부원").selectOption({ label: staff.name });
+  await expect(register.getByLabel("이 공연 라인업에도 넣기")).toBeChecked();
+  await register.getByRole("button", { name: "등록" }).click();
+  await expect(register.getByRole("status")).toHaveText(`${staff.name}을(를) 등록하고 라인업에 넣었습니다.`);
+  const lineup = page.locator("#lineup .s-line-row");
+  await expect(lineup).toHaveCount(1);
+  await expect(lineup).toContainText(`${staff.name} 계정 · 아티스트 역할`);
+  const adding = page.locator("form.s-add-staff");
+  await adding.getByLabel("부원").selectOption({ label: staff.name });
+  await adding.getByRole("button", { name: "스태프로 추가" }).click();
+  await expect(roles.getByRole("status").filter({ hasText: "스태프로 추가했습니다." })).toBeVisible();
+  await expect(roles.locator(".s-line-row").filter({ hasText: staff.name })).toContainText("부원 · 스태프");
   await noSideScroll(page);
 
-  // That member finds the show at home with both roles, and does not manage participants.
+  // That member finds the show at home with both roles, and sees the participants without managing them.
   const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const staffPage = await other.newPage();
   await logIn(staffPage, staff);
@@ -65,30 +74,37 @@ test("UC-05: name the lead, give and take back show roles, and change the lead",
   await expect(card).toContainText("스태프, 아티스트");
   await card.getByRole("link", { name: "가을 정기공연" }).click();
   await expect(staffPage).toHaveURL(showUrl);
-  await expect(staffPage.getByRole("link", { name: "공연 참여자 관리" })).toHaveCount(0);
+  await staffPage.goto(`${showUrl}/participants`);
+  await expect(staffPage.getByText("라인업과 스태프는 임원진이 정합니다.")).toBeVisible();
+  await expect(staffPage.getByRole("button", { name: "스태프로 추가" })).toHaveCount(0);
+  await expect(staffPage.getByRole("button", { name: `${staff.name} 라인업에서 빼기` })).toHaveCount(0);
 
-  // Taking both roles back, one at a time, after a confirmation.
-  await row(staff.name).getByRole("button", { name: "스태프 해제" }).click();
-  await expect(row(staff.name)).toContainText("무대 스태프님의 스태프 역할을 해제할까요?");
-  await row(staff.name).getByRole("button", { name: "해제하기" }).click();
-  await expect(row(staff.name).locator(".tag")).toHaveText(["아티스트"]);
-  await row(staff.name).getByRole("button", { name: "아티스트 해제" }).click();
-  await row(staff.name).getByRole("button", { name: "해제하기" }).click();
-  await expect(row(staff.name)).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "참여자 2명" })).toBeVisible();
+  // Taking both back. Each waits for the server, so the member's next request sees it.
+  const answered = () => page.waitForResponse((response) => response.request().method() === "POST" && response.url().startsWith(showUrl));
+  let done = answered();
+  await page.getByRole("button", { name: `${staff.name} 스태프 해제` }).click();
+  await done;
+  await expect(roles.getByText("아직 추가한 부원이 없습니다.")).toBeVisible();
+  done = answered();
+  await page.locator("#lineup").getByRole("button", { name: `${staff.name} 라인업에서 빼기` }).click();
+  await done;
+  await expect(page.getByText("아직 비어 있습니다. 아래 아티스트 찾기에서 넣어 주세요.")).toBeVisible();
 
   // The next request of that member is refused.
   await staffPage.reload();
-  await expect(staffPage.getByText("이 공연의 공연 참여자와 동아리 임원진만 볼 수 있어요.", { exact: false })).toBeVisible();
+  await expect(staffPage.getByText("이 공연의 공연 참여자와 동아리 임원진만 볼 수 있습니다.", { exact: false })).toBeVisible();
 
-  // The president hands the lead to that member. The first lead held only the lead role, so it leaves the list.
-  await page.getByLabel("새 공연 대표", { exact: true }).selectOption(option(staff));
-  await page.getByRole("button", { name: "공연 대표 바꾸기" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "무대 스태프님이 공연 대표가 됐어요." })).toBeVisible();
-  await expect(row(staff.name).locator(".tag")).toHaveText(["공연 대표"]);
-  await expect(row(lead.name)).toHaveCount(0);
-  await staffPage.reload();
-  await expect(staffPage.getByRole("heading", { name: "가을 정기공연" })).toBeVisible();
+  // The president hands the lead to that member (S126). The first lead held only the lead role.
+  await roles.getByRole("button", { name: "대표 변경" }).click();
+  await expect(roles.getByText("변경 후 기존 대표의 공연 권한이 달라집니다.")).toBeVisible();
+  await roles.getByLabel("새 대표").selectOption({ label: staff.name });
+  await roles.getByRole("button", { name: "변경 확정" }).click();
+  await expect(roles.getByRole("status").filter({ hasText: `${staff.name}님이 공연 대표가 됐습니다.` })).toBeVisible();
+  await expect(roles.locator(".s-role-row")).toContainText(staff.name);
+  await expect(roles.locator(".s-lead-form")).toHaveCount(0);
+  await staffPage.goto(showUrl);
+  await expect(staffPage.getByRole("region", { name: "공연", exact: true })).toContainText("가을 정기공연");
+  await noSideScroll(page);
 
   // A show lead is not expelled; the club page says which way is on (R3).
   await page.goto(`${studio}/clubs/${clubId}`);

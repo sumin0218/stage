@@ -4,18 +4,6 @@ import { Mascot, type MascotName } from "./mascots";
 // 4.5:1 on every one of them.
 export type Tone = "yellow" | "pink" | "blue" | "red" | "green" | "purple";
 
-// The colors a show can take as its accent (UC-07), in the order the studio offers them. They are
-// the card colors, so a show card in its accent keeps black text readable.
-export const accentTones: readonly { tone: Tone; color: string; name: string }[] = [
-  { tone: "yellow", color: "#FFDA37", name: "노랑" },
-  { tone: "pink", color: "#FFB5D6", name: "분홍" },
-  { tone: "blue", color: "#5799FF", name: "파랑" },
-  { tone: "red", color: "#FF7062", name: "빨강" },
-  { tone: "green", color: "#42D38E", name: "초록" },
-  { tone: "purple", color: "#B798FA", name: "보라" },
-];
-
-const showTones: Tone[] = ["yellow", "purple", "blue", "green", "pink", "red"];
 const scenes = ["day", "night", "dusk"] as const;
 export type Scene = (typeof scenes)[number];
 
@@ -25,16 +13,11 @@ function hash(seed: string) {
   return value;
 }
 
-// A show keeps its card color and picture wherever it is listed, so both follow the show, not its
-// place in a list: the color is its accent, or one picked by its id when it has none. An accent
-// that is not a card color, which only the API can set, is not drawn, so text stays readable.
-export function showLook(seed: string, accentColor?: string | null): { tone: Tone; scene: Scene } {
-  const value = hash(seed);
-  const accent = accentTones.find(({ color }) => color === accentColor?.toUpperCase());
-  return {
-    tone: accent?.tone ?? showTones[value % showTones.length],
-    scene: scenes[Math.floor(value / showTones.length) % scenes.length],
-  };
+// A show keeps its picture wherever it is listed, so the picture follows the show, not its place in
+// a list. Shows have no color of their own: each app draws them in its color, LIVE pink and STUDIO
+// yellow (D55).
+export function showLook(seed: string): { scene: Scene } {
+  return { scene: scenes[hash(seed) % scenes.length] };
 }
 
 // The picture panel of a show card until shows have posters (#29).

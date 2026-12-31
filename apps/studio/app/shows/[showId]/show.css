@@ -1,0 +1,1766 @@
+/* The show frame and its tabs (D53) in the confirmed mockup STAGE-All-v6: S115, S207, S119, S125, S116,
+   S121 and S129. The values are the mockup's own, measured in the browser at 390px and 1280px. Phones
+   are up to 950px; from 951px the PC frame centers 1160px with the mockup's side margin. */
+
+.s-show {
+  --s-gutter: clamp(30px, 3.4vw, 52px);
+  --s-ink: #d4cfc8;
+  --s-s3: #36322c;
+  --s-ok: #2fd39a;
+  --s-warn: #ffb43c;
+  --s-pink: #ff9eca;
+  --s-pink-deep: #c77fa3;
+}
+.s-show :where(h1, h2, h3) {
+  margin: 0;
+  letter-spacing: -0.03em;
+}
+.s-show :where(p) {
+  margin: 0;
+  line-height: 1.5;
+}
+.s-show :where(small) {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.1px;
+  color: var(--s-quiet);
+}
+.s-show :where(ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s-show :where(a) {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Fields: the mockup's input, select and textarea */
+.s-show :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+  display: block;
+  width: 100%;
+  height: 49px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 13px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-field);
+  color: var(--s-text);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 520;
+  line-height: 21.75px;
+  letter-spacing: -0.4px;
+  color-scheme: dark;
+  box-shadow: none;
+  box-sizing: border-box;
+  outline: none;
+}
+.s-show select {
+  line-height: normal;
+}
+/* Weighed as much as the field rule above, so the height here wins. */
+.s-app.s-show textarea {
+  height: auto;
+  min-height: 104px;
+  padding: 13px;
+  line-height: 23.25px;
+  resize: vertical;
+}
+.s-show :is(input, select, textarea)::placeholder {
+  color: var(--s-placeholder);
+}
+.s-show :is(input, select, textarea):focus-visible {
+  border-color: var(--s-yellow);
+}
+.s-show :is(input, select, textarea):disabled {
+  opacity: 1;
+  color: var(--s-quiet);
+  cursor: default;
+}
+.s-show :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: #ff5b54;
+}
+.s-show input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+
+/* Buttons: the yellow one, the gray one and the small round ones */
+.s-btn,
+.s-btn-gray {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  font-size: 16px;
+  line-height: 23.2px;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.s-app .s-btn {
+  border-radius: 14px;
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+  font-weight: 760;
+  letter-spacing: -0.35px;
+}
+.s-app .s-btn-gray {
+  border-radius: 12px;
+  background: var(--s-gray);
+  color: var(--s-text);
+  font-weight: 650;
+}
+.s-app :is(.s-btn, .s-btn-gray):disabled,
+.s-app :is(.s-btn, .s-btn-gray)[aria-disabled="true"] {
+  background: var(--s-gray);
+  color: var(--s-quiet);
+  cursor: default;
+}
+.s-show :is(a, button):focus-visible {
+  outline: 2px solid var(--s-yellow);
+  outline-offset: 2px;
+}
+
+/* ---------- The frame: page head, show band, tabs ---------- */
+
+.s-local {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  height: 64px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--s-line);
+  background: var(--s-bg);
+  font-size: 16.5px;
+  font-weight: 720;
+  line-height: 23.925px;
+  letter-spacing: -0.4px;
+  box-sizing: border-box;
+}
+.s-local-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 36px;
+}
+.s-local h1 {
+  flex: 1;
+  font-size: inherit;
+  font-weight: 760;
+  line-height: inherit;
+  letter-spacing: inherit;
+}
+
+.s-band {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px 16px;
+  border-bottom: 1px solid #2a2a31;
+}
+.s-band-poster {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  background: var(--s-gray) repeating-linear-gradient(-45deg, transparent 0 6px, rgba(255, 255, 255, 0.04) 6px 12px);
+}
+.s-band-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.s-band-poster::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -5px;
+  z-index: 1;
+  width: 26px;
+  height: 9px;
+  margin-left: -13px;
+  border-radius: 1px;
+  background: var(--s-yellow);
+  opacity: 0.92;
+  transform: rotate(-6deg);
+}
+.s-band-id {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.s-band-id small {
+  font-size: 12px;
+  line-height: 1.3;
+}
+.s-band-id b {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 780;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.s-band-id > span {
+  overflow: hidden;
+  color: var(--s-quiet);
+  font-size: 12.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The state lamp */
+.s-lamp {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  gap: 7px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 720;
+  line-height: 1.45;
+  letter-spacing: -0.1px;
+  white-space: nowrap;
+}
+.s-lamp > i {
+  position: relative;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.s-lamp[data-s="pub"] {
+  color: var(--s-ok);
+}
+.s-lamp[data-s="end"] {
+  color: var(--s-quiet);
+}
+.s-lamp[data-s="prep"] {
+  padding: 4px 8px 3px;
+  border-radius: 3px;
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+  transform: rotate(-1.5deg);
+}
+.s-lamp[data-s="on"] {
+  color: var(--s-yellow);
+}
+.s-lamp[data-s="soon"] {
+  color: var(--s-warn);
+}
+
+.s-tabs {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  align-items: center;
+  height: 48px;
+  padding: 0 8px;
+  border-top: 1px solid var(--s-line);
+  border-bottom: 1px solid var(--s-line);
+  background: var(--s-bg);
+  box-sizing: border-box;
+}
+.s-tabs a {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin-bottom: -1px;
+  padding: 0 4px;
+  border-bottom: 3px solid transparent;
+  color: var(--s-quiet);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.s-tabs a[aria-current="page"] {
+  border-bottom-color: var(--s-yellow);
+  color: var(--s-text);
+  font-weight: 800;
+}
+.s-tabs a:focus-visible {
+  outline-offset: -4px;
+}
+
+/* ---------- The body ---------- */
+
+.s-body {
+  padding: 26px 20px 40px;
+  box-sizing: border-box;
+}
+.s-two {
+  display: grid;
+  gap: 40px;
+}
+.s-main,
+.s-side {
+  min-width: 0;
+}
+.s-side {
+  padding-top: 28px;
+  border-top: 1px solid var(--s-line);
+}
+/* :where keeps this at the weight of .s-side, so the PC rule below still wins. */
+:where(.s-main:has(> .s-rows:last-child), .s-main:has(> .s-pulse:last-child > .s-rows:last-child)) + .s-side {
+  padding-top: 20px;
+  border-top: 0;
+}
+.s-side > h3 {
+  margin: 32px 0 10px;
+  color: var(--s-text);
+  font-size: 15px;
+  font-weight: 780;
+  line-height: 1.28;
+}
+.s-side > h3:first-child {
+  margin-top: 0;
+}
+.s-h {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 36px 0 12px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 24px;
+  letter-spacing: -0.3px;
+}
+.s-main > .s-h:first-child {
+  margin-top: 0;
+}
+.s-h small {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+.s-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 0 0;
+  color: var(--s-quiet);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.s-hint svg {
+  flex: none;
+  margin-top: 2px;
+}
+.s-hint[role="status"],
+.s-hint[role="alert"] {
+  color: var(--s-ink);
+}
+.s-hint[data-tone="error"] {
+  color: var(--s-error);
+}
+.s-hint[data-tone="done"] {
+  color: var(--s-ok);
+}
+.s-notice-box {
+  margin: 0;
+  padding: 14px 16px;
+  border-left: 3px solid var(--s-yellow);
+  border-radius: 12px;
+  background: var(--s-field);
+  color: var(--s-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Rows that open a screen, with a value and an arrow at the right */
+.s-rows {
+  display: grid;
+  border-top: 1px solid var(--s-line);
+}
+.s-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 13px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--s-line);
+  border-radius: 0;
+  background: none;
+  color: var(--s-text);
+  font: inherit;
+  text-align: left;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.s-row > svg {
+  color: var(--s-quiet);
+}
+.s-row-l {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.s-row-l b {
+  font-size: 15.5px;
+  font-weight: 720;
+  line-height: 1.45;
+}
+.s-row-l small {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.s-row-r {
+  font-size: 14.5px;
+  font-weight: 720;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.s-row[aria-disabled="true"],
+.s-row[aria-disabled="true"] b {
+  color: var(--s-quiet);
+}
+.s-row[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* QR 검표 시작 */
+.s-scan {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 18px 20px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+  font: inherit;
+  text-align: left;
+  box-sizing: border-box;
+}
+.s-scan span {
+  display: grid;
+  gap: 3px;
+}
+.s-scan b {
+  font-size: 17px;
+  font-weight: 820;
+  line-height: 1.45;
+}
+.s-app .s-scan small {
+  color: var(--s-on-yellow);
+  font-size: 13px;
+  line-height: 1.45;
+  opacity: 0.72;
+}
+.s-app .s-scan[aria-disabled="true"] {
+  background: var(--s-gray);
+  color: var(--s-quiet);
+}
+.s-app .s-scan[aria-disabled="true"] small {
+  color: var(--s-quiet);
+  opacity: 1;
+}
+.s-scan + .s-rows {
+  margin-top: 10px;
+}
+
+/* ---------- 개요 before publishing: 공연 준비 (S115, S207) ---------- */
+
+.s-ready-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.s-ready-head h2 {
+  font-size: 23px;
+  font-weight: 820;
+  line-height: 1.3;
+  letter-spacing: -0.4px;
+}
+.s-frac {
+  color: var(--s-quiet);
+  font-size: 44px;
+  font-weight: 240;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+.s-frac b {
+  color: var(--s-yellow);
+  font-weight: 240;
+}
+.s-seg {
+  display: flex;
+  gap: 6px;
+  margin: 16px 0 8px;
+}
+.s-seg i {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--s-s3);
+}
+.s-seg i[data-on] {
+  background: var(--s-yellow);
+}
+.s-checks {
+  margin-top: 10px;
+  border-top: 1px solid var(--s-line);
+}
+.s-checks li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--s-line);
+}
+.s-checks li[data-next] {
+  padding-left: 14px;
+  background: linear-gradient(90deg, var(--s-field), transparent 70%);
+  box-shadow: inset 3px 0 0 var(--s-yellow);
+}
+.s-tick {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px dashed var(--s-quiet);
+  border-radius: 50%;
+  color: var(--s-on-yellow);
+  box-sizing: border-box;
+}
+.s-checks li[data-ok] .s-tick {
+  border: 0;
+  background: var(--s-yellow);
+}
+.s-cl {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.s-cl b {
+  font-size: 15.5px;
+  font-weight: 720;
+  line-height: 1.45;
+}
+.s-checks li[data-ok] .s-cl b {
+  color: var(--s-ink);
+}
+.s-cl small {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.s-edit,
+.s-next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 720;
+  line-height: 1.45;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.s-app .s-edit {
+  border: 1px solid var(--s-line);
+  background: none;
+  color: var(--s-ink);
+}
+.s-app .s-next {
+  border: 0;
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+}
+.s-act {
+  display: flex;
+  gap: 10px;
+  margin-top: 24px;
+}
+/* Two halves on a phone, as in the mockup: the buttons carry no side padding there. */
+.s-act > * {
+  flex: 1;
+  min-width: 0;
+}
+.s-act :is(.s-btn, .s-btn-gray) {
+  padding: 0;
+}
+.s-act > form {
+  display: flex;
+}
+.s-act > form > .s-btn {
+  flex: 1;
+}
+.s-opens {
+  display: grid;
+  gap: 8px;
+}
+.s-opens li {
+  position: relative;
+  padding-left: 16px;
+  color: var(--s-quiet);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.s-opens li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--s-quiet);
+  transform: rotate(45deg);
+}
+
+/* ---------- 개요 after publishing (S119) ---------- */
+
+.s-linkbar {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--s-line);
+  border-radius: 16px;
+  background: var(--s-field);
+}
+.s-link-l {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.s-link-l small {
+  font-size: 12.5px;
+}
+.s-link-l b {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 700;
+}
+.s-link-b {
+  display: flex;
+  gap: 8px;
+}
+.s-link-b > * {
+  flex: 1;
+  gap: 7px;
+}
+.s-pulse {
+  margin-top: 36px;
+}
+.s-pulse-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.s-pulse-head h2 {
+  font-size: 20px;
+  font-weight: 800;
+}
+.s-pulse-head .s-lamp {
+  align-self: center;
+  margin: 0;
+  font-size: 13px;
+}
+.s-big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin: 14px 0;
+}
+.s-big b {
+  color: var(--s-yellow);
+  font-size: 58px;
+  font-weight: 240;
+  line-height: 1;
+  letter-spacing: -0.055em;
+}
+.s-big span {
+  color: var(--s-quiet);
+  font-size: 15px;
+}
+.s-meter {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--s-gray);
+}
+.s-meter i {
+  display: block;
+  min-width: 0;
+}
+.s-meter .a,
+.s-legend .a {
+  background: var(--s-yellow);
+}
+.s-meter .b,
+.s-legend .b {
+  background: var(--s-pink);
+}
+.s-meter .b2 {
+  background: var(--s-pink-deep);
+}
+.s-meter .c,
+.s-legend .c {
+  background: var(--s-s3);
+}
+.s-meter .d {
+  background: repeating-linear-gradient(-45deg, var(--s-s3) 0 4px, var(--s-field) 4px 8px);
+}
+.s-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 12px 0 22px;
+}
+.s-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--s-quiet);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.s-legend i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.s-legend .d {
+  background: repeating-linear-gradient(-45deg, var(--s-s3) 0 3px, var(--s-field) 3px 6px);
+  outline: 1px solid var(--s-s3);
+}
+.s-facts {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--s-line);
+}
+.s-fact {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--s-line);
+}
+.s-fact dt {
+  color: var(--s-quiet);
+  font-size: 13px;
+}
+.s-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+.s-fact .s-edit {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+
+/* ---------- Forms: 공연 페이지 (S125) and 예매 설정 (S129) ---------- */
+
+.s-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 0 4px;
+}
+.s-form-head p {
+  color: var(--s-quiet);
+  font-size: 14px;
+}
+.s-form-head > a,
+.s-form-head > button {
+  flex: none;
+  gap: 7px;
+  padding: 0 14px;
+}
+.s-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.s-sec {
+  margin-top: 30px;
+  padding-top: 24px;
+  border-top: 1px solid var(--s-line);
+  scroll-margin-top: 64px;
+}
+.s-form > .s-sec:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.s-sec > h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 16px;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.28;
+}
+.s-sec > h3 small {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.s-sec > h3 + .s-hint {
+  margin: -8px 0 14px;
+}
+.s-grid2,
+.s-grid4 {
+  display: grid;
+  gap: 16px;
+}
+.s-grid4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.s-field {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  margin: 0;
+  color: var(--s-quiet);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.2px;
+}
+.s-field > .s-l {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.s-field small {
+  margin-top: 7px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.s-field .s-l small {
+  margin-top: 7px;
+}
+.s-field-error {
+  color: var(--s-error);
+  font-size: 13px;
+  font-weight: 500;
+}
+.s-slug {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-field);
+}
+.s-slug > span {
+  padding: 0 4px 0 14px;
+  color: var(--s-quiet);
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.s-show .s-slug input {
+  min-width: 0;
+  padding: 0 13px 0 0;
+  border: 0;
+  background: none;
+  color: var(--s-quiet);
+}
+.s-media {
+  display: grid;
+  gap: 18px;
+}
+.s-poster-box {
+  display: grid;
+  gap: 10px;
+  position: relative;
+  width: 100%;
+  max-width: 200px;
+}
+.s-poster-box img,
+.s-no-poster {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: var(--s-gray);
+  object-fit: cover;
+  object-position: top;
+}
+.s-no-poster {
+  display: grid;
+  place-items: center;
+  color: var(--s-quiet);
+  font-size: 13px;
+}
+.s-up,
+.s-add-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  position: relative;
+  margin: 16px 0 8px;
+  border: 1px dashed var(--s-quiet);
+  border-radius: 12px;
+  color: var(--s-text);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: -0.2px;
+  cursor: pointer;
+}
+.s-up {
+  min-height: 44px;
+}
+.s-app button.s-add-photo {
+  width: 100%;
+  padding: 0;
+  background: none;
+}
+.s-up input,
+.s-add-photo input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.s-up:focus-within,
+.s-add-photo:focus-within {
+  outline: 2px solid var(--s-yellow);
+  outline-offset: 2px;
+}
+.s-app .s-poster-remove {
+  justify-self: start;
+  min-height: 30px;
+  margin-top: -6px;
+  font-size: 13px;
+}
+.s-poster-confirm {
+  display: grid;
+  gap: 10px;
+}
+.s-poster-confirm > span {
+  display: flex;
+  gap: 8px;
+}
+.s-app .s-pull.s-pull-danger {
+  border-color: #ff706266;
+  color: #ff978b;
+}
+.s-up[aria-disabled="true"],
+.s-add-photo[aria-disabled="true"] {
+  cursor: default;
+}
+.s-up[aria-disabled="true"] input,
+.s-add-photo[aria-disabled="true"] input {
+  cursor: default;
+}
+.s-photos > p {
+  margin: 0 0 10px;
+  color: var(--s-quiet);
+  font-size: 13.5px;
+  line-height: 1.68;
+}
+.s-photos > p b {
+  color: var(--s-text);
+}
+.s-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.s-add-photo {
+  flex-direction: column;
+  gap: 4px;
+  aspect-ratio: 1;
+  font-size: 12.5px;
+}
+.s-radios {
+  display: grid;
+  gap: 10px;
+}
+.s-radio {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+  cursor: pointer;
+}
+/* Drawn by hand so a choice that waits for its feature keeps the yellow of the mockup instead of
+   the gray a browser gives a disabled radio. */
+.s-radio input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 1.5px solid #858585;
+  border-radius: 50%;
+  background: #3b3b3b;
+  appearance: none;
+}
+.s-radio input:checked {
+  border-color: var(--s-yellow);
+  background: radial-gradient(circle, var(--s-yellow) 0 4.5px, #3b3b3b 5px);
+}
+.s-radio input:focus-visible {
+  outline: 2px solid var(--s-yellow);
+  outline-offset: 2px;
+}
+.s-radio span {
+  display: grid;
+  gap: 3px;
+}
+.s-radio b {
+  color: var(--s-text);
+  font-size: 14.5px;
+  font-weight: 900;
+  line-height: 1.45;
+}
+.s-radio small {
+  margin-top: 7px;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.s-radio:has(input:checked) {
+  border-color: var(--s-yellow);
+  background: var(--s-field);
+}
+.s-radio:has(input:disabled) {
+  cursor: default;
+}
+.s-savebar {
+  display: flex;
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  margin: 32px -20px -40px;
+  padding: 14px 20px 18px;
+  background: linear-gradient(transparent, var(--s-bg) 26%);
+}
+/* The note is always there, empty until a save says something, as in the mockup: with the gap it
+   keeps the button 14px in from the left on a phone. */
+.s-savebar .s-btn {
+  flex: 1;
+}
+.s-save-note {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* On a phone a message takes its own line above the button. */
+.s-savebar:has(.s-save-note:not(:empty)) {
+  flex-wrap: wrap;
+}
+.s-save-note:not(:empty) {
+  flex-basis: 100%;
+}
+.s-savebar .s-hint {
+  margin: 0;
+}
+
+/* 예매 설정 */
+.s-cap {
+  max-width: 220px;
+  margin-bottom: 14px;
+}
+.s-alloc-bar {
+  margin: 0 0 16px;
+}
+.s-num > span:first-child {
+  color: var(--s-text);
+  font-size: 13.5px;
+}
+.s-sum {
+  margin: 14px 0 0;
+  color: var(--s-ok);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.68;
+}
+.s-sum[data-ok="false"] {
+  color: var(--s-warn);
+}
+.s-quotas {
+  display: grid;
+  border-top: 1px solid var(--s-line);
+}
+.s-qrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 20px;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--s-line);
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.s-qrow > span:first-child {
+  display: grid;
+  gap: 2px;
+}
+.s-qrow b {
+  color: var(--s-text);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.45;
+}
+.s-qrow small {
+  margin-top: 7px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.s-show .s-qrow input {
+  text-align: right;
+}
+.s-unit {
+  color: var(--s-quiet);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+/* ---------- 참여자 (S116) ---------- */
+
+.s-crew-body {
+  padding: 4px 0 40px;
+}
+.s-crew {
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+  padding: 18px 20px 56px;
+}
+.s-jump {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.s-jump::-webkit-scrollbar {
+  display: none;
+}
+.s-jump a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 15px;
+  border: 1px solid var(--s-line);
+  border-radius: 99px;
+  background: var(--s-field);
+  color: var(--s-text);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+.s-jump b {
+  color: var(--s-yellow);
+  font-weight: 800;
+}
+.s-crew-sec {
+  scroll-margin-top: 84px;
+}
+.s-sec-head h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 9px;
+  font-size: 21px;
+  font-weight: 780;
+  line-height: 1.25;
+  letter-spacing: -0.5px;
+}
+.s-sec-head h2 small {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+.s-sec-head p {
+  margin: 6px 0 0;
+  color: var(--s-quiet);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.s-line-list {
+  margin-top: 10px;
+}
+.s-line-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--s-line);
+  box-sizing: border-box;
+}
+.s-line-list .s-line-row:last-child {
+  border-bottom: 0;
+}
+.s-av {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--s-gray);
+  color: var(--s-text);
+  font-size: 15px;
+  font-weight: 760;
+  line-height: 1.45;
+}
+.s-line-list .s-av {
+  background: color-mix(in srgb, var(--s-yellow) 20%, var(--s-gray));
+  color: var(--s-yellow);
+}
+.s-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.s-who b {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.s-who small {
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.s-pull {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+.s-app .s-pull {
+  border: 1px solid var(--s-line);
+  background: transparent;
+  color: var(--s-ink);
+}
+.s-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin: 14px 0 4px;
+}
+.s-show .s-filters :is(input, select) {
+  height: 46px;
+  line-height: 22.5px;
+}
+.s-show .s-filters select {
+  width: auto;
+  line-height: normal;
+}
+.s-range {
+  margin: 10px 0 2px;
+  color: var(--s-quiet);
+  font-size: 12.5px;
+  line-height: 1.68;
+}
+.s-pool-list {
+  display: flex;
+  flex-direction: column;
+}
+.s-pool-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--s-line);
+}
+.s-pool-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 0;
+  color: inherit;
+  text-align: left;
+}
+.s-pool-name b {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.s-pool-name small {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.s-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 84px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 99px;
+  font-size: 13.5px;
+  font-weight: 720;
+  line-height: 1.45;
+  box-sizing: border-box;
+  transition: background 0.2s, color 0.2s;
+}
+.s-app .s-toggle {
+  border: 1.5px solid color-mix(in srgb, var(--s-yellow) 70%, var(--s-line));
+  background: transparent;
+  color: var(--s-yellow);
+}
+.s-app .s-toggle[aria-pressed="true"] {
+  border-color: var(--s-yellow);
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+}
+.s-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 48px;
+  margin-top: 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.s-app .s-more {
+  border: 1px dashed var(--s-line);
+  background: transparent;
+  color: var(--s-text);
+}
+.s-more small {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.s-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 6px 0;
+  color: var(--s-yellow);
+  font-size: 14px;
+  font-weight: 650;
+}
+.s-reg-grid {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.s-reg-card {
+  margin: 0;
+  padding: 18px 16px 16px;
+  border: 1px solid var(--s-line);
+  border-radius: 18px;
+  background: var(--s-field);
+}
+.s-reg-card h3 {
+  font-size: 17px;
+  font-weight: 720;
+  line-height: 1.28;
+}
+.s-reg-card > p {
+  margin: 5px 0 12px;
+  color: var(--s-quiet);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.s-reg-card > label:not(.s-check),
+.s-reg-card > div > label {
+  display: block;
+  margin: 10px 0 8px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.s-show .s-reg-card label :is(input, select) {
+  margin-top: 7px;
+}
+.s-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 14px 0 0;
+  color: var(--s-text);
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.s-show .s-check input {
+  margin: 0;
+  accent-color: var(--s-yellow);
+}
+.s-reg-card .s-cta {
+  min-height: 54px;
+  margin-top: 14px;
+}
+.s-role-box {
+  margin-top: 12px;
+  padding: 4px 16px 16px;
+  border: 1px solid var(--s-line);
+  border-radius: 18px;
+  background: var(--s-field);
+}
+.s-role-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  border-bottom: 1px dashed var(--s-line);
+}
+.s-role-tag {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--s-yellow) 22%, transparent);
+  color: var(--s-yellow);
+  font-size: 12px;
+  font-weight: 720;
+  line-height: 1.45;
+}
+.s-role-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 16px 0 2px;
+  font-size: 15px;
+  font-weight: 720;
+  line-height: 1.28;
+}
+.s-role-sub small {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.s-role-row + .s-role-sub {
+  margin-top: 24px;
+}
+.s-auto {
+  margin-left: 8px;
+  padding: 3px 8px 2px;
+  border-radius: 4px;
+  background: var(--s-gray);
+  color: var(--s-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.28;
+}
+.s-auto-note {
+  margin: -2px 0 12px;
+  color: var(--s-quiet);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.s-officers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 22px;
+}
+.s-officers li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  background: var(--s-field);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.s-officers .s-av {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+.s-officers small {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.s-role-box .s-line-row:last-of-type {
+  border-bottom: 1px solid var(--s-line);
+}
+.s-add-staff {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.s-add-staff label {
+  display: block;
+  margin: 0;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.s-show .s-add-staff label select {
+  margin-top: 7px;
+}
+.s-add-staff .s-btn-gray {
+  min-height: 0;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+.s-lead-form {
+  display: grid;
+  gap: 12px;
+  padding: 16px 0 18px;
+  border-bottom: 1px dashed var(--s-line);
+}
+.s-lead-form label {
+  display: grid;
+  gap: 7px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.s-attention {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #ff70621c;
+  color: #ff978b;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.s-crew-top .s-hint {
+  margin-top: 12px;
+}
+.s-empty {
+  margin-top: 8px;
+  color: var(--s-quiet);
+  font-size: 13.5px;
+}
+
+/* Press feedback on a phone, as in the mockup */
+@media (prefers-reduced-motion: no-preference) and (max-width: 950px) {
+  .s-show :is(.s-btn, .s-btn-gray, .s-toggle, .s-pull, .s-more, .s-jump a, .s-row, .s-edit, .s-next):not(:disabled):active {
+    transform: scale(0.965);
+    filter: brightness(0.9);
+  }
+}
+
+/* ---------- PC ---------- */
+@media (min-width: 951px) {
+  .s-local {
+    max-width: 1160px;
+    height: 60px;
+    margin: 0 auto;
+    padding: 0 var(--s-gutter);
+  }
+  .s-local-face {
+    display: none;
+  }
+  .s-band {
+    max-width: 1160px;
+    width: 100%;
+    margin-inline: auto;
+    padding: 22px var(--s-gutter) 18px;
+    gap: 18px;
+    box-sizing: border-box;
+  }
+  .s-band-poster {
+    width: 60px;
+    height: 60px;
+  }
+  .s-band-id b {
+    font-size: 21px;
+  }
+  .s-band-id small,
+  .s-band-id > span {
+    font-size: 13.5px;
+  }
+  .s-band .s-lamp {
+    align-self: center;
+    margin: 0;
+    font-size: 13.5px;
+  }
+  .s-tabs {
+    top: 77px;
+    max-width: 1160px;
+    width: 100%;
+    height: 52px;
+    margin-inline: auto;
+    padding: 0 var(--s-gutter);
+  }
+  .s-tabs a {
+    font-size: 15px;
+  }
+  .s-body {
+    max-width: 1160px;
+    width: 100%;
+    margin-inline: auto;
+    padding: 36px var(--s-gutter) 64px;
+  }
+  .s-two {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+    gap: 56px;
+  }
+  .s-side {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .s-row:hover:not([aria-disabled="true"]) {
+    background: linear-gradient(90deg, transparent, var(--s-field) 12%, var(--s-field) 88%, transparent);
+  }
+  .s-row:hover:not([aria-disabled="true"]) > svg {
+    color: var(--s-yellow);
+  }
+  .s-act > *,
+  .s-act > form > .s-btn {
+    flex: 0 0 auto;
+    min-width: 180px;
+  }
+  .s-linkbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .s-link-b > * {
+    flex: 0 0 auto;
+    padding-inline: 18px;
+  }
+  .s-sec {
+    scroll-margin-top: 140px;
+  }
+  .s-grid2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 20px;
+  }
+  .s-grid4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .s-media {
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: start;
+    gap: 28px;
+  }
+  .s-radios {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .s-savebar {
+    margin: 36px 0 -64px;
+    padding: 16px 0 24px;
+  }
+  .s-savebar .s-btn {
+    flex: 0 0 200px;
+  }
+  .s-savebar:has(.s-save-note:not(:empty)) {
+    flex-wrap: nowrap;
+  }
+  .s-save-note:not(:empty) {
+    flex: 1 1 auto;
+  }
+  .s-crew-body {
+    padding: 24px var(--s-gutter) 64px;
+  }
+  .s-crew {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 30px var(--s-gutter) 72px;
+    gap: 44px;
+    box-sizing: border-box;
+  }
+  .s-jump {
+    margin: 0;
+  }
+  .s-crew-sec {
+    scroll-margin-top: 212px;
+  }
+  .s-line-list,
+  .s-pool-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 32px;
+  }
+  .s-line-list .s-line-row:nth-last-child(2):nth-child(odd) {
+    border-bottom: 0;
+  }
+  .s-reg-grid {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}

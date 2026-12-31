@@ -2,9 +2,11 @@ import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { alertWith, apiSession, callApi, logIn, noSideScroll, registerClub, signUp, stageAdmin, studio } from "./helpers";
 
-// UC-04 end to end: the president of a registered club (UC-30) makes a show from the club page, opens
-// it from the home list and changes its basic info; an officer opens and changes it without a show
-// role. Needs a migrated database, the built API and Mailpit (docs/operations/README.md, e2e).
+// UC-04 end to end: the president of a registered club (UC-30) makes a show from the club page, sees
+// what is left before publishing (S115), changes its basic info on the show page tab (S125) and its
+// ticketing mode in the booking settings (S129), opens it from the home list; an officer opens and
+// changes it without a show role. Needs a migrated database, the built API and Mailpit
+// (docs/operations/README.md, e2e).
 
 test("UC-04: make a show, open it from my show list and change its basic info", async ({ page, browser }) => {
   const admin = await stageAdmin();
@@ -33,36 +35,60 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await noSideScroll(page);
   await page.getByRole("button", { name: "공연 만들기" }).click();
 
-  // It opens as a draft, with the maker as its lead.
-  await expect(page.getByRole("heading", { name: "봄 정기공연" })).toBeVisible();
+  // It opens as a draft in the show frame (D53): the basic info and the date are set, and the
+  // introduction, the guide and the booking are left (S115).
+  const band = page.getByRole("region", { name: "공연", exact: true });
+  await expect(band).toContainText("봄 정기공연");
+  await expect(band).toContainText("3월 14일 (일) 19:00 · 학생회관 대강당");
+  await expect(band).toContainText("공개 준비 중");
   const showUrl = page.url();
-  const facts = page.locator("dl.facts");
-  await expect(page.getByText("작성 중", { exact: true })).toBeVisible();
-  await expect(page.getByText("공연 대표", { exact: true })).toBeVisible();
-  await expect(facts).toContainText("2027년 3월 14일");
-  await expect(facts).toContainText("오후 8:00");
-  await expect(facts).toContainText("학생회관 대강당");
-  await expect(facts).toContainText("무료 티켓 공연");
-  await expect(facts).toContainText(showSlug);
+  await expect(page.getByRole("heading", { name: "공개까지 3개 남았습니다" })).toBeVisible();
+  const checks = page.locator(".s-checks li");
+  await expect(checks.filter({ hasText: "공연 기본 정보" })).toContainText(`봄 정기공연 · 주소 ${showSlug}`);
+  await expect(checks.filter({ hasText: "장소·일시" })).toContainText("3월 14일 (일) 19:00–20:00 · 학생회관 대강당");
+  await expect(page.getByRole("button", { name: "공개하기" })).toBeDisabled();
   await noSideScroll(page);
 
-  // The lead changes the basic info; the form keeps the saved values. The show page has its own
-  // form below (UC-07), so the save button is the one of this section.
-  await page.locator("summary#edit-info").click();
-  const saveInfo = page.getByRole("region", { name: "기본 정보 수정" }).getByRole("button", { name: "저장" });
-  await page.getByLabel("공연 이름").fill("봄 정기공연 2027");
-  await page.getByLabel("공연 종료 예정").fill("2027-03-14T19:00");
-  await saveInfo.click();
-  await expect(page.getByText("종료 예정 시각은 시작 예정 시각보다 늦어야 합니다.")).toBeVisible();
-  await page.getByLabel("공연 종료 예정").fill("2027-03-14T20:00");
-  await page.getByRole("radio", { name: /티켓 없는 공연/ }).check();
-  await saveInfo.click();
-  await expect(page.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "봄 정기공연 2027" })).toBeVisible();
-  await expect(facts).toContainText("티켓 없는 공연");
-  await expect(page.getByLabel("공연 이름")).toHaveValue("봄 정기공연 2027");
-  await expect(page.getByLabel("공연 시작 예정")).toHaveValue("2027-03-14T19:00");
-  await expect(page.getByRole("radio", { name: /티켓 없는 공연/ })).toBeChecked();
+  // The lead changes the basic info on the show page tab; the form keeps the saved values.
+  const tabs = page.getByRole("navigation", { name: "공연 관리" });
+  await tabs.getByRole("link", { name: "공연 페이지" }).click();
+  const pageForm = page.getByRole("form", { name: "공연 페이지" });
+  const save = pageForm.getByRole("button", { name: "저장", exact: true });
+  await pageForm.getByLabel("공연 이름").fill("봄 정기공연 2027");
+  await pageForm.getByLabel("공연 종료").fill("2027-03-14T19:00");
+  await save.click();
+  await expect(page.getByText("공연 종료는 공연 시작보다 늦어야 합니다.")).toBeVisible();
+  await pageForm.getByLabel("공연 종료").fill("2027-03-14T20:00");
+  await save.click();
+  await expect(pageForm.getByText("저장했습니다.")).toBeVisible();
+  await expect(band).toContainText("봄 정기공연 2027");
+  await expect(pageForm.getByLabel("공연 이름")).toHaveValue("봄 정기공연 2027");
+  await expect(pageForm.getByLabel("공연 시작")).toHaveValue("2027-03-14T19:00");
+  await noSideScroll(page);
+
+  // A draft changes its ticketing mode in the booking settings; a show without tickets has no
+  // booking tab (D19) and its booking item is done.
+  await tabs.getByRole("link", { name: "예매·입장" }).click();
+  await page.getByRole("link", { name: /예매 설정/ }).click();
+  await page.getByRole("combobox", { name: /^예매 방식/ }).selectOption("NONE");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page).toHaveURL(showUrl);
+  await expect(checks.filter({ hasText: "예매 준비" })).toContainText("티켓 없는 공연");
+  await expect(tabs.getByRole("link", { name: "예매·입장" })).toHaveCount(0);
+
+  // The booking item still opens the settings, so the draft turns free again and sets its inventory.
+  await checks.filter({ hasText: "예매 준비" }).getByRole("link", { name: "예매 준비 수정" }).click();
+  const booking = page.getByRole("form", { name: "예매 설정" });
+  const mode = booking.getByRole("combobox", { name: /^예매 방식/ });
+  await expect(mode).toHaveValue("NONE");
+  await mode.selectOption("FREE_GENERAL_ADMISSION");
+  await booking.getByLabel("예매 오픈", { exact: true }).fill("2027-03-01T20:00");
+  await booking.getByLabel("정원", { exact: true }).fill("50");
+  await booking.getByLabel("일반 예매").fill("50");
+  await booking.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page).toHaveURL(showUrl);
+  await expect(checks.filter({ hasText: "예매 준비" })).toContainText("무료 자유석 · 정원 50명 · 3월 1일 (월) 20:00 오픈");
+  await expect(tabs.getByRole("link", { name: "예매·입장" })).toBeVisible();
 
   // The date field holds minutes only. A time set through the API to the millisecond stays as it
   // was when the lead changes something else.
@@ -70,12 +96,11 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   const showPath = new URL(showUrl).pathname.replace(/^\/shows\//, "/studio/shows/");
   const precise = await callApi("PATCH", showPath, token, { startsAt: "2027-03-14T19:00:45.123+09:00" });
   expect(precise.status).toBe(200);
-  await page.reload();
-  await page.locator("summary#edit-info").click();
-  await expect(page.getByLabel("공연 시작 예정")).toHaveValue("2027-03-14T19:00");
-  await page.getByLabel("공연장 (선택)").fill("소극장");
-  await saveInfo.click();
-  await expect(facts).toContainText("소극장");
+  await page.goto(`${showUrl}/show-page`);
+  await expect(pageForm.getByLabel("공연 시작")).toHaveValue("2027-03-14T19:00");
+  await pageForm.getByLabel("공연장 이름").fill("소극장");
+  await save.click();
+  await expect(band).toContainText("소극장");
   const saved = (await (await callApi("GET", showPath, token)).json()) as { startsAt: string; venueName: string };
   expect(saved).toMatchObject({ startsAt: "2027-03-14T10:00:45.123Z", venueName: "소극장" });
 
@@ -128,11 +153,12 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await expect(officerCard.getByText("임원진", { exact: true })).toBeVisible();
   await officerCard.getByRole("link", { name: "봄 정기공연 2027" }).click();
   await expect(officerPage).toHaveURL(showUrl);
-  await officerPage.locator("summary#edit-info").click();
-  await officerPage.getByLabel("공연 이름").fill("봄 정기공연 2027 앙코르");
-  await officerPage.getByRole("region", { name: "기본 정보 수정" }).getByRole("button", { name: "저장" }).click();
-  await expect(officerPage.getByRole("status").filter({ hasText: "공연 정보를 저장했어요." })).toBeVisible();
-  await expect(officerPage.getByRole("heading", { name: "봄 정기공연 2027 앙코르" })).toBeVisible();
+  await officerPage.getByRole("navigation", { name: "공연 관리" }).getByRole("link", { name: "공연 페이지" }).click();
+  const officerForm = officerPage.getByRole("form", { name: "공연 페이지" });
+  await officerForm.getByLabel("공연 이름").fill("봄 정기공연 2027 앙코르");
+  await officerForm.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(officerForm.getByText("저장했습니다.")).toBeVisible();
+  await expect(officerPage.getByRole("region", { name: "공연", exact: true })).toContainText("봄 정기공연 2027 앙코르");
   await noSideScroll(officerPage);
   await other.close();
 });

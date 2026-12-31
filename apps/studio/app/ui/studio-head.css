@@ -1,0 +1,128 @@
+/* The PC head of the signed-in studio (STAGE-All-v6 deskHead), measured at 1280px. Phones have no such
+   head: each page draws its own back button and title. */
+
+.s-desk {
+  display: none;
+}
+
+/* The account picture: 36px round. On the PC head it sits in the menu; on a phone, in the page head. */
+.s-desk-face,
+.s-face {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.s-desk-face img,
+.s-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.s-desk-face b,
+.s-face b {
+  font-size: 15px;
+  font-weight: 760;
+}
+.s-face {
+  border: 1px solid rgba(255, 255, 255, 0.23);
+  background: var(--s-gray);
+}
+.s-desk-face {
+  border: 1px solid var(--s-line-strong);
+  background: var(--s-gray);
+}
+
+@media (min-width: 951px) {
+  .s-desk {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    border-bottom: 1px solid var(--s-line);
+    background: var(--s-bg);
+    color: #fff;
+  }
+  .s-desk-inner {
+    display: flex;
+    align-items: center;
+    gap: 34px;
+    max-width: 1160px;
+    height: 76px;
+    margin: 0 auto;
+    padding: 0 var(--s-side);
+    box-sizing: border-box;
+  }
+  .s-desk-inner .s-brand {
+    flex: none;
+    gap: 13.4px;
+  }
+  .s-desk-find {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    max-width: 440px;
+    height: 46px;
+    padding: 0 8px 0 19px;
+    border: 1px solid var(--s-line-strong);
+    border-radius: 25px;
+    background: #26221c;
+    box-sizing: border-box;
+  }
+  .s-app .s-desk-find input {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    margin: 0;
+    padding: 0 12px 0 16px;
+    border: 1px solid var(--s-line);
+    border-radius: 12px;
+    background: var(--s-field);
+    color: var(--s-text);
+    font-size: 15px;
+    font-weight: 520;
+    line-height: 22.5px;
+    letter-spacing: -0.4px;
+    opacity: 1;
+    box-sizing: border-box;
+  }
+  .s-desk-find input::placeholder {
+    color: var(--s-placeholder);
+  }
+  .s-app .s-desk-find button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--s-yellow);
+  }
+  .s-desk-menu {
+    display: flex;
+    align-items: center;
+    gap: 23px;
+    margin-left: auto;
+  }
+  .s-desk-menu > a,
+  .s-desk-menu > span[aria-disabled] {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 40px;
+    color: inherit;
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 21.75px;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+}
