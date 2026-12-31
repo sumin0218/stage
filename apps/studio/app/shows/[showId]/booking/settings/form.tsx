@@ -33,7 +33,9 @@ export function BookingForm({ showId, published, savedMode, initial, quotas }: {
   const [state, action, pending] = useActionState(
     (previous: FormState, form: FormData) => saveBooking(showId, published, savedMode, previous, form), {},
   );
+  // Every field is controlled: React resets a form after its action, and a failed save keeps what was typed.
   const [mode, setMode] = useState(initial.mode);
+  const [opens, setOpens] = useState(initial.bookingOpensAt);
   const [capacity, setCapacity] = useState(initial.capacity);
   const [parts, setParts] = useState<Record<TicketType, string>>({
     GENERAL: initial.GENERAL,
@@ -69,7 +71,7 @@ export function BookingForm({ showId, published, savedMode, initial, quotas }: {
           {free && (
             <label className="s-field">
               <span className="s-l">예매 오픈</span>
-              <input type="datetime-local" name="bookingOpensAt" defaultValue={initial.bookingOpensAt}
+              <input type="datetime-local" name="bookingOpensAt" value={opens} onChange={(event) => setOpens(event.target.value)}
                 aria-invalid={field("bookingOpensAt") ? true : undefined} />
               {field("bookingOpensAt") && <span className="s-field-error">{field("bookingOpensAt")}</span>}
             </label>
