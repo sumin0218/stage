@@ -12,7 +12,10 @@ export interface ClubApplicationRow {
   description: string | null;
   schoolName: string;
   schoolEmail: string;
-  officialLink: string;
+  // Both are set on every application filed since migration 0014 (D51). An earlier one had a single
+  // official link, kept in the column its host fits.
+  homepageUrl: string | null;
+  instagramUrl: string | null;
   presidentPostLink: string | null;
   note: string;
   previousApplicationId: string | null;
@@ -31,7 +34,8 @@ export interface ClubApplicationInput {
   description: string | null;
   schoolName: string;
   schoolEmail: string;
-  officialLink: string;
+  homepageUrl: string;
+  instagramUrl: string;
   presidentPostLink: string | null;
   note: string;
   previousApplicationId: string | null;
@@ -45,7 +49,8 @@ const columns = {
   description: clubApplications.description,
   schoolName: clubApplications.schoolName,
   schoolEmail: clubApplications.schoolEmail,
-  officialLink: clubApplications.officialLink,
+  homepageUrl: clubApplications.homepageUrl,
+  instagramUrl: clubApplications.instagramUrl,
   presidentPostLink: clubApplications.presidentPostLink,
   note: clubApplications.note,
   previousApplicationId: clubApplications.previousApplicationId,

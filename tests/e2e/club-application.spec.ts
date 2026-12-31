@@ -52,7 +52,8 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   await page.getByLabel("동아리 주소").fill(slug.toUpperCase());
   await page.getByLabel("소개 (선택)").fill("e2e로 신청한 동아리");
   await page.getByLabel("학교 이름").fill("스테이지대학교");
-  await page.getByLabel("공식 SNS 링크").fill("https://instagram.com/stage_e2e");
+  await page.getByLabel("홈페이지 주소").fill("https://stage-e2e.example.com");
+  await page.getByLabel("인스타그램 주소").fill("https://instagram.com/stage_e2e");
   await page.getByLabel("신청 메모").fill("회장, 2027년 1학기");
   await noSideScroll(page);
   await page.getByRole("button", { name: "등록 신청" }).click();
@@ -149,7 +150,8 @@ test("UC-30: a rejection shows its reason, and the applicant applies again with 
   await page.getByLabel("동아리 이름").fill(name);
   await page.getByLabel("동아리 주소").fill(taken);
   await page.getByLabel("학교 이름").fill("스테이지대학교");
-  await page.getByLabel("공식 SNS 링크").fill("https://instagram.com/stage_e2e");
+  await page.getByLabel("홈페이지 주소").fill("https://stage-e2e.example.com");
+  await page.getByLabel("인스타그램 주소").fill("https://instagram.com/stage_e2e");
   await page.getByLabel("신청 메모").fill("회장 직책이 보이는 게시물을 올렸어요.");
   await page.getByRole("button", { name: "등록 신청" }).click();
   await expect(alertWith(page, "이미 쓰이고 있는 동아리 주소예요.")).toBeVisible();

@@ -39,6 +39,9 @@ export interface ArtistRef {
 
 export interface ClubRow extends ClubSummary {
   description: string | null;
+  // D51. A club approved before migration 0014 may lack one.
+  homepageUrl: string | null;
+  instagramUrl: string | null;
   createdAt: Date;
 }
 
@@ -47,6 +50,8 @@ const columns = {
   slug: clubs.slug,
   name: clubs.name,
   description: clubs.description,
+  homepageUrl: clubs.homepageUrl,
+  instagramUrl: clubs.instagramUrl,
   createdAt: clubs.createdAt,
 };
 
@@ -162,7 +167,13 @@ export class ClubRepository {
 
   // Returns nothing if the slug is taken. clubs_slug_key decides, so two approvals for one slug at
   // once make one club (R6, R43).
-  async create(values: { slug: string; name: string; description: string | null }): Promise<ClubRow | undefined> {
+  async create(values: {
+    slug: string;
+    name: string;
+    description: string | null;
+    homepageUrl: string | null;
+    instagramUrl: string | null;
+  }): Promise<ClubRow | undefined> {
     const [row] = await this.transactions
       .executor()
       .insert(clubs)

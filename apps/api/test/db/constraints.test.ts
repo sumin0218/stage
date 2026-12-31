@@ -14,7 +14,6 @@ import {
   clubMembers,
   clubs,
   cueSheets,
-  gates,
   idempotencyKeys,
   inventories,
   inviteLinks,
@@ -80,8 +79,7 @@ async function seedShow(tx: Tx, prefix: string) {
   await tx
     .insert(ticketAllocations)
     .values(ticketType.enumValues.map((type) => ({ showId: show.id, ticketType: type, allocation: 10 })));
-  const [gate] = await tx.insert(gates).values({ showId: show.id, name: 'Main' }).returning();
-  return { leadId: lead.id, clubId: club.id, showId: show.id, gateId: gate.id };
+  return { leadId: lead.id, clubId: club.id, showId: show.id };
 }
 
 const generalTicket = (showId: string, verifiedEmail: string) => ({
@@ -144,7 +142,8 @@ describe('club applications', () => {
       name: 'Club',
       schoolName: '경희대학교',
       schoolEmail: `${prefix}@khu.ac.kr`,
-      officialLink: 'https://instagram.com/rapin',
+      homepageUrl: 'https://rapin.example.com',
+      instagramUrl: 'https://instagram.com/rapin',
       note: '회장, 2027년 1학기',
     };
     return { applicantId: applicant.id, adminId: admin.id, values };
@@ -199,9 +198,20 @@ describe('club applications', () => {
       for (const schoolEmail of ['ca3@gmail.com', 'CA3@khu.ac.kr', 'ca3@ac.kr', '@khu.ac.kr']) {
         await rejects(tx, 'club_applications_school_email_check', (sp) => sp.insert(clubApplications).values({ ...values, schoolEmail }));
       }
-      await rejects(tx, 'club_applications_official_link_check', (sp) =>
-        sp.insert(clubApplications).values({ ...values, officialLink: 'http://instagram.com/rapin' }),
+      await rejects(tx, 'club_applications_homepage_url_check', (sp) =>
+        sp.insert(clubApplications).values({ ...values, homepageUrl: 'http://rapin.example.com' }),
       );
+      await rejects(tx, 'club_applications_instagram_url_check', (sp) =>
+        sp.insert(clubApplications).values({ ...values, instagramUrl: 'http://instagram.com/rapin' }),
+      );
+      // D51: an application filed before migration 0014 may lack one of the two.
+      await tx.insert(clubApplications).values({ ...values, homepageUrl: null });
+      for (const [constraint, link] of [
+        ['clubs_homepage_url_check', { homepageUrl: 'http://rapin.example.com' }],
+        ['clubs_instagram_url_check', { instagramUrl: 'http://instagram.com/rapin' }],
+      ] as const) {
+        await rejects(tx, constraint, (sp) => sp.insert(clubs).values({ slug: 'ca3-club', name: 'Club', ...link }));
+      }
       await rejects(tx, 'club_applications_slug_check', (sp) => sp.insert(clubApplications).values({ ...values, slug: 'Rap-In' }));
       await rejects(tx, 'club_applications_president_post_link_check', (sp) =>
         sp.insert(clubApplications).values({ ...values, presidentPostLink: 'http://instagram.com/p/rapin' }),
@@ -338,38 +348,26 @@ describe('ticket issuance', () => {
 describe('check-in', () => {
   test('a ticket has at most one check-in (R32)', () =>
     inRollback(async (tx) => {
-      const { showId, gateId, leadId } = await seedShow(tx, 'a');
+      const { showId, leadId } = await seedShow(tx, 'a');
       const [ticket] = await tx.insert(tickets).values(generalTicket(showId, 'fan@example.com')).returning();
-      const checkIn = { ticketId: ticket.id, showId, gateId, method: 'QR' as const, checkedInByAccountId: leadId };
+      const checkIn = { ticketId: ticket.id, showId, method: 'QR' as const, checkedInByAccountId: leadId };
       await tx.insert(checkIns).values(checkIn);
 
       await rejects(tx, 'check_ins_pkey', (sp) => sp.insert(checkIns).values({ ...checkIn, method: 'MANUAL' }));
     }));
 
-  test('a check-in keeps the ticket and the gate in one show (R33)', () =>
+  test('a check-in keeps the ticket in the show of the check-in (R33); there are no gates (D47)', () =>
     inRollback(async (tx) => {
       const a = await seedShow(tx, 'a');
       const b = await seedShow(tx, 'b');
       const [ticketB] = await tx.insert(tickets).values(generalTicket(b.showId, 'fan@example.com')).returning();
 
       await rejects(tx, 'check_ins_ticket_id_show_id_fkey', (sp) =>
-        sp.insert(checkIns).values({
-          ticketId: ticketB.id,
-          showId: a.showId,
-          gateId: a.gateId,
-          method: 'QR',
-          checkedInByAccountId: a.leadId,
-        }),
+        sp.insert(checkIns).values({ ticketId: ticketB.id, showId: a.showId, method: 'QR', checkedInByAccountId: a.leadId }),
       );
-      await rejects(tx, 'check_ins_gate_id_show_id_fkey', (sp) =>
-        sp.insert(checkIns).values({
-          ticketId: ticketB.id,
-          showId: b.showId,
-          gateId: a.gateId,
-          method: 'QR',
-          checkedInByAccountId: a.leadId,
-        }),
-      );
+      await tx.insert(checkIns).values({ ticketId: ticketB.id, showId: b.showId, method: 'QR', checkedInByAccountId: b.leadId });
+      const [{ gates }] = (await tx.execute(sql`select to_regclass('gates') as gates`)).rows as { gates: string | null }[];
+      assert.equal(gates, null);
     }));
 });
 

@@ -55,6 +55,6 @@ export class ShowParticipantController {
 }
 
 // ShowParticipant, field by field.
-function participantResponse({ accountId, email, name, roles }: Participant) {
-  return { accountId, email, name, roles };
+function participantResponse({ accountId, email, name, clubRole, roles }: Participant) {
+  return { accountId, email, name, clubRole, roles };
 }

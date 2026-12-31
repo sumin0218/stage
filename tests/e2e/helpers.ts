@@ -119,7 +119,8 @@ export async function fileApplication(token: string, club: ClubInput): Promise<s
   const filed = await callApi("POST", "/studio/club-applications", token, {
     ...club,
     schoolName: "스테이지대학교",
-    officialLink: "https://instagram.com/stage_e2e",
+    homepageUrl: "https://stage-e2e.example.com",
+    instagramUrl: "https://instagram.com/stage_e2e",
     note: "회장, 2027년 1학기",
     schoolVerificationToken: verificationToken,
   });

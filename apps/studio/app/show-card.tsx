@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import type { Me, ShowStatus } from "../lib/api";
 import { formatShowTime, shortShowTime } from "../lib/datetime";
-import { clubRoles, showRoles, showStatuses, ticketingModes } from "../lib/labels";
+import { clubRoles, rolesToName, showRoles, showStatuses, ticketingModes } from "../lib/labels";
 
 type MyShow = Me["shows"][number];
 
@@ -28,6 +28,7 @@ export function ShowCards({ shows, clubs }: { shows: MyShow[]; clubs: Me["clubs"
       {shows.map((show) => {
         const look = showLook(show.showId, show.accentColor);
         const club = clubsById.get(show.clubId);
+        const named = rolesToName(show.roles, club?.role);
         return (
           <li key={show.showId} className={`show-card tone-${look.tone}`}>
             <div className="show-scene" aria-hidden="true" />
@@ -62,7 +63,7 @@ export function ShowCards({ shows, clubs }: { shows: MyShow[]; clubs: Me["clubs"
                 <div>
                   <dt>내 역할</dt>
                   <dd>
-                    {show.roles.length === 0 && club ? clubRoles[club.role] : show.roles.map((role, index) => (
+                    {named.length === 0 && club ? clubRoles[club.role] : named.map((role, index) => (
                       <Fragment key={role}>{index > 0 && ", "}<span>{showRoles[role]}</span></Fragment>
                     ))}
                   </dd>
