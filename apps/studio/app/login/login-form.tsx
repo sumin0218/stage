@@ -2,13 +2,13 @@
 
 import { useActionState } from "react";
 import type { FormState } from "../../lib/messages";
-import { Field, Notice, Submit } from "../form-parts";
+import { Field, Notice, Submit } from "../ui/form";
 import { login } from "./actions";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(login, {} as FormState);
   return (
-    <form action={action} className="stage-form">
+    <form action={action}>
       <Notice state={state} />
       <Field
         label="이메일" name="email" type="email" autoComplete="email" required maxLength={254}

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import {
-  apiSession, callApi, logIn, mailedCode, noSideScroll, password, registerClub, signUp, stageAdmin, studio,
+  agree, apiSession, callApi, logIn, mailedCode, noSideScroll, password, registerClub, signUp, stageAdmin, studio,
   uniqueEmail,
 } from "./helpers";
 
@@ -64,6 +64,7 @@ test("UC-29: join a club through a link after making an account, and a link turn
   await expect(newcomer.getByRole("heading", { name: "계정 만들기" })).toBeVisible();
   const email = uniqueEmail("newcomer");
   await newcomer.getByLabel("이메일").fill(email);
+  await agree(newcomer);
   await newcomer.getByRole("button", { name: "인증 코드 받기" }).click();
   await newcomer.getByLabel("인증 코드").fill(await mailedCode(email));
   await newcomer.getByRole("button", { name: "인증 코드 확인" }).click();

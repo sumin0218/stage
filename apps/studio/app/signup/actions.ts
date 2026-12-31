@@ -10,7 +10,7 @@ import { commonFailure, text, unexpected, type FormState } from "../../lib/messa
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
-const alreadyRegistered: FormState = { error: "이미 계정이 있는 이메일이에요. 로그인해 주세요.", loginHint: true };
+const alreadyRegistered: FormState = { error: "이미 계정이 있는 이메일입니다. 로그인해 주세요.", loginHint: true };
 
 async function sendCode(email: string): Promise<FormState> {
   const result = await callApi<EmailVerificationStarted>("POST", "/studio/email-verifications", { body: { email } });
@@ -27,8 +27,18 @@ async function sendCode(email: string): Promise<FormState> {
   redirect("/signup");
 }
 
+// The three required agreements of S078. The screen keeps the button off until all are checked; this
+// checks again for a form sent without the screen. Storing them is #183.
+const agreements = ["agreeTerms", "agreePrivacy", "agreeAge"];
+
 export async function requestCode(_previous: FormState, form: FormData): Promise<FormState> {
-  return sendCode(text(form, "email"));
+  const email = text(form, "email");
+  if (agreements.some((name) => text(form, name) !== "on")) {
+    return { error: "필수 항목에 모두 동의해 주세요.", values: { email } };
+  }
+  // sendCode moves on to the code step when the mail is queued. Otherwise the boxes stay checked.
+  const failed = await sendCode(email);
+  return { ...failed, values: { email, ...Object.fromEntries(agreements.map((name) => [name, "on"])) } };
 }
 
 export async function resendCode(): Promise<FormState> {
@@ -57,11 +67,11 @@ async function codeFailure(result: Failure): Promise<FormState> {
     case "VERIFICATION_CODE_MISMATCH": {
       const remaining = result.problem.remainingAttempts ?? 0;
       return remaining > 0
-        ? { error: `인증 코드가 맞지 않아요. ${remaining}번 더 입력할 수 있어요.` }
-        : { error: "입력 횟수를 모두 썼어요. 새 코드를 받아 주세요.", resendHint: true };
+        ? { error: `인증 코드가 맞지 않습니다. ${remaining}번 더 입력할 수 있습니다.` }
+        : { error: "입력 횟수를 모두 썼습니다. 새 코드를 받아 주세요.", resendHint: true };
     }
     case "VERIFICATION_EXPIRED":
-      return { error: "이 코드는 더 쓸 수 없어요. 새 코드를 받아 주세요.", resendHint: true };
+      return { error: "이 코드는 더 쓸 수 없습니다. 새 코드를 받아 주세요.", resendHint: true };
     case "NOT_FOUND":
       await endSignup();
       redirect("/signup");
@@ -76,7 +86,7 @@ export async function createAccount(_previous: FormState, form: FormData): Promi
   const password = text(form, "password");
   const values = { name };
   if (password !== text(form, "passwordConfirm")) {
-    return { error: "입력한 내용을 확인해 주세요.", fields: { passwordConfirm: "비밀번호가 서로 달라요." }, values };
+    return { error: "입력한 내용을 확인해 주세요.", fields: { passwordConfirm: "비밀번호가 서로 다릅니다." }, values };
   }
   const result = await callApi<Session>("POST", "/studio/accounts", {
     body: { verificationToken: signup.verificationToken, name, password },
@@ -92,7 +102,7 @@ export async function createAccount(_previous: FormState, form: FormData): Promi
 function accountFailure(result: Failure): FormState {
   switch (result.problem.code) {
     case "UNAUTHENTICATED":
-      return { error: "인증한 지 30분이 지났어요. 새 코드를 받아 다시 인증해 주세요.", resendHint: true };
+      return { error: "인증한 지 30분이 지났습니다. 새 코드를 받아 다시 인증해 주세요.", resendHint: true };
     case "EMAIL_ALREADY_REGISTERED":
       return alreadyRegistered;
   }

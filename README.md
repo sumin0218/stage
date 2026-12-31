@@ -57,7 +57,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ~~~
 
-`pnpm dev`는 세 앱을 함께 실행합니다. 데이터베이스를 시작하지 않아도 두 웹 앱에서 ‘API 연결됨’을 확인할 수 있습니다. API를 따로 실행할 때는 두 터미널에서 각각 `pnpm dev:api`와 `pnpm dev:web`을 사용하세요.
+`pnpm dev`는 세 앱을 함께 실행합니다. 데이터베이스를 시작하지 않아도 LIVE 첫 화면에서 ‘API 연결됨’을 확인할 수 있습니다. API를 따로 실행할 때는 두 터미널에서 각각 `pnpm dev:api`와 `pnpm dev:web`을 사용하세요.
 
 | 앱 | 주소 | 역할 |
 | --- | --- | --- |

@@ -1,9 +1,9 @@
-import { isApiReady } from "@stage/api-client";
-import { Mascot, StageCover } from "@stage/ui";
+import { Mascot } from "@stage/ui";
 import Link from "next/link";
 import { callApi, type Me } from "../lib/api";
 import { sessionToken } from "../lib/cookies";
 import { clubRoles } from "../lib/labels";
+import { Landing } from "./landing";
 import { LogoutButton } from "./logout-button";
 import { Shell } from "./shell";
 import { ShowCards } from "./show-card";
@@ -16,18 +16,7 @@ export default async function Home() {
     const me = await callApi<Me>("GET", "/studio/me", { token });
     if (me.ok) return <Dashboard me={me.data} />;
   }
-  return (
-    <StageCover
-      studio={true}
-      online={await isApiReady(process.env.STAGE_API_URL)}
-      message="동아리 멤버와 공연을 준비하고, 관객에게 포스터와 공연 링크를 한 번에 보내세요."
-    >
-      <nav className="cover-actions" aria-label="계정">
-        <Link href="/signup" className="button">계정 만들기<span aria-hidden="true">↗</span></Link>
-        <Link href="/login">로그인</Link>
-      </nav>
-    </StageCover>
-  );
+  return <Landing />;
 }
 
 // UC-01 step 2: the clubs the account belongs to, the shows where it holds a role and every show

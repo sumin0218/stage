@@ -144,6 +144,13 @@ export async function logIn(page: Page, account: Account) {
   await expect(page.getByText(`${account.name}님, 반가워요!`)).toBeVisible();
 }
 
+// The three required agreements of the sign-up email step (S078).
+export async function agree(page: Page) {
+  for (const name of ["[필수] 이용약관 동의", "[필수] 개인정보 수집·이용 동의", "[필수] 만 14세 이상입니다"]) {
+    await page.getByRole("checkbox", { name }).check();
+  }
+}
+
 // Next.js adds its own role=alert route announcer, so look for the form's message by its text.
 export const alertWith = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
 

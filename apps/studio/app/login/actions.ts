@@ -12,9 +12,9 @@ export async function login(_previous: FormState, form: FormData): Promise<FormS
   });
   if (!result.ok) {
     const values = { email };
-    if (result.problem.code === "INVALID_CREDENTIALS") return { error: "이메일이나 비밀번호가 맞지 않아요.", values };
+    if (result.problem.code === "INVALID_CREDENTIALS") return { error: "이메일이나 비밀번호가 맞지 않습니다.", values };
     const state =
-      commonFailure(result, { email: "이메일 형식을 확인해 주세요.", password: "비밀번호는 128자까지예요." }) ??
+      commonFailure(result, { email: "이메일 형식을 확인해 주세요.", password: "비밀번호는 128자까지입니다." }) ??
       unexpected();
     return { ...state, values };
   }
