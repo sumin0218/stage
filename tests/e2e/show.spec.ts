@@ -76,6 +76,20 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await expect(checks.filter({ hasText: "예매 준비" })).toContainText("티켓 없는 공연");
   await expect(tabs.getByRole("link", { name: "예매·입장" })).toHaveCount(0);
 
+  // The booking item still opens the settings, so the draft turns free again and sets its inventory.
+  await checks.filter({ hasText: "예매 준비" }).getByRole("link", { name: "예매 준비 수정" }).click();
+  const booking = page.getByRole("form", { name: "예매 설정" });
+  const mode = booking.getByRole("combobox", { name: /^예매 방식/ });
+  await expect(mode).toHaveValue("NONE");
+  await mode.selectOption("FREE_GENERAL_ADMISSION");
+  await booking.getByLabel("예매 오픈", { exact: true }).fill("2027-03-01T20:00");
+  await booking.getByLabel("정원", { exact: true }).fill("50");
+  await booking.getByLabel("일반 예매").fill("50");
+  await booking.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page).toHaveURL(showUrl);
+  await expect(checks.filter({ hasText: "예매 준비" })).toContainText("무료 자유석 · 정원 50명 · 3월 1일 (월) 20:00 오픈");
+  await expect(tabs.getByRole("link", { name: "예매·입장" })).toBeVisible();
+
   // The date field holds minutes only. A time set through the API to the millisecond stays as it
   // was when the lead changes something else.
   const token = await apiSession(owner);

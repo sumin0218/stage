@@ -96,6 +96,11 @@ test("UC-07: set the show page, preview it, and publish once the show is ready",
   await booking.getByLabel("관계자 초대").fill("10");
   await booking.getByLabel("현장 입장").fill("20");
   await expect(booking.getByText("배정 합계가 정원보다 10석 많습니다")).toBeVisible();
+  // A refused save keeps every value, the opening time too.
+  await booking.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(booking.getByRole("alert")).toHaveText("배정 합계와 출연자 한도를 확인해 주세요.");
+  await expect(booking.getByLabel("예매 오픈", { exact: true })).toHaveValue("2027-07-01T20:00");
+  await expect(booking.getByLabel("일반 예매")).toHaveValue("80");
   await booking.getByLabel("일반 예매").fill("70");
   await expect(booking.getByText("배정 합계 100석 · 정원과 같습니다")).toBeVisible();
   await noSideScroll(page);

@@ -15,8 +15,12 @@ export interface ReadyItem {
 // the name and address, a schedule that starts before it ends and a venue, the description, the
 // guide and the notice, and for a free show the capacity and the booking open time. Until #167 the
 // server checks only the schedule and the venue, so the page keeps the publish button off until all
-// are in. inventory is undefined when the account cannot read it; that item then does not count.
-export function readiness(show: StudioShow, inventory: Inventory | "none" | undefined, href: string): ReadyItem[] {
+// are in. Only officers read the inventory (UC-08): for anyone else the booking item does not count. For
+// an officer an undefined inventory is one that failed to load, and the item stays open and counts, so
+// publishing waits until the booking is known.
+export function readiness(
+  show: StudioShow, inventory: Inventory | "none" | undefined, href: string, officer: boolean,
+): ReadyItem[] {
   const page = `${href}/show-page`;
   const free = show.ticketingMode === "FREE_GENERAL_ADMISSION";
   const scheduled = Boolean(show.startsAt && show.endsAt && show.venueName);
@@ -52,8 +56,16 @@ export function readiness(show: StudioShow, inventory: Inventory | "none" | unde
   ];
   if (!free) {
     items.push({ key: "booking", label: "예매 준비", done: true, detail: "티켓 없는 공연", href: `${href}/booking/settings` });
-  } else if (inventory === undefined) {
+  } else if (!officer) {
     items.push({ key: "booking", label: "예매 준비", done: false, detail: "정원과 예매 오픈 시각 · 임원진이 정합니다" });
+  } else if (inventory === undefined) {
+    items.push({
+      key: "booking",
+      label: "예매 준비",
+      done: false,
+      detail: "예매 설정을 불러오지 못했습니다. 잠시 뒤 다시 확인해 주세요.",
+      href: `${href}/booking/settings#alloc`,
+    });
   } else {
     const set = inventory !== "none" && inventory.capacity > 0 && Boolean(inventory.bookingOpensAt);
     items.push({

@@ -26,7 +26,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ showI
   ]);
 
   if (!context.published) {
-    const items = readiness(context.show, inventory, context.href);
+    const items = readiness(context.show, inventory, context.href, context.officer);
     const known = counted(items);
     const done = known.filter((item) => item.done).length;
     const ready = done === known.length;
