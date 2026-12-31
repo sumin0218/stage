@@ -978,6 +978,24 @@
   outline: 2px solid var(--s-yellow);
   outline-offset: 2px;
 }
+.s-app .s-poster-remove {
+  justify-self: start;
+  min-height: 30px;
+  margin-top: -6px;
+  font-size: 13px;
+}
+.s-poster-confirm {
+  display: grid;
+  gap: 10px;
+}
+.s-poster-confirm > span {
+  display: flex;
+  gap: 8px;
+}
+.s-app .s-pull.s-pull-danger {
+  border-color: #ff706266;
+  color: #ff978b;
+}
 .s-up[aria-disabled="true"],
 .s-add-photo[aria-disabled="true"] {
   cursor: default;

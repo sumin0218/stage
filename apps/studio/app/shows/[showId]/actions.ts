@@ -145,6 +145,30 @@ export async function uploadPoster(showId: string, _previous: FormState, form: F
   }
 }
 
+// Takes the poster away (S125). The API answers 200 even when there is none, so a page drawn before
+// someone else removed it just draws again without one.
+export async function deletePoster(showId: string): Promise<FormState> {
+  const token = await requireToken();
+  const result = await callApi<StudioShow>("DELETE", `${showPath(showId)}/poster`, { token });
+  if (result.ok) {
+    redraw(showId);
+    return { done: "포스터를 지웠습니다." };
+  }
+  leaveIfSignedOut(result);
+  switch (result.problem.code) {
+    case "INVALID_SHOW_STATUS":
+      redraw(showId);
+      return { error: "종료된 공연은 고칠 수 없습니다." };
+    case "FORBIDDEN":
+      redraw(showId);
+      return { error: "공연 대표와 임원진만 포스터를 지울 수 있습니다." };
+    case "NOT_FOUND":
+      return { error: "공연을 찾을 수 없습니다." };
+    default:
+      return commonFailure(result, {}) ?? unexpected();
+  }
+}
+
 // UC-07 step 3: the lead or an officer publishes a draft (R9). The API checks the state and the
 // conditions again, so a page drawn before someone else published or cleared a value is told why.
 export async function publishShow(showId: string): Promise<FormState> {

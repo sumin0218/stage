@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState, type ReactNode } from "react";
+import { useActionState, useId, useState, useTransition, type ReactNode } from "react";
 import type { FormState } from "../../../../lib/messages";
 import { Icon } from "../../../ui/icons";
-import { saveShowPage, uploadPoster, type PageFormState } from "../actions";
+import { deletePoster, saveShowPage, uploadPoster, type PageFormState } from "../actions";
 
 type Values = Record<"name" | "startsAt" | "endsAt" | "venueName" | "venueLocation" | "description" | "venueGuide" | "notice", string>;
 
@@ -26,13 +26,17 @@ function Field({ label, optional, error, wide, children }: {
 
 // The poster: shown at the top of the pamphlet and on cards (D35). Choosing a file sends it at once.
 // The upload form sits outside the page form, since forms do not nest; the file input names it.
-function Poster({ posterUrl, readOnly, formId, state, pending }: {
+// Taking the poster away asks once more, since the file is gone from STAGE after it.
+function Poster({ posterUrl, readOnly, formId, state, pending, onRemove }: {
   posterUrl: string | null;
   readOnly: boolean;
   formId: string;
   state: FormState;
   pending: boolean;
+  onRemove: () => void;
 }) {
+  const [asking, setAsking] = useState(false);
+  const [removing, setRemoving] = useState(false);
   return (
     <div className="s-poster-box">
       {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs from the API */}
@@ -41,10 +45,26 @@ function Poster({ posterUrl, readOnly, formId, state, pending }: {
         <>
           <label className="s-up" aria-busy={pending || undefined}>
             <Icon name="plus" size={18} stroke={1.9} />
-            {pending ? "올리는 중…" : posterUrl ? "포스터 바꾸기" : "포스터 올리기"}
+            {pending ? (removing ? "지우는 중…" : "올리는 중…") : posterUrl ? "포스터 바꾸기" : "포스터 올리기"}
             <input type="file" name="poster" accept="image/jpeg,image/png,image/webp" form={formId} disabled={pending}
-              onChange={(event) => { if (event.currentTarget.files?.length) event.currentTarget.form?.requestSubmit(); }} />
+              onChange={(event) => {
+                if (!event.currentTarget.files?.length) return;
+                setRemoving(false);
+                event.currentTarget.form?.requestSubmit();
+              }} />
           </label>
+          {posterUrl && !asking && (
+            <button type="button" className="s-link s-poster-remove" disabled={pending} onClick={() => setAsking(true)}>포스터 지우기</button>
+          )}
+          {posterUrl && asking && (
+            <div className="s-poster-confirm" role="group" aria-label="포스터 지우기 확인">
+              <p className="s-attention">포스터를 지울까요? 팸플릿과 공연 카드에서 포스터가 빠집니다.</p>
+              <span>
+                <button type="button" className="s-pull" onClick={() => setAsking(false)}>취소</button>
+                <button type="button" className="s-pull s-pull-danger" onClick={() => { setAsking(false); setRemoving(true); onRemove(); }}>지우기</button>
+              </span>
+            </div>
+          )}
           {state.error && <p role="alert" className="s-hint" data-tone="error">{state.error}</p>}
           {state.done && <p role="status" className="s-hint" data-tone="done">{state.done}</p>}
         </>
@@ -79,9 +99,12 @@ export function ShowPageForm({ showId, previewHref, slug, slugPrefix, posterUrl,
   const [state, action, pending] = useActionState(
     (previous: PageFormState, form: FormData) => saveShowPage(showId, saved, previous, form), {},
   );
+  // Putting and taking away the poster share one state, so only the last result shows.
   const [posterState, posterAction, posterPending] = useActionState(
-    (previous: FormState, form: FormData) => uploadPoster(showId, previous, form), {},
+    (previous: FormState, input: FormData | "remove") =>
+      input === "remove" ? deletePoster(showId) : uploadPoster(showId, previous, input), {},
   );
+  const [, startTransition] = useTransition();
   const posterForm = useId();
   const values = { ...initial, ...(state.values as Partial<Values> | undefined) };
   const error = (name: keyof Values) => state.fields?.[name];
@@ -112,7 +135,8 @@ export function ShowPageForm({ showId, previewHref, slug, slugPrefix, posterUrl,
           <section className="s-sec" id="media" aria-labelledby="media-title">
             <h3 id="media-title">포스터와 사진 <small>선택</small></h3>
             <div className="s-media">
-              <Poster posterUrl={posterUrl} readOnly={readOnly} formId={posterForm} state={posterState} pending={posterPending} />
+              <Poster posterUrl={posterUrl} readOnly={readOnly} formId={posterForm} state={posterState} pending={posterPending}
+                onRemove={() => startTransition(() => posterAction("remove"))} />
               <div className="s-photos">
                 <p>공연 대표 사진 <b>0</b>/8 · 올린 순서대로 팸플릿에 보입니다.</p>
                 <div className="s-photo-grid">
