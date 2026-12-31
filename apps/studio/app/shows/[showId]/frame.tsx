@@ -2,8 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Me } from "../../../lib/api";
 import { daysUntil, frameTime } from "../../../lib/datetime";
-import { Icon } from "../../ui/icons";
-import { Face, StudioHead } from "../../ui/studio-head";
+import { Face, LocalHead, StudioHead } from "../../ui/studio-head";
 import type { ShowContext } from "./load";
 import "./show.css";
 
@@ -29,17 +28,6 @@ function Lamp({ context, ready }: { context: ShowContext; ready?: boolean }) {
   return <span className="s-lamp" data-s="pub"><i aria-hidden="true" />공개 중{when}</span>;
 }
 
-// The page head: back and the title. On a phone the account picture sits at the right.
-export function LocalHead({ title, back, me }: { title: string; back: string; me: Me | undefined }) {
-  return (
-    <div className="s-local">
-      <Link href={back} className="s-local-back" aria-label="뒤로"><Icon name="back" size={20} /></Link>
-      <h1>{title}</h1>
-      <Face me={me} className="s-face s-local-face" />
-    </div>
-  );
-}
-
 // The frame of every page of one show (D53): the PC head, the page head, the show band and the four
 // tabs. The booking tab is left out of a show without tickets (D19).
 export function ShowFrame({ context, tab, title = "공연 관리", back = "/", ready, children }: {
@@ -55,7 +43,7 @@ export function ShowFrame({ context, tab, title = "공연 관리", back = "/", r
   return (
     <div className="s-app s-show">
       <StudioHead me={me} clubHref={`/clubs/${encodeURIComponent(show.clubId)}`} />
-      <LocalHead title={title} back={back} me={me} />
+      <LocalHead title={title} back={back} end={<Face me={me} className="s-face s-local-face" />} />
       <section className="s-band" aria-label="공연">
         <span className="s-band-poster">
           {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs from the API */}
@@ -85,7 +73,7 @@ export function ShowRefused({ forbidden, me }: { forbidden: boolean; me: Me | un
   return (
     <div className="s-app s-show">
       <StudioHead me={me} />
-      <LocalHead title="공연 관리" back="/" me={me} />
+      <LocalHead title="공연 관리" back="/" end={<Face me={me} className="s-face s-local-face" />} />
       <div className="s-body">
         <p className="s-notice-box">
           {forbidden

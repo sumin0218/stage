@@ -53,13 +53,18 @@ export function AccountIntro({ title, mascot, children }: { title: string; masco
   );
 }
 
-const stepNames = ["이메일", "인증 코드", "프로필"];
+const signupSteps = ["이메일", "인증 코드", "프로필"];
 
-// The three sign-up steps as bars. Finished steps show a check, the current one its number.
-export function AccountSteps({ current }: { current: number }) {
+// Three steps as bars, the sign-up's unless others are given (the club application uses them too).
+// Finished steps show a check, the current one its number.
+export function AccountSteps({ current, names = signupSteps, label = "계정 만들기 단계" }: {
+  current: number;
+  names?: string[];
+  label?: string;
+}) {
   return (
-    <ol className="s-steps" aria-label="계정 만들기 단계">
-      {stepNames.map((name, index) => {
+    <ol className="s-steps" aria-label={label}>
+      {names.map((name, index) => {
         const number = index + 1;
         const done = number < current;
         return (

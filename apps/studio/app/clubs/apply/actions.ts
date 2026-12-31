@@ -12,15 +12,22 @@ import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { schoolCheck } from "../../../lib/cookies";
 import { commonFailure, text, unexpected, type FormState } from "../../../lib/messages";
 
-// UC-30 for the applicant: the school email and its code, then the application itself. The school
-// verification token stays in httpOnly cookies on this server and goes to the API in the body of the
-// application, which uses it once (R5). Each success sets the cookies and redirects back, so the page
-// shows the step they are at.
+// UC-30 for the applicant: the school email and its code, then the application itself, and fixing a
+// rejected one. The school verification token stays in httpOnly cookies on this server and goes to the
+// API in the body of the application, which uses it once (R5). Each success sets the cookies and
+// redirects back, so the page shows the step they are at.
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
 const applyPath = "/clubs/apply";
+// Where a filed application lands: S095, then S113 from its button.
+const sentPath = `${applyPath}?sent=1`;
 const slugRule = "영문 소문자와 숫자를 하이픈(-)으로 이어 60자까지 적어 주세요.";
+const linkRules = {
+  homepageUrl: "https://로 시작하는 홈페이지 주소를 적어 주세요.",
+  instagramUrl: "https://instagram.com/계정 형식으로 인스타그램 주소를 적어 주세요.",
+  presidentPostLink: "https://로 시작하는 게시물 주소를 적어 주세요.",
+};
 
 async function sendCode(email: string): Promise<FormState> {
   const token = await requireToken();
@@ -33,7 +40,7 @@ async function sendCode(email: string): Promise<FormState> {
     const values = { email };
     if (result.problem.code === "NOT_SCHOOL_EMAIL") {
       return {
-        error: "학교에서 받은 메일 주소만 쓸 수 있어요.",
+        error: "학교에서 받은 메일 주소만 사용할 수 있습니다.",
         fields: { email: ".ac.kr로 끝나는 학교 메일을 적어 주세요." },
         values,
       };
@@ -76,11 +83,11 @@ async function codeFailure(result: Failure): Promise<FormState> {
     case "VERIFICATION_CODE_MISMATCH": {
       const remaining = result.problem.remainingAttempts ?? 0;
       return remaining > 0
-        ? { error: `인증 코드가 맞지 않아요. ${remaining}번 더 입력할 수 있어요.` }
-        : { error: "입력 횟수를 모두 썼어요. 새 코드를 받아 주세요.", resendHint: true };
+        ? { error: `인증 코드가 맞지 않습니다. ${remaining}번 더 입력할 수 있습니다.` }
+        : { error: "입력 횟수를 모두 사용했습니다. 새 코드를 받아 주세요.", resendHint: true };
     }
     case "VERIFICATION_EXPIRED":
-      return { error: "이 코드는 더 쓸 수 없어요. 새 코드를 받아 주세요.", resendHint: true };
+      return { error: "이 코드는 더 사용할 수 없습니다. 새 코드를 받아 주세요.", resendHint: true };
     case "NOT_FOUND":
       await schoolCheck.end();
       redirect(applyPath);
@@ -112,7 +119,7 @@ export async function submitApplication(_previous: FormState, form: FormData): P
   });
   if (result.ok) {
     await schoolCheck.end();
-    redirect(applyPath);
+    redirect(sentPath);
   }
   leaveIfSignedOut(result);
   switch (result.problem.code) {
@@ -125,7 +132,7 @@ export async function submitApplication(_previous: FormState, form: FormData): P
       redirect(`${applyPath}?expired=1`);
     case "ALREADY_EXISTS":
       return {
-        error: "이미 쓰이고 있는 동아리 주소예요.",
+        error: "이미 사용 중인 동아리 주소입니다.",
         fields: { slug: "다른 주소를 정해 주세요." },
         values,
       };
@@ -134,17 +141,49 @@ export async function submitApplication(_previous: FormState, form: FormData): P
     commonFailure(result, {
       name: "동아리 이름을 50자까지 적어 주세요.",
       slug: slugRule,
-      description: "소개는 1000자까지예요.",
+      description: "소개는 1000자까지 적을 수 있습니다.",
       schoolName: "학교 이름을 50자까지 적어 주세요.",
-      homepageUrl: "https://로 시작하는 홈페이지 주소를 적어 주세요.",
-      instagramUrl: "https://instagram.com/계정 형식의 인스타그램 계정 주소를 적어 주세요.",
+      homepageUrl: linkRules.homepageUrl,
+      instagramUrl: linkRules.instagramUrl,
       note: "직책과 임기를 1000자까지 적어 주세요.",
     }) ?? unexpected();
   return { ...state, values };
 }
 
-// Starts over with another school email.
+// S096: files the rejected application again with the links fixed (R54). The other values, and the
+// school email verified for it, carry over, so no new code is needed (정할 것 10). An empty post link
+// clears it.
+export async function reapplyApplication(applicationId: string, _previous: FormState, form: FormData): Promise<FormState> {
+  const token = await requireToken();
+  const values = {
+    homepageUrl: text(form, "homepageUrl").trim(),
+    instagramUrl: text(form, "instagramUrl").trim(),
+    presidentPostLink: text(form, "presidentPostLink").trim(),
+  };
+  const result = await callApi<MyClubApplication>(
+    "POST",
+    `/studio/club-applications/${encodeURIComponent(applicationId)}/reapply`,
+    { token, body: { ...values, presidentPostLink: values.presidentPostLink || null } },
+  );
+  if (result.ok) redirect(sentPath);
+  leaveIfSignedOut(result);
+  switch (result.problem.code) {
+    // Filed again from another tab, decided otherwise, or gone: the page shows where it stands now.
+    case "APPLICATION_PENDING":
+    case "APPLICATION_NOT_REJECTED":
+    case "NOT_FOUND":
+      redirect(applyPath);
+    case "ALREADY_EXISTS":
+      return {
+        error: "이 신청의 동아리 주소를 다른 동아리가 사용하고 있습니다. 다른 주소로 새로 신청해 주세요.",
+        values,
+      };
+  }
+  return { ...(commonFailure(result, linkRules) ?? unexpected()), values };
+}
+
+// Starts over with another school email. It stays on the steps even after a decided application.
 export async function restartSchoolCheck() {
   await schoolCheck.end();
-  redirect(applyPath);
+  redirect(`${applyPath}?new=1`);
 }
