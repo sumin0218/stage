@@ -28,7 +28,7 @@ tags:
   - name: ticket
     description: 예매·티켓의 초대 링크와 발급된 티켓
   - name: checkin
-    description: 검표, 현장 발급, 수동 입장, 입구
+    description: 검표, 현장 발급, 수동 입장, 입장 현황. 입구는 두지 않는다(D47)
   - name: stats
     description: 통계, 입장 현황, 방문 유입
 paths:
@@ -1994,7 +1994,7 @@ paths:
       summary: 공연 아티스트 목록(라인업)
       description: |
         공연에 배정한 아티스트 프로필을 이름 가나다 순으로 담는다. 같은 이름이면 주소 이름 순이다. 라인업은 따로 순서를
-        두지 않는다(정할 것 28, D33). 외부 게스트도 담는다(D27, R50). 연결된 부원 계정은 이 공연의 아티스트 역할을
+        두지 않는다(정할 것 28, D33). 외부 아티스트도 담는다(D27, R50). 연결된 부원 계정은 이 공연의 아티스트 역할을
         가진다(정할 것 18). 공연 페이지의 performers와 같은 순서다. 나눠 받지 않고 라인업 전체를 한 번에 담는다.
       security:
         - staffSession: []
@@ -2023,7 +2023,7 @@ paths:
       x-stage-status: implemented
       summary: 공연 아티스트 배정
       description: |
-        공연을 연 동아리의 아티스트 프로필을 라인업에 넣는다. 외부 게스트도 동아리 가입 없이 넣는다(D27).
+        공연을 연 동아리의 아티스트 프로필을 라인업에 넣는다. 외부 아티스트도 동아리 가입 없이 넣는다(D27).
         이미 라인업에 있으면 그대로 둔다. 다른 동아리의 아티스트와 없는 아티스트는 404다(R50).
         연결된 부원은 다음 요청부터 이 공연의 아티스트 역할을 가진다(정할 것 18). 공연이 끝나면 409
         INVALID_SHOW_STATUS다(정할 것 16).
@@ -2700,10 +2700,10 @@ paths:
       operationId: listTickets
       x-stage-status: planned
       summary: 예매 명단
-      description: 발급 순서로 나눠 준다. 인증 이메일은 이 응답에만 담는다(UC-11).
+      description: 발급 순서로 나눠 준다. 인증 이메일은 이 응답에만 담는다(UC-11). 공연 대표와 스태프(임원진 포함)가 본다(D50). 표 화면에 맞춘 응답은 #39에서 다시 정한다.
       security:
         - staffSession: []
-      x-stage-roles: [OFFICER]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
         - name: ticketType
@@ -2780,7 +2780,8 @@ paths:
     get:
       tags: [checkin]
       operationId: listGates
-      x-stage-status: planned
+      x-stage-status: retiring
+      deprecated: true
       summary: 입구 목록
       security:
         - staffSession: []
@@ -2805,9 +2806,10 @@ paths:
     post:
       tags: [checkin]
       operationId: createGate
-      x-stage-status: planned
+      x-stage-status: retiring
+      deprecated: true
       summary: 입구 만들기
-      description: 공연 대표가 공연 전에 입구를 나눠 둔다. 스태프는 입구를 고르기만 한다.
+      description: 입구를 두지 않기로 해 만들지 않는다(D47, ADR 0012). #188에서 지운다.
       security:
         - staffSession: []
       x-stage-roles: [LEAD]
@@ -2847,7 +2849,7 @@ paths:
       x-stage-status: planned
       summary: QR 검표
       description: |
-        발급 상태인 이 공연의 티켓을 입장 완료로 바꾸고 입장 기록을 남긴다. 두 입구에서 같은 QR을 읽어도 하나만 승인한다.
+        발급 상태인 이 공연의 티켓을 입장 완료로 바꾸고 입장 기록을 남긴다. 두 스태프가 같은 QR을 함께 읽어도 하나만 승인한다.
         입장 완료면 ALREADY_CHECKED_IN과 첫 입장 시각을 돌려준다(UC-17, D3, R29, R32, R33). 목표 응답 시간은 P95 300ms다(Q5).
       security:
         - staffSession: []
@@ -2885,12 +2887,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
-        '422':
-          description: REFERENCE_NOT_FOUND(공연에 없는 입구)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
   /studio/shows/{showId}/walk-ins:
     post:
       tags: [checkin]
@@ -2898,7 +2894,7 @@ paths:
       x-stage-status: planned
       summary: 현장 발급
       description: |
-        현장 입장 티켓 한 장을 입장 완료로 발급하고 그 입구의 입장 기록을 남긴다. 관객 이메일은 받지 않는다(UC-18, D4).
+        현장 입장 티켓 한 장을 입장 완료로 발급하고 입장 기록을 남긴다. 관객 이메일은 받지 않는다(UC-18, D4).
         같은 요청 키로 다시 보내면 처음 발급한 티켓을 200으로 돌려준다(R31).
       security:
         - staffSession: []
@@ -2907,7 +2903,7 @@ paths:
         - $ref: '#/components/parameters/ShowId'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -2935,12 +2931,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: INSUFFICIENT_REMAINING, INVENTORY_NOT_CONFIGURED, TICKETING_DISABLED, INVALID_SHOW_STATUS
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
-        '422':
-          description: REFERENCE_NOT_FOUND(공연에 없는 입구)
           content:
             application/problem+json:
               schema:
@@ -3015,12 +3005,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
-        '422':
-          description: REFERENCE_NOT_FOUND(공연에 없는 입구)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
 
   # 운영 API: 통계
   /studio/shows/{showId}/stats:
@@ -3054,10 +3038,10 @@ paths:
       operationId: getEntryStatus
       x-stage-status: planned
       summary: 입장 현황
-      description: 입구별·전체 입장 수와 현장 입장 잔량이다(UC-12).
+      description: 전체와 티켓 유형별 입장 수, 현장 입장 잔량이다. 입구별로 나누지 않는다(UC-12, D47).
       security:
         - staffSession: []
-      x-stage-roles: [LEAD, STAFF, OFFICER]
+      x-stage-roles: [LEAD, STAFF]
       parameters:
         - $ref: '#/components/parameters/ShowId'
       responses:
@@ -3452,9 +3436,6 @@ components:
               type: string
               format: date-time
               description: ALREADY_CHECKED_IN. 첫 입장 시각
-            gateName:
-              type: string
-              description: ALREADY_CHECKED_IN. 첫 입장 입구
             cueSheet:
               description: CUE_SHEET_VERSION_CONFLICT(큐시트 저장). 최신 큐시트
               allOf:
@@ -4399,7 +4380,7 @@ components:
           $ref: '#/components/schemas/ClubRole'
     ShowArtist:
       type: object
-      description: 공연 아티스트(라인업의 한 자리). 외부 게스트는 account가 null이다
+      description: 공연 아티스트(라인업의 한 자리). 외부 아티스트는 account가 null이다
       required: [artistId, slug, name, tagline, photoUrl, account]
       properties:
         artistId:
@@ -4449,7 +4430,7 @@ components:
           maxLength: 30
           description: 한 줄 소개. 앞뒤 공백을 지우고, 빈 문자열은 null로 저장한다. 임원진이 이름처럼 고친다
         accountId:
-          description: 연결할 부원 계정. 외부 게스트의 프로필이면 보내지 않는다
+          description: 연결할 부원 계정. 외부 아티스트의 프로필이면 보내지 않는다
           type: string
           format: uuid
         bio:
@@ -4507,7 +4488,7 @@ components:
           nullable: true
           description: 한 줄 소개(예 보컬, 재즈 밴드). 라인업과 출연자 페이지에서 이름 옆에 보인다(정할 것 19)
         account:
-          description: 프로필에 연결한 부원 계정. 외부 게스트의 프로필은 null이다(D12)
+          description: 프로필에 연결한 부원 계정. 외부 아티스트의 프로필은 null이다(D12)
           nullable: true
           allOf:
             - $ref: '#/components/schemas/ArtistAccount'
@@ -5205,16 +5186,13 @@ components:
           maxLength: 30
     CheckInRequest:
       type: object
-      required: [qrToken, gateId]
+      required: [qrToken]
       properties:
         qrToken:
           $ref: '#/components/schemas/SecretToken'
-        gateId:
-          type: string
-          format: uuid
     CheckInResult:
       type: object
-      required: [ticketId, ticketType, checkedInAt, gateId]
+      required: [ticketId, ticketType, checkedInAt]
       properties:
         ticketId:
           type: string
@@ -5224,19 +5202,14 @@ components:
         checkedInAt:
           type: string
           format: date-time
-        gateId:
-          type: string
-          format: uuid
     WalkInRequest:
       type: object
-      required: [gateId]
-      properties:
-        gateId:
-          type: string
-          format: uuid
+      description: 받는 값이 없다. 입구를 두지 않는다(D47)
+      additionalProperties: false
+      properties: {}
     WalkInResult:
       type: object
-      required: [ticketId, checkedInAt, gateId, remaining]
+      required: [ticketId, checkedInAt, remaining]
       properties:
         ticketId:
           type: string
@@ -5244,30 +5217,23 @@ components:
         checkedInAt:
           type: string
           format: date-time
-        gateId:
-          type: string
-          format: uuid
         remaining:
           type: integer
           minimum: 0
           description: 응답을 만들 때의 현장 입장 잔량
     ManualEntryRequest:
       type: object
-      required: [qrToken, gateId, enteredAt]
+      required: [qrToken, enteredAt]
       properties:
         qrToken:
           $ref: '#/components/schemas/SecretToken'
-        gateId:
-          type: string
-          format: uuid
-          description: 책임자가 있던 입구
         enteredAt:
           type: string
           format: date-time
           description: 들여보낸 시각. 대조로 입장 완료가 되면 첫 입장 시각이 된다
     ManualEntry:
       type: object
-      required: [manualEntryId, ticketId, ticketType, gateId, enteredAt, result, checkedInAt, recordedBy, recordedAt]
+      required: [manualEntryId, ticketId, ticketType, enteredAt, result, checkedInAt, recordedBy, recordedAt]
       properties:
         manualEntryId:
           type: string
@@ -5277,9 +5243,6 @@ components:
           format: uuid
         ticketType:
           $ref: '#/components/schemas/TicketType'
-        gateId:
-          type: string
-          format: uuid
         enteredAt:
           type: string
           format: date-time
@@ -5390,30 +5353,23 @@ components:
         generatedAt:
           type: string
           format: date-time
-    GateEntryStatus:
+    TicketTypeEntryStatus:
       type: object
-      required: [gateId, name, checkedInCount, qrCount, walkInCount, manualCount]
+      description: 티켓 유형 하나의 입장 수(D47)
+      required: [ticketType, checkedInCount, validCount]
       properties:
-        gateId:
-          type: string
-          format: uuid
-        name:
-          type: string
+        ticketType:
+          $ref: '#/components/schemas/TicketType'
         checkedInCount:
           type: integer
           minimum: 0
-        qrCount:
+        validCount:
           type: integer
           minimum: 0
-        walkInCount:
-          type: integer
-          minimum: 0
-        manualCount:
-          type: integer
-          minimum: 0
+          description: 그 유형의 유효 티켓 수
     EntryStatus:
       type: object
-      required: [showId, checkedInCount, validCount, walkInRemaining, gates, generatedAt]
+      required: [showId, checkedInCount, validCount, walkInRemaining, byTicketType, generatedAt]
       properties:
         showId:
           type: string
@@ -5430,10 +5386,11 @@ components:
           type: integer
           minimum: 0
           description: 현장 입장 잔량
-        gates:
+        byTicketType:
           type: array
+          description: 티켓 유형별 입장 수. 입구별로 나누지 않는다(D47)
           items:
-            $ref: '#/components/schemas/GateEntryStatus'
+            $ref: '#/components/schemas/TicketTypeEntryStatus'
         generatedAt:
           type: string
           format: date-time
