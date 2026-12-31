@@ -4,6 +4,8 @@
 
 > **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)은 **정리 대상**이다. 지금 마이그레이션에는 남아 있고 #153의 순서대로 새 마이그레이션으로 지운다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`와 `artists.tagline`은 #154에서 더했다(마이그레이션 0011). 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 각각 "정리 대상", "계획"으로 적었다.
 
+> **2026-12-31 시안 확정(D47, D48, D51):** 입구 테이블 `gates`와 `check_ins.gate_id`, `manual_entries.gate_id`는 **정리 대상**이다. #188에서 새 마이그레이션으로 지운다([ADR 0012](../adr/0012-check-in-without-gates.md)). `club_applications.official_link`는 홈페이지 주소 `homepage_url`과 인스타그램 주소 `instagram_url`로 나누고, 승인한 두 주소를 `clubs`에 옮긴다(#188). 임원진의 스태프 역할은 행으로 저장하지 않는다([ADR 0013](../adr/0013-officers-are-staff.md)).
+
 ## 표기 규칙
 
 | 대상 | 규칙 | 예 |
@@ -50,7 +52,7 @@
 | 예매·티켓 | `tickets` | 티켓 | `Ticket` | `id` |
 | 예매·티켓 | `idempotency_keys` | 요청 키 | 요청 키 | `show_id`, `key` |
 | 예매·티켓 | `booking_referrals` | 예매 유입 | 예매 유입 | `id` |
-| 검표 | `gates` | 입구 | `Gate` | `id` |
+| 검표 | `gates` (정리 대상) | 입구 | `Gate` | `id` |
 | 검표 | `check_ins` | 입장 기록 | `CheckIn` | `ticket_id` |
 | 검표 | `manual_entries` | 수동 입장 | `ManualEntry` | `id` |
 | 알림 | `outbox_events` | 발송 대기 이벤트 | `OutboxEvent` | `id` |
@@ -82,7 +84,7 @@ erDiagram
     text email UK "소문자"
     text name "본명"
     text photo_key "S3 객체 키"
-    text phone "계획 #155, 본인만"
+    text phone "계획 #155, 인증한 번호"
     date birth_date "계획 #155, 본인만"
     uuid school_id "계획 #155, 학교 목록 #123"
     text department "계획 #155, 학교가 있을 때만"
@@ -103,7 +105,7 @@ erDiagram
     text description
     text school_name
     text school_email "소문자, .ac.kr"
-    text official_link "공식 SNS 링크"
+    text official_link "공식 SNS 링크(#188에서 두 주소로 나눈다)"
     text president_post_link "회장 소개 게시물"
     text note "신청 메모"
     uuid previous_application_id FK "이전 신청, 같은 계정"
@@ -185,7 +187,7 @@ erDiagram
 | --- | --- | --- |
 | `accounts` | UNIQUE(`email`), CHECK(`email = lower(email)`) | R1 |
 | `accounts` | CHECK(본명 1–50자) | — |
-| `accounts` (계획, #155) | CHECK(`school_id`가 없으면 `department`와 `admission_year`도 없다), CHECK(`admission_year`는 네 자리), CHECK(휴대전화 번호 형식) | R51 |
+| `accounts` (계획, #155) | CHECK(`school_id`가 없으면 `department`와 `admission_year`도 없다), CHECK(`admission_year`는 네 자리), CHECK(휴대전화 번호 형식) | R51, R56 |
 | `account_sessions` | UNIQUE(`token_hash`), CHECK(`expires_at > created_at`) | — |
 | `stage_admins` | 기본 키(`account_id`) | — |
 | `club_applications` | 부분 UNIQUE(`account_id`) WHERE `status = 'PENDING'` | R42 |
@@ -206,16 +208,16 @@ erDiagram
 
 - 주소는 `^[a-z0-9]+(-[a-z0-9]+)*$` 형식에 60자 이하다. 소문자만 받으므로 대소문자만 다른 주소가 생기지 않는다. 동아리, 아티스트, 공연이 같은 형식을 쓴다.
 - 대표와 공연 대표가 한 명 이상인지는 제약조건으로 나타낼 수 없다. 신청 승인과 공연 만들기가 대표 행과 공연 대표 행을 함께 넣고, 넘기기와 바꾸기가 한 트랜잭션에서 행을 옮긴다. 한 명을 넘지 않는 것은 부분 UNIQUE가 막는다(R2, R3). 둘 다 [정합성 점검 쿼리](#정합성-점검-쿼리)로 본다.
-- 공연 참여자 한 행은 역할 하나다. 한 계정이 한 공연에서 스태프와 아티스트를 함께 맡으면 행이 둘이다(UC-05, D10).
+- 공연 참여자 한 행은 역할 하나다. 한 계정이 한 공연에서 스태프와 아티스트를 함께 맡으면 행이 둘이다(UC-05, D10). 임원진의 스태프 역할은 행이 없어도 계산되므로 스태프 행은 부원에게만 새로 만든다(D48, R55).
 - `show_participants.club_id`는 공연을 연 동아리다. (`show_id`, `club_id`) 외래 키가 이 값을 공연과 맞추고, (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받는다. 공연 역할을 남긴 채 방출하면 이 외래 키가 막는다(R4).
-- `artists.account_id`는 그 프로필에 연결한 부원의 계정이다. 외부 게스트의 프로필은 비워 둔다. (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받고, 방출로 구성원 행이 지워지면 `account_id`만 비운다. UNIQUE(`club_id`, `account_id`)는 비운 값끼리 겹쳐도 통과하므로 연결한 계정만 한 프로필에 묶는다(R41).
+- `artists.account_id`는 그 프로필에 연결한 부원의 계정이다. 외부 아티스트의 프로필은 비워 둔다. (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받고, 방출로 구성원 행이 지워지면 `account_id`만 비운다. UNIQUE(`club_id`, `account_id`)는 비운 값끼리 겹쳐도 통과하므로 연결한 계정만 한 프로필에 묶는다(R41).
 - 가입 링크는 끄면 `disabled_at`을 적고 지우지 않는다. 새로 만들 때는 같은 트랜잭션에서 켜진 링크를 먼저 끈다(R40).
 - 이메일 인증은 코드를 비교하기 전에 조건부 UPDATE로 `attempt_count`를 하나 올린다. `verified_at IS NULL`이고 만료 전이며 `attempt_count`가 정한 횟수보다 작을 때만 올라가고, 행 잠금이 동시에 보낸 확인 요청을 한 번에 하나씩 세므로 시도는 다섯 번을 넘지 않는다(R5). 코드가 맞으면 `verified_at IS NULL`이고 만료 전일 때만 `secret_hash`를 인증 토큰의 해시로 바꾸고 `expires_at`을 30분 뒤로 옮긴다. 그래서 같은 코드도 한 번만 성공한다. 그 뒤로는 `verified_at`이 있고 만료 전인 행만 인증 토큰으로 받는다([API 설계](api.md#이메일-인증)).
 - 로그인은 이메일과 비밀번호로 한다. 비밀번호는 argon2id 해시만 저장한다. 공연 당일 메일이 늦어도 스태프가 로그인할 수 있어야 하기 때문이다. 로그인 상태는 해시만 저장하는 세션 토큰으로 유지한다([API 설계](api.md#운영진-로그인)).
 - 세션 한 행은 로그인 한 번이다. 세션 토큰의 SHA-256만 저장하므로 테이블이 새어도 토큰을 쓸 수 없다. 세션은 `last_used_at`에서 7일 뒤와 `expires_at`(로그인한 뒤 30일) 가운데 이른 때 끝난다. `last_used_at`은 한 시간에 한 번까지만 고친다. 로그아웃하면 그 행을 지우고, 같은 계정이 다시 로그인하면 끝난 세션을 지운다.
 - 계정은 이메일 인증에 성공한 뒤 만든다(UC-01). 그래서 계정에는 인증 여부를 나타내는 열이 없다.
 - `accounts.name`은 본명이다. 사진은 비워 둘 수 있고 계정 주인만 고친다(UC-31). 앞뒤 공백은 저장하기 전에 지운다.
-- 계획(#155, D26): 휴대전화 번호, 생년월일, 학교 소속(`school_id`, `department`, `admission_year`)을 더한다. `school_id`는 STAGE 관리자가 관리하는 학교 목록(#123)을 가리킨다. 학번은 입학연도 네 자리이고 학교가 주는 개인 학번은 받지 않는다. 어느 열이 필수인지와 보관 기간은 [개인정보 항목](../planning/README.md#개인정보-항목)을 따른다. 표시 이름, 한 줄 소개, 인스타그램 아이디 열은 두지 않는다(D15의 표시 이름을 D26이 없앴다).
+- 계획(#155, D26, D49): 문자로 인증한 휴대전화 번호, 생년월일, 학교 소속(`school_id`, `department`, `admission_year`)을 더한다. `school_id`는 STAGE 관리자가 관리하는 학교 목록(#123)을 가리킨다. 학번은 입학연도 네 자리이고 학교가 주는 개인 학번은 받지 않는다. 어느 열이 필수인지와 보관 기간은 [개인정보 항목](../planning/README.md#개인정보-항목)을 따른다. 표시 이름, 한 줄 소개, 인스타그램 아이디 열은 두지 않는다(D15의 표시 이름을 D26이 없앴다).
 - STAGE 관리자는 `stage_admins`에 행이 있는 계정이다. 서버에서 실행하는 명령(`admin:grant`, `admin:revoke`)이 행을 넣고 지운다. API에는 이 테이블을 바꾸는 경로가 없다(D14).
 - 동아리 등록 신청의 상태와 결정 열은 CHECK로 맞춘다. `PENDING`이면 `decided_by_account_id`, `decided_at`, `club_id`, `reject_reason`이 모두 비어 있다. `APPROVED`이면 `decided_by_account_id`, `decided_at`, `club_id`가 있고 `reject_reason`이 없다. `REJECTED`이면 `decided_by_account_id`, `decided_at`, `reject_reason`이 있고 `club_id`가 없다(R44).
 - 결정은 신청 행을 `FOR NO KEY UPDATE`로 잠근 뒤 `status = 'PENDING'`인지 보고, 조건부 UPDATE(`WHERE id = $1 AND status = 'PENDING'`)로 적는다. 승인은 같은 트랜잭션에서 `clubs`와 대표 `club_members` 행을 먼저 넣은 뒤 신청 행에 `club_id`를 적는다. 외래 키가 바로 검사되기 때문이다.
@@ -342,7 +344,7 @@ erDiagram
 
 - `ends_at`은 공연 종료 예정 시각이다(#152). 시작 예정 시각과 같거나 이르면 API가 400 `VALIDATION_FAILED`로 거부하고 CHECK가 한 번 더 막는다. 공연 진행 상태는 저장하지 않는다. 공개할 때 `ends_at`도 필요하다는 결정(정할 것 15)은 STUDIO 입력이 생긴 뒤 #167이 공개 조건 CHECK에 더한다([유스케이스 UC-40](../domain/use-cases.md#uc-40-공연-일정과-공연-진행-상태)).
 - `venue_location`은 공연 위치다(#163). 공연장 이름(`venue_name`), 오시는 길(`venue_guide`)과 따로 두고 공연 팸플릿의 "위치"에 보인다(D29). 공개 조건이 아니며 100자 제한은 API가 검사한다. 공용 공연장(#118)을 고른 공연에서 등록된 주소와 어떻게 합칠지는 #118에서 정한다.
-- `show_artists`는 공연과 아티스트 프로필을 직접 잇는다(#154). 외부 게스트도 그 동아리의 아티스트 프로필이므로 같은 테이블에 넣는다. 마이그레이션 0011이 지금의 출연에서 공연·아티스트 조합을 하나씩 옮겼다. 셋리스트는 #153에서 지울 때까지 출연에서 읽는다.
+- `show_artists`는 공연과 아티스트 프로필을 직접 잇는다(#154). 외부 아티스트도 그 동아리의 아티스트 프로필이므로 같은 테이블에 넣는다. 마이그레이션 0011이 지금의 출연에서 공연·아티스트 조합을 하나씩 옮겼다. 셋리스트는 #153에서 지울 때까지 출연에서 읽는다.
 - 라인업은 순서를 저장하지 않는다. 응답이 아티스트 이름 가나다 순으로 보인다(정할 것 28, R52). 마이그레이션 0013이 라인업 순서 `position`과 그 CHECK를 지웠다. 배정과 빼기는 공연 종료 판단(정할 것 16)을 위해 공연 행을 `FOR NO KEY UPDATE`로 잠근 뒤 쓴다.
 - 라인업과 출연자 페이지의 역할 표시(예: "보컬")는 `artists.tagline`이다(정할 것 19). 30자 제한은 API가 검사한다.
 - 아티스트 역할은 저장하지 않는다. 계정에 연결된 프로필(`artists.account_id`)이 `show_artists`에 있으면 그 계정이 가진다(R53, [ADR 0011](../adr/0011-artist-role-from-lineup.md)). `show_participants`의 `ARTIST` 행은 #153에서 지울 때까지 함께 센다.
@@ -479,13 +481,13 @@ erDiagram
 
 ~~~mermaid
 erDiagram
-  shows ||--o{ gates : "입구"
+  shows ||--o{ gates : "입구(정리 대상)"
   tickets ||--o| check_ins : "입장 기록"
-  gates ||--o{ check_ins : "입장한 입구"
+  gates ||--o{ check_ins : "입장한 입구(정리 대상)"
   tickets ||--o{ manual_entries : "수동 입장"
-  gates ||--o{ manual_entries : "책임자의 입구"
+  gates ||--o{ manual_entries : "기록한 입구(정리 대상)"
   accounts ||--o{ check_ins : "검표한 계정"
-  accounts ||--o{ manual_entries : "책임자"
+  accounts ||--o{ manual_entries : "기록한 스태프"
   shows ||--o{ visit_referrals : "방문 유입"
   artists ||--o{ visit_referrals : "출연자"
 
@@ -510,7 +512,7 @@ erDiagram
     uuid ticket_id FK
     timestamptz entered_at "들여보낸 시각"
     manual_entry_result result
-    uuid recorded_by_account_id FK "책임자"
+    uuid recorded_by_account_id FK "기록한 스태프"
     timestamptz recorded_at
   }
   outbox_events {
@@ -553,9 +555,9 @@ erDiagram
 | `outbox_events` | CHECK((`status = 'PENDING'`) = (`payload IS NOT NULL`)), CHECK((`status = 'PENDING'`) = (`processed_at IS NULL`)), CHECK(`attempt_count >= 0`) | R36 |
 | `visit_referrals` | 이메일, IP, 기기 식별자, 시각 열을 두지 않는다 | R37 |
 
-- 입장 기록의 기본 키가 티켓이므로 티켓 하나에 입장 기록은 하나다(R32). 검표, 현장 발급, 수동 입장 대조가 모두 이 테이블에 쓰고 `method`로 나눈다. 입구별 입장 현황과 현장 발급 집계가 이 열을 센다.
-- 복합 외래 키가 입장 기록의 티켓과 입구를 같은 공연으로 맞춘다. 다른 공연의 티켓으로 입장 기록을 만들 수 없다.
-- 입구는 공연 대표나 임원진이 공연 전에 만들고, 스태프는 검표할 때 입구를 고르기만 한다([API 설계](api.md#정한-것)).
+- 입장 기록의 기본 키가 티켓이므로 티켓 하나에 입장 기록은 하나다(R32). 검표, 현장 발급, 수동 입장 대조가 모두 이 테이블에 쓰고 `method`로 나눈다. 유형별 입장 현황과 현장 발급 집계가 이 열과 티켓 유형을 센다.
+- 복합 외래 키가 입장 기록의 티켓을 같은 공연으로 맞춘다. 다른 공연의 티켓으로 입장 기록을 만들 수 없다.
+- 입구는 두지 않는다(D47). 지금 스키마의 `gates`와 `gate_id` 열, 그 복합 외래 키와 `check_ins(show_id, gate_id)` 인덱스는 #188에서 지우고 인덱스는 `check_ins(show_id)`로 바꾼다([ADR 0012](../adr/0012-check-in-without-gates.md)).
 - 수동 입장은 연결이 돌아온 뒤 책임자가 입력한 기록이고, 대조한 결과를 `result`에 남긴다. `CHECKED_IN`이면 같은 트랜잭션에서 티켓을 입장 완료로 바꾸고 `method = 'MANUAL'`인 입장 기록을 넣는다. 이미 입장 완료이거나 취소된 티켓은 바꾸지 않고 `ALREADY_CHECKED_IN`이나 `CANCELED`로 표시한다(R34).
 - 책임자가 종이에 무엇을 적을지는 리허설에서 정한다(UC-19). 대조하려면 티켓을 찾아야 하므로 `ticket_id`는 비울 수 없다.
 - 알림 작업자는 `status = 'PENDING' AND next_attempt_at <= statement_timestamp()`인 이벤트 가운데 보낼 수 있는 종류를 한 번에 하나씩 `FOR UPDATE SKIP LOCKED`로 가져온다. 메일을 보내는 동안 행 잠금을 쥐고, 보낸 뒤 `status = 'PENDING'`일 때만 `SENT`로 바꾼다(R36). 작업자가 아직 보내지 못하는 종류(#40 전의 `TICKET_ISSUED`)는 `PENDING`으로 남는다.
@@ -668,7 +670,7 @@ erDiagram
 | `segments`의 상태·시각 CHECK (정리 대상) | 시작 기록이 없는 공연 중 무대, 종료가 시작보다 이른 완료 무대 |
 | `tickets`의 유형별 CHECK | 인증 이메일이 없어 R28을 비켜 가는 예매 티켓, 이메일이 있는 현장 입장 티켓, 초대 링크가 없는 초대권 |
 | `invite_links`의 유형 CHECK | 출연자가 없는 출연자 초대 링크, 일반 예매 유형의 초대 링크 |
-| 같은 공연을 맞추는 복합 외래 키 | 다른 동아리의 구성원에게 준 공연 역할, 다른 공연의 티켓이나 입구로 쓴 입장 기록, 다른 공연이나 유형의 초대 링크로 발급한 티켓 |
+| 같은 공연을 맞추는 복합 외래 키 | 다른 동아리의 구성원에게 준 공연 역할, 다른 공연의 티켓으로 쓴 입장 기록, 다른 공연이나 유형의 초대 링크로 발급한 티켓 |
 | 같은 계정을 맞추는 이전 신청 외래 키 | 다른 계정의 반려된 신청을 바탕으로 낸 다시 신청 |
 | 이메일 소문자 CHECK | 대소문자만 바꿔 R1, R28을 비켜 가는 일 |
 | `outbox_events`의 상태 CHECK | 처리를 마친 뒤에도 남은 메일 내용 |
@@ -693,7 +695,7 @@ erDiagram
 
 | 테이블 | 열 | 누구의 정보 | 다루는 방법 |
 | --- | --- | --- | --- |
-| `accounts` | `email`, `name`, `photo_key`, `password_hash`. 계획(#155): `phone`, `birth_date`, `school_id`, `department`, `admission_year` | 계정 주인(관객, 대표, 임원진, 부원, STAGE 관리자) | 관객 API에 넣지 않는다. 휴대전화 번호와 생년월일은 본인 응답에만, 학교 소속은 같은 동아리 구성원의 운영 응답에만 담는다(R51). 로그에 남기지 않는다. 비밀번호는 해시만 저장한다. 목적과 보관 기간은 [개인정보 항목](../planning/README.md#개인정보-항목)을 따른다 |
+| `accounts` | `email`, `name`, `photo_key`, `password_hash`. 계획(#155): `phone`, `birth_date`, `school_id`, `department`, `admission_year` | 계정 주인(관객, 대표, 임원진, 부원, STAGE 관리자) | 관객 API에 넣지 않는다. 생년월일은 본인 응답에만, 휴대전화 번호는 본인 응답과 그 계정이 티켓을 가진 공연의 예매 명단에만, 학교 소속은 같은 동아리 구성원의 운영 응답에만 담는다(R51). 로그에 남기지 않는다. 비밀번호는 해시만 저장한다. 목적과 보관 기간은 [개인정보 항목](../planning/README.md#개인정보-항목)을 따른다 |
 | `club_applications` | `school_email`, `note`, `president_post_link`, `account_id` | 신청자 | 신청자 본인의 운영 API와 관리자 API에만 쓴다. 동아리 응답과 관객 API에 넣지 않는다 |
 | `account_sessions` | `token_hash` | 대표, 임원진, 부원 | 세션 토큰은 해시만 저장한다. 끝난 세션은 다음 로그인 때 지운다 |
 | `email_verifications` | `email` | 계정을 만드는 사람, 동아리 등록 신청자, 관객 | 응답에 넣지 않는다. 인증 비밀값은 해시만 저장한다 |
@@ -717,7 +719,7 @@ erDiagram
 | `show_artists` | 복사한다 | 같은 아티스트와 순서 |
 | `inventories`, `ticket_allocations` | 복사한다 | 정원과 배정량만. `valid_count`는 0, `booking_opens_at`은 비운다 |
 | `invite_quotas` | 복사한다 | 그대로 |
-| `gates` | 복사한다 | 새 식별자 |
+| `gates` (정리 대상) | 복사하지 않는다 | 입구를 두지 않는다(D47) |
 | `show_participants` | 복사하지 않는다 | 복제한 대표가 공연 대표를 정한다(UC-04) |
 | `tickets`, `idempotency_keys` | 복사하지 않는다 | 관객 명단과 예매 기록 |
 | `invite_links` | 복사하지 않는다 | — |
