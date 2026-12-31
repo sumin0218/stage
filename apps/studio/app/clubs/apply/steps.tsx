@@ -2,11 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useActionState, useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useActionState, useId, type InputHTMLAttributes } from "react";
 import type { MyClubApplication } from "../../../lib/api";
 import type { FormState } from "../../../lib/messages";
 import { AccountIntro, AccountSteps } from "../../account-frame";
-import { CodeCells, Notice, Submit } from "../../ui/form";
+import { CodeCells, Labeled, Notice, Submit } from "../../ui/form";
 import {
   confirmSchoolCode,
   reapplyApplication,
@@ -21,28 +21,6 @@ const stepNames = ["학교 메일", "인증 코드", "신청 내용"];
 
 export function ApplySteps({ current }: { current: number }) {
   return <AccountSteps current={current} names={stepNames} label="동아리 등록 신청 단계" />;
-}
-
-// A label with its field under it, then its hint, as in the mockup. The hint is outside the label so
-// it describes the field instead of becoming part of its name.
-function Labeled({ label, hint, error, children }: {
-  label: string;
-  hint?: string;
-  error?: string;
-  children: (described: string | undefined) => ReactNode;
-}) {
-  const id = useId();
-  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
-  return (
-    <>
-      <label className="s-label" data-hinted={hint ? true : undefined}>
-        {label}
-        {children(described)}
-      </label>
-      {hint && <small id={`${id}-hint`} className="s-field-hint">{hint}</small>}
-      {error && <span id={`${id}-error`} className="s-field-error">{error}</span>}
-    </>
-  );
 }
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & { label: string; name: string; hint?: string; error?: string };

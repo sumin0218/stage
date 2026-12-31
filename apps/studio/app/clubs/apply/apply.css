@@ -16,22 +16,12 @@
   flex: none;
 }
 
-/* Fields: a hint under the field sits where the label's bottom margin was. */
-.s-apply .s-label[data-hinted="true"] {
-  margin-bottom: 0;
-}
-.s-field-hint,
+/* Notes under the fields (the field hint itself is in studio.css) */
 .s-field-tip,
 .s-field-privacy {
   display: block;
   font-weight: 500;
   letter-spacing: -0.1px;
-}
-.s-field-hint {
-  margin: 7px 0 8px;
-  color: var(--s-hint);
-  font-size: 13px;
-  line-height: 20.15px;
 }
 /* What the two links are for, under both */
 .s-field-tip {
@@ -43,42 +33,6 @@
   color: var(--s-hint);
   font-size: 13px;
   line-height: 18.85px;
-}
-.s-app.s-apply :is(textarea, select).s-input {
-  display: block;
-  width: 100%;
-  min-height: 0;
-  margin-top: 7px;
-  border: 1px solid var(--s-line);
-  border-radius: 12px;
-  background: var(--s-field);
-  color: var(--s-text);
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 520;
-  letter-spacing: -0.4px;
-  color-scheme: dark;
-  box-shadow: none;
-  box-sizing: border-box;
-}
-.s-app.s-apply textarea.s-input {
-  height: 100px;
-  padding: 13px;
-  line-height: 21.75px;
-  resize: vertical;
-}
-.s-app.s-apply select.s-input {
-  height: 49px;
-  padding: 0 13px;
-  line-height: normal;
-}
-.s-app.s-apply select.s-input:disabled {
-  opacity: 1;
-  color: var(--s-quiet);
-  cursor: default;
-}
-.s-app.s-apply textarea.s-input[aria-invalid="true"] {
-  border-color: var(--s-error);
 }
 
 /* The pair column: the form (S094) and the fix (S096) */
