@@ -11,15 +11,23 @@ import type { ClubApplicationRow } from './club-application.repository.js';
 import { ClubApplicationService } from './club-application.service.js';
 import type { ClubRow } from './club.repository.js';
 import { ClubService } from './club.service.js';
+import { isInstagramProfile } from './domain/club-application.js';
 
-// Checked as text first so the stored link starts with https:// exactly (club_applications_official_link_check,
-// club_applications_president_post_link_check).
+// Checked as text first so the stored link starts with https:// exactly (club_applications_homepage_url_check,
+// club_applications_instagram_url_check, club_applications_president_post_link_check).
 const httpsLink = z.string().regex(/^https:\/\//).pipe(z.url({ protocol: /^https$/ }));
 const applicationName = z.string().trim().min(1).max(50);
 // An empty description is stored as none.
 const applicationDescription = z.string().max(1000).trim().transform((value) => value || null);
 const schoolName = z.string().trim().min(1).max(50);
-const officialLink = z.string().trim().max(500).pipe(httpsLink);
+// D51: both addresses are required. The Instagram one is the club's profile page.
+const homepageUrl = z.string().trim().max(500).pipe(httpsLink);
+const instagramUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .pipe(httpsLink)
+  .refine(isInstagramProfile, { message: 'https://instagram.com/계정 형식의 인스타그램 계정 주소를 적어 주세요.' });
 // Optional (#145): an empty link is stored as none.
 const presidentPostLink = z.string().trim().max(500).transform((value) => value || null).pipe(httpsLink.nullable());
 const applicationNote = z.string().trim().min(1).max(1000);
@@ -30,7 +38,8 @@ const clubApplicationRequest = z.object({
   name: applicationName,
   description: applicationDescription.optional().transform((value) => value ?? null),
   schoolName,
-  officialLink,
+  homepageUrl,
+  instagramUrl,
   presidentPostLink: presidentPostLink.optional().transform((value) => value ?? null),
   note: applicationNote,
   schoolVerificationToken,
@@ -42,7 +51,8 @@ const clubReapplyRequest = z.object({
   name: applicationName.optional(),
   description: applicationDescription.nullable().optional(),
   schoolName: schoolName.optional(),
-  officialLink: officialLink.optional(),
+  homepageUrl: homepageUrl.optional(),
+  instagramUrl: instagramUrl.optional(),
   presidentPostLink: presidentPostLink.nullable().optional(),
   note: applicationNote.optional(),
   schoolVerificationToken: schoolVerificationToken.optional(),
@@ -315,7 +325,7 @@ export class ClubJoinStudioController {
 // The applicant's own view and the base of the admin view. The school email and the note appear
 // only here and in the admin API (ADR 0008).
 export function myApplicationResponse(application: ClubApplicationRow) {
-  const { applicationId, slug, name, description, schoolName, schoolEmail, officialLink, presidentPostLink, note, status } =
+  const { applicationId, slug, name, description, schoolName, schoolEmail, homepageUrl, instagramUrl, presidentPostLink, note, status } =
     application;
   return {
     applicationId,
@@ -324,7 +334,8 @@ export function myApplicationResponse(application: ClubApplicationRow) {
     description,
     schoolName,
     schoolEmail,
-    officialLink,
+    homepageUrl,
+    instagramUrl,
     presidentPostLink,
     note,
     previousApplicationId: application.previousApplicationId,

@@ -170,13 +170,12 @@ export class MembershipRepository {
     return row;
   }
 
-  // Every role in the show with the holder's real name and email, one row per role.
+  // Every role stored in the show, one row per role.
   participantRoles(showId: string): Promise<ParticipantRole[]> {
     return this.transactions
       .executor()
-      .select({ accountId: showParticipants.accountId, email: accounts.email, name: accounts.name, role: showParticipants.role })
+      .select({ accountId: showParticipants.accountId, role: showParticipants.role })
       .from(showParticipants)
-      .innerJoin(accounts, eq(accounts.id, showParticipants.accountId))
       .where(eq(showParticipants.showId, showId));
   }
 

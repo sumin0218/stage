@@ -131,10 +131,15 @@ export function ApplicationStep({ email }: { email: string }) {
             defaultValue={state.values?.schoolName} error={state.fields?.schoolName}
           />
           <Field
-            label="공식 SNS 링크" name="officialLink" type="url" required maxLength={500}
-            autoCapitalize="none" spellCheck={false} placeholder="https://instagram.com/..."
-            hint="동아리 공식 인스타그램이나 홈페이지 주소예요. 신청한 분이 대표로 나와 있는 곳이면 더 빨리 확인할 수 있어요."
-            defaultValue={state.values?.officialLink} error={state.fields?.officialLink}
+            label="홈페이지 주소" name="homepageUrl" type="url" required maxLength={500}
+            autoCapitalize="none" spellCheck={false} placeholder="https://"
+            defaultValue={state.values?.homepageUrl} error={state.fields?.homepageUrl}
+          />
+          <Field
+            label="인스타그램 주소" name="instagramUrl" type="url" required maxLength={500}
+            autoCapitalize="none" spellCheck={false} placeholder="https://instagram.com/"
+            hint="관리자가 학교 메일과 함께 이 두 곳에서 동아리와 신청자의 직책을 확인해요. 승인되면 동아리 홈에 링크로 보여요."
+            defaultValue={state.values?.instagramUrl} error={state.fields?.instagramUrl}
           />
           <TextArea
             label="신청 메모" name="note" required maxLength={1000} rows={3}

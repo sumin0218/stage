@@ -65,13 +65,23 @@ export class ClubApplicationService {
           : await this.auth.useSchoolVerification(schoolVerificationToken);
       const kept = <K extends keyof ApplicationValues>(key: K) =>
         changes[key] === undefined ? previous[key] : (changes[key] as ApplicationValues[K]);
+      // An application filed before D51 has one of the two addresses; filing it again needs both.
+      const homepageUrl = kept('homepageUrl');
+      const instagramUrl = kept('instagramUrl');
+      if (homepageUrl === null || instagramUrl === null) {
+        const missing = Object.entries({ homepageUrl, instagramUrl }).filter(([, value]) => value === null);
+        throw new AppError('VALIDATION_FAILED', {
+          errors: missing.map(([field]) => ({ field, message: '다시 신청하려면 이 주소를 적어 주세요.' })),
+        });
+      }
       return this.file({
         accountId,
         slug: kept('slug'),
         name: kept('name'),
         description: kept('description'),
         schoolName: kept('schoolName'),
-        officialLink: kept('officialLink'),
+        homepageUrl,
+        instagramUrl,
         presidentPostLink: kept('presidentPostLink'),
         note: kept('note'),
         schoolEmail,
@@ -112,8 +122,8 @@ export class ClubApplicationService {
   // was taken meanwhile, nothing changes and the application stays pending for the admin to reject.
   approve(adminId: string, applicationId: string): Promise<AdminClubApplication> {
     return this.decide(applicationId, async (application) => {
-      const { slug, name, description } = application;
-      const club = await this.clubs.create({ slug, name, description });
+      const { slug, name, description, homepageUrl, instagramUrl } = application;
+      const club = await this.clubs.create({ slug, name, description, homepageUrl, instagramUrl });
       if (!club) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
       await this.auth.addFirstPresident(club.clubId, application.accountId);
       return this.applications.approve(applicationId, adminId, club.clubId);

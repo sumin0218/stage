@@ -37,6 +37,9 @@ function participantFailure(showId: string, result: Failure): FormState {
       return { error: "이 일을 할 권한이 없어요. 그 사이 역할이 바뀌었을 수 있어요." };
     case "NOT_FOUND":
       return { error: "공연을 찾을 수 없어요." };
+    case "OFFICER_IS_STAFF":
+      redraw(showId);
+      return { error: "임원진은 모든 공연의 스태프라 해제할 수 없어요. 그 사이 임원진이 되었을 수 있어요." };
     case "NOT_CLUB_MEMBER":
       redraw(showId);
       return {

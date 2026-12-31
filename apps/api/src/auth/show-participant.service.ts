@@ -3,8 +3,8 @@ import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { ClubMembershipService } from './club-membership.service.js';
 import { isOfficer } from './domain/club-roles.js';
-import { participantsOf, type Participant, type ParticipantRoleName } from './domain/show-roles.js';
-import { MembershipRepository } from './membership.repository.js';
+import { participantsOf, staffChangeFor, type Participant, type ParticipantRoleName } from './domain/show-roles.js';
+import { MembershipRepository, type ClubRole } from './membership.repository.js';
 
 // UC-05: the show lead and show participants. auth takes these requests because show roles live here
 // (docs/architecture/contexts.md, 유스케이스 배정); the club that runs the show comes from its lead row.
@@ -28,7 +28,7 @@ export class ShowParticipantService {
     return this.transactions.run(async () => {
       const { clubId } = await this.showOf(showId);
       if (!isOfficer(await this.memberships.roleIn(clubId, actorId))) throw new AppError('FORBIDDEN');
-      return this.participants(showId);
+      return this.participants(showId, clubId);
     });
   }
 
@@ -45,34 +45,44 @@ export class ShowParticipantService {
         await this.memberships.deleteShowRole(showId, leadId, 'LEAD');
         await this.memberships.insertShowRole(showId, clubId, accountId, 'LEAD');
       }
-      return this.participants(showId);
+      return this.participants(showId, clubId);
     });
   }
 
   // OFFICER. Giving a role the member holds already changes nothing (D10: staff and artist may go together).
+  // An officer holds the staff role in every show already, so giving it stores no row (R55). The
+  // target's club role is read under the member lock, so a naming or taking back of officers at the
+  // same time runs before or after this one.
   grant(showId: string, actorId: string, accountId: string, role: ParticipantRoleName): Promise<void> {
     return this.transactions.run(async () => {
       const { clubId } = await this.showOf(showId);
       await this.clubMembers.lockAs(clubId, actorId, 'OFFICER');
-      await this.requireMember(clubId, accountId);
+      const clubRole = await this.requireMember(clubId, accountId);
+      if (role === 'STAFF' && staffChangeFor(clubRole, 'GRANT') === 'NOTHING') return;
       await this.memberships.insertShowRole(showId, clubId, accountId, role);
     });
   }
 
   // OFFICER. Taking back a role the account does not hold changes nothing. The next request of that
-  // account reads its roles again and is refused (docs/architecture/api.md, 공연별 권한).
+  // account reads its roles again and is refused (docs/architecture/api.md, 공연별 권한). An officer's
+  // staff role is not taken back (R55): OFFICER_IS_STAFF, read under the member lock like grant.
   remove(showId: string, actorId: string, accountId: string, role: ParticipantRoleName): Promise<void> {
     return this.transactions.run(async () => {
       const { clubId } = await this.showOf(showId);
       await this.clubMembers.lockAs(clubId, actorId, 'OFFICER');
+      if (role === 'STAFF' && staffChangeFor(await this.memberships.roleIn(clubId, accountId), 'REMOVE') === 'OFFICER_IS_STAFF') {
+        throw new AppError('OFFICER_IS_STAFF');
+      }
       await this.memberships.deleteShowRole(showId, accountId, role);
     });
   }
 
   // UC-04 step 3: the lead the president named must be a member of the club (R4). Called under the
   // member lock that making a show takes.
-  async requireMember(clubId: string, accountId: string): Promise<void> {
-    if (!(await this.memberships.roleIn(clubId, accountId))) throw new AppError('NOT_CLUB_MEMBER');
+  async requireMember(clubId: string, accountId: string): Promise<ClubRole> {
+    const role = await this.memberships.roleIn(clubId, accountId);
+    if (!role) throw new AppError('NOT_CLUB_MEMBER');
+    return role;
   }
 
   private async showOf(showId: string): Promise<{ clubId: string; leadId: string }> {
@@ -81,7 +91,9 @@ export class ShowParticipantService {
     return show;
   }
 
-  private async participants(showId: string): Promise<Participant[]> {
-    return participantsOf(await this.memberships.participantRoles(showId));
+  // Stored roles and the club's members, so every officer appears as staff (R55).
+  private async participants(showId: string, clubId: string): Promise<Participant[]> {
+    const [stored, members] = await Promise.all([this.memberships.participantRoles(showId), this.memberships.members(clubId)]);
+    return participantsOf(stored, members);
   }
 }

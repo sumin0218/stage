@@ -138,7 +138,7 @@ test('UC-29: an officer makes a join link, an account joins as a member, and the
     const preview = await lookup(newcomer, made.token);
     assert.equal(preview.statusCode, 200, preview.body);
     assert.deepEqual(preview.json(), {
-      club: { clubId: club.clubId, slug: club.slug, name: '랩인', description: null, createdAt: (preview.json() as { club: { createdAt: string } }).club.createdAt },
+      club: { clubId: club.clubId, slug: club.slug, name: '랩인', description: null, homepageUrl: null, instagramUrl: null, createdAt: (preview.json() as { club: { createdAt: string } }).club.createdAt },
       role: null,
     });
     const joined = await join(newcomer, made.token);

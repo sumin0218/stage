@@ -12,10 +12,18 @@ export const clubs = pgTable(
     slug: text().notNull(),
     name: text().notNull(),
     description: text(),
+    // Copied from the approved application (D51). Clubs approved before migration 0014 may lack one.
+    homepageUrl: text(),
+    instagramUrl: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [unique('clubs_slug_key').on(t.slug), slugCheck('clubs_slug_check', t.slug)],
+  (t) => [
+    unique('clubs_slug_key').on(t.slug),
+    slugCheck('clubs_slug_check', t.slug),
+    check('clubs_homepage_url_check', sql`${t.homepageUrl} LIKE 'https://%'`),
+    check('clubs_instagram_url_check', sql`${t.instagramUrl} LIKE 'https://%'`),
+  ],
 );
 
 // A request to register a club, decided once by a STAGE admin (UC-30, R42–R44). Approving makes the
@@ -31,7 +39,10 @@ export const clubApplications = pgTable(
     description: text(),
     schoolName: text().notNull(),
     schoolEmail: text().notNull(),
-    officialLink: text().notNull(),
+    // Both required for a new application (D51). An application filed before migration 0014 had one
+    // official link, moved to the column its host fits, so it may lack the other.
+    homepageUrl: text(),
+    instagramUrl: text(),
     presidentPostLink: text(),
     note: text().notNull(),
     previousApplicationId: uuid(),
@@ -74,7 +85,8 @@ export const clubApplications = pgTable(
       'club_applications_school_email_check',
       sql`${t.schoolEmail} = lower(${t.schoolEmail}) AND ${t.schoolEmail} LIKE '%_@%_.ac.kr'`,
     ),
-    check('club_applications_official_link_check', sql`${t.officialLink} LIKE 'https://%'`),
+    check('club_applications_homepage_url_check', sql`${t.homepageUrl} LIKE 'https://%'`),
+    check('club_applications_instagram_url_check', sql`${t.instagramUrl} LIKE 'https://%'`),
     check('club_applications_president_post_link_check', sql`${t.presidentPostLink} LIKE 'https://%'`),
     index('club_applications_status_created_at_idx').on(t.status, t.createdAt),
     index('club_applications_account_id_idx').on(t.accountId),

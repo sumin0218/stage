@@ -1,19 +1,4 @@
-<p align="center">
-  <img src="docs/assets/stage/logo.png" alt="STAGE 로고" width="180" />
-</p>
-
-<h1 align="center">STAGE</h1>
-
-<p align="center"><strong>대학 공연을 여는 사람과 보러 가는 사람을 잇는 웹 서비스</strong></p>
-
-## Product Deck
-
-<details open>
-<summary>STAGE 제품 소개</summary>
-
 <img src="docs/assets/stage/stage-showcase.webp" alt="STAGE 제품 소개. 흩어진 대학 공연 정보와 예매를 하나의 팸플릿으로 연결합니다. 관객은 LIVE에서 공연을 찾고 예매하며 QR로 입장합니다. 동아리 운영진은 STUDIO에서 공연을 준비하고 공개해 예매와 입장을 관리합니다." width="100%" />
-
-</details>
 
 덱의 화면은 **STAGE-All-v6 시안**에서 캡처했습니다. 실제 구현 현황은 [GitHub 이슈](https://github.com/sumin0218/stage/issues)에서 확인할 수 있습니다.
 

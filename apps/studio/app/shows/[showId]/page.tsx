@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { callApi, type Me, type StudioShow } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { formatShowTime, toLocalInput } from "../../../lib/datetime";
-import { clubRoles, showRoles, ticketingModes } from "../../../lib/labels";
+import { clubRoles, rolesToName, showRoles, ticketingModes } from "../../../lib/labels";
 import { isOfficer } from "../../../lib/roles";
 import { LogoutButton } from "../../logout-button";
 import { Crumbs, Shell } from "../../shell";
@@ -49,6 +49,7 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
   const data = show.data;
   const roles = me.ok ? (me.data.shows.find((mine) => mine.showId === data.showId)?.roles ?? []) : [];
   const club = me.ok ? me.data.clubs.find((mine) => mine.clubId === data.clubId) : undefined;
+  const named = rolesToName(roles, club?.role);
   const officer = isOfficer(club?.role);
   const liveOrigin = process.env.STAGE_LIVE_URL ??
     (process.env.NODE_ENV === "development" ? "http://localhost:3000" : undefined);
@@ -109,9 +110,9 @@ export default async function ShowPage({ params }: { params: Promise<{ showId: s
             <span>{club?.name ?? ""}</span>
             <span className="tags">
               <span className="sr-only">내 역할: </span>
-              {roles.length === 0 && club
+              {named.length === 0 && club
                 ? <span className="tag">{clubRoles[club.role]}</span>
-                : roles.map((role) => <span key={role} className="tag">{showRoles[role]}</span>)}
+                : named.map((role) => <span key={role} className="tag">{showRoles[role]}</span>)}
             </span>
           </div>
         </div>

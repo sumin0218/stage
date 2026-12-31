@@ -394,7 +394,7 @@ export interface paths {
         };
         /**
          * 내 계정, 동아리, 역할이 있는 공연
-         * @description 공연 역할이 있는 공연과 임원진인 동아리의 공연을 담는다. 그 밖의 공연은 없다(UC-01).
+         * @description 공연 역할이 있는 공연과 임원진인 동아리의 공연을 담는다. 임원진은 그 동아리 모든 공연의 스태프다(D48, R55). 그 밖의 공연은 없다(UC-01).
          */
         get: operations["getMe"];
         put?: never;
@@ -479,6 +479,7 @@ export interface paths {
         /**
          * 공연 참여자 목록
          * @description 공연 대표를 먼저, 그다음 본명 순으로 담는다. 한 계정의 공연 역할은 LEAD, STAFF, ARTIST 순이다(UC-05).
+         *     그 동아리 임원진은 저장된 역할이 없어도 STAFF로 담는다(D48, R55). clubRole로 임원진과 스태프로 더한 부원을 나눈다.
          *     여기의 ARTIST는 저장한 아티스트 역할(정리 대상, #153)만이다. 라인업에서 계산하는 아티스트 역할은
          *     공연 아티스트 목록(GET /studio/shows/{showId}/artists)의 연결된 계정으로 본다(정할 것 18).
          */
@@ -522,7 +523,8 @@ export interface paths {
         get?: never;
         /**
          * 스태프 역할 주기
-         * @description 그 동아리 구성원에게만 준다. 이미 있는 역할이면 그대로 둔다(UC-05, R4, D10).
+         * @description 그 동아리 구성원에게만 준다. 이미 있는 역할이면 그대로 둔다(UC-05, R4, D10). 임원진은 모든 공연의 스태프라
+         *     STAFF를 주면 저장하지 않고 204다(D48, R55).
          *     role이 ARTIST인 요청은 정리 대상이다(#153). 아티스트 역할은 공연 아티스트 배정에서 계산하므로(정할 것 18)
          *     화면은 이 경로로 아티스트 역할을 주지 않는다. 지금은 받은 ARTIST 행도 아티스트 역할로 센다.
          */
@@ -531,6 +533,7 @@ export interface paths {
         /**
          * 스태프 역할 해제
          * @description 없는 역할이면 그대로 둔다. 해제한 다음 요청부터 그 역할의 운영 경로가 막힌다(UC-05).
+         *     임원진의 STAFF는 빼지 못한다(OFFICER_IS_STAFF, D48, R55). 임원진에서 해제된 뒤에 뺀다.
          */
         delete: operations["removeShowRole"];
         options?: never;
@@ -1038,7 +1041,7 @@ export interface paths {
         /**
          * 공연 아티스트 목록(라인업)
          * @description 공연에 배정한 아티스트 프로필을 이름 가나다 순으로 담는다. 같은 이름이면 주소 이름 순이다. 라인업은 따로 순서를
-         *     두지 않는다(정할 것 28, D33). 외부 게스트도 담는다(D27, R50). 연결된 부원 계정은 이 공연의 아티스트 역할을
+         *     두지 않는다(정할 것 28, D33). 외부 아티스트도 담는다(D27, R50). 연결된 부원 계정은 이 공연의 아티스트 역할을
          *     가진다(정할 것 18). 공연 페이지의 performers와 같은 순서다. 나눠 받지 않고 라인업 전체를 한 번에 담는다.
          */
         get: operations["listShowArtists"];
@@ -1060,7 +1063,7 @@ export interface paths {
         get?: never;
         /**
          * 공연 아티스트 배정
-         * @description 공연을 연 동아리의 아티스트 프로필을 라인업에 넣는다. 외부 게스트도 동아리 가입 없이 넣는다(D27).
+         * @description 공연을 연 동아리의 아티스트 프로필을 라인업에 넣는다. 외부 아티스트도 동아리 가입 없이 넣는다(D27).
          *     이미 라인업에 있으면 그대로 둔다. 다른 동아리의 아티스트와 없는 아티스트는 404다(R50).
          *     연결된 부원은 다음 요청부터 이 공연의 아티스트 역할을 가진다(정할 것 18). 공연이 끝나면 409
          *     INVALID_SHOW_STATUS다(정할 것 16).
@@ -1381,7 +1384,7 @@ export interface paths {
         };
         /**
          * 예매 명단
-         * @description 발급 순서로 나눠 준다. 인증 이메일은 이 응답에만 담는다(UC-11).
+         * @description 발급 순서로 나눠 준다. 인증 이메일은 이 응답에만 담는다(UC-11). 공연 대표와 스태프(임원진 포함)가 본다(D50). 표 화면에 맞춘 응답은
          */
         get: operations["listTickets"];
         put?: never;
@@ -1412,27 +1415,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/studio/shows/{showId}/gates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 입구 목록 */
-        get: operations["listGates"];
-        put?: never;
-        /**
-         * 입구 만들기
-         * @description 공연 대표가 공연 전에 입구를 나눠 둔다. 스태프는 입구를 고르기만 한다.
-         */
-        post: operations["createGate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/studio/shows/{showId}/check-ins": {
         parameters: {
             query?: never;
@@ -1444,7 +1426,7 @@ export interface paths {
         put?: never;
         /**
          * QR 검표
-         * @description 발급 상태인 이 공연의 티켓을 입장 완료로 바꾸고 입장 기록을 남긴다. 두 입구에서 같은 QR을 읽어도 하나만 승인한다.
+         * @description 발급 상태인 이 공연의 티켓을 입장 완료로 바꾸고 입장 기록을 남긴다. 두 스태프가 같은 QR을 함께 읽어도 하나만 승인한다.
          *     입장 완료면 ALREADY_CHECKED_IN과 첫 입장 시각을 돌려준다(UC-17, D3, R29, R32, R33). 목표 응답 시간은 P95 300ms다(Q5).
          */
         post: operations["checkInTicket"];
@@ -1465,7 +1447,7 @@ export interface paths {
         put?: never;
         /**
          * 현장 발급
-         * @description 현장 입장 티켓 한 장을 입장 완료로 발급하고 그 입구의 입장 기록을 남긴다. 관객 이메일은 받지 않는다(UC-18, D4).
+         * @description 현장 입장 티켓 한 장을 입장 완료로 발급하고 입장 기록을 남긴다. 관객 이메일은 받지 않는다(UC-18, D4).
          *     같은 요청 키로 다시 보내면 처음 발급한 티켓을 200으로 돌려준다(R31).
          */
         post: operations["issueWalkIn"];
@@ -1526,7 +1508,7 @@ export interface paths {
         };
         /**
          * 입장 현황
-         * @description 입구별·전체 입장 수와 현장 입장 잔량이다(UC-12).
+         * @description 전체와 티켓 유형별 입장 수, 현장 입장 잔량이다. 입구별로 나누지 않는다(UC-12, D47).
          */
         get: operations["getEntryStatus"];
         put?: never;
@@ -1553,7 +1535,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1608,8 +1590,6 @@ export interface components {
              * @description ALREADY_CHECKED_IN. 첫 입장 시각
              */
             checkedInAt?: string;
-            /** @description ALREADY_CHECKED_IN. 첫 입장 입구 */
-            gateName?: string;
             /** @description CUE_SHEET_VERSION_CONFLICT(큐시트 저장). 최신 큐시트 */
             cueSheet?: components["schemas"]["StudioCueSheet"];
             /** @description 진행 명령의 충돌. 최신 진행 상태 */
@@ -2010,7 +1990,7 @@ export interface components {
             venueName: string | null;
             /** @description 포인트 컬러. 공연 카드의 색을 정한다 */
             accentColor: (string & components["schemas"]["AccentColor"]) | null;
-            /** @description 이 공연에서 받은 공연 역할. 임원진인 동아리의 공연에서 역할이 없으면 비어 있다 */
+            /** @description 이 공연의 공연 역할. 임원진인 동아리의 공연에는 STAFF가 있다(D48, R55). 그 밖의 공연에서는 하나 이상이다 */
             roles: components["schemas"]["ShowRole"][];
         };
         Me: {
@@ -2034,13 +2014,15 @@ export interface components {
              */
             accountId: string;
         };
-        /** @description 공연 역할을 하나 이상 받은 구성원 */
+        /** @description 공연 역할이 하나 이상인 구성원. 임원진은 모두 스태프로 들어온다(R55) */
         ShowParticipant: {
             /** Format: uuid */
             accountId: string;
             email: components["schemas"]["Email"];
             /** @description 본명 */
             name: string;
+            /** @description 공연을 연 동아리에서의 역할. PRESIDENT와 OFFICER는 자동으로 스태프이고 빼지 못한다. MEMBER의 STAFF는 임원진이 더한 것이다(S116) */
+            clubRole: components["schemas"]["ClubRole"];
             roles: components["schemas"]["ShowRole"][];
         };
         ClubApplicationCreateRequest: {
@@ -2048,8 +2030,10 @@ export interface components {
             name: string;
             description?: string;
             schoolName: string;
-            /** @description 동아리 공식 인스타그램이나 홈페이지 주소. https로 시작한다 */
-            officialLink: string;
+            /** @description 동아리 홈페이지 주소. https로 시작한다(D51) */
+            homepageUrl: string;
+            /** @description 동아리 공식 인스타그램 계정 주소. https://instagram.com/계정 형식이고 화면은 계정 이름을 @와 함께 보인다(D51) */
+            instagramUrl: string;
             /** @description 회장 소개 게시물 주소. 신청자가 회장임을 보여 주는 공식 계정의 게시물이다. https로 시작한다. 선택이고 빈 문자열은 없는 것으로 저장한다(#145) */
             presidentPostLink?: string;
             /** @description 신청 메모. 신청자의 직책과 임기 */
@@ -2064,7 +2048,10 @@ export interface components {
             /** @description null이나 빈 문자열은 소개를 비운다 */
             description?: string | null;
             schoolName?: string;
-            officialLink?: string;
+            /** @description 반려된 신청에 홈페이지 주소가 없으면(2026-12-31 전에 낸 신청) 보내야 한다 */
+            homepageUrl?: string;
+            /** @description 반려된 신청에 인스타그램 주소가 없으면 보내야 한다 */
+            instagramUrl?: string;
             /** @description 회장 소개 게시물 주소. null이나 빈 문자열은 비운다 */
             presidentPostLink?: string | null;
             note?: string;
@@ -2080,7 +2067,10 @@ export interface components {
             description: string | null;
             schoolName: string;
             schoolEmail: components["schemas"]["Email"];
-            officialLink: string;
+            /** @description 동아리 홈페이지 주소(D51). 공식 SNS 링크 하나만 받던 때(마이그레이션 0014 전)의 신청은 비어 있을 수 있다 */
+            homepageUrl: string | null;
+            /** @description 동아리 인스타그램 주소(D51). 마이그레이션 0014 전의 신청은 비어 있을 수 있다 */
+            instagramUrl: string | null;
             /** @description 회장 소개 게시물 주소. 신청자와 STAGE 관리자만 본다(Q10) */
             presidentPostLink: string | null;
             note: string;
@@ -2136,6 +2126,10 @@ export interface components {
             slug: components["schemas"]["Slug"];
             name: string;
             description: string | null;
+            /** @description 승인한 신청의 홈페이지 주소(D51). 동아리 홈에 "홈페이지" 링크로 보인다. 마이그레이션 0014 전에 승인한 동아리는 비어 있을 수 있다 */
+            homepageUrl: string | null;
+            /** @description 승인한 신청의 인스타그램 주소(D51). 동아리 홈에 계정 이름(@)으로 보인다 */
+            instagramUrl: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -2188,7 +2182,7 @@ export interface components {
             club: components["schemas"]["Club"];
             role: components["schemas"]["ClubRole"];
         };
-        /** @description 공연 아티스트(라인업의 한 자리). 외부 게스트는 account가 null이다 */
+        /** @description 공연 아티스트(라인업의 한 자리). 외부 아티스트는 account가 null이다 */
         ShowArtist: {
             /** Format: uuid */
             artistId: string;
@@ -2218,7 +2212,7 @@ export interface components {
             tagline?: string;
             /**
              * Format: uuid
-             * @description 연결할 부원 계정. 외부 게스트의 프로필이면 보내지 않는다
+             * @description 연결할 부원 계정. 외부 아티스트의 프로필이면 보내지 않는다
              */
             accountId?: string;
             bio?: string;
@@ -2250,7 +2244,7 @@ export interface components {
             name: string;
             /** @description 한 줄 소개(예 보컬, 재즈 밴드). 라인업과 출연자 페이지에서 이름 옆에 보인다(정할 것 19) */
             tagline: string | null;
-            /** @description 프로필에 연결한 부원 계정. 외부 게스트의 프로필은 null이다(D12) */
+            /** @description 프로필에 연결한 부원 계정. 외부 아티스트의 프로필은 null이다(D12) */
             account: components["schemas"]["ArtistAccount"] | null;
             /**
              * Format: uri
@@ -2606,20 +2600,8 @@ export interface components {
             /** @description 다음 쪽을 부를 때 cursor에 넣는다. 마지막 쪽이면 null */
             nextCursor: string | null;
         };
-        Gate: {
-            /** Format: uuid */
-            gateId: string;
-            name: string;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        GateCreateRequest: {
-            name: string;
-        };
         CheckInRequest: {
             qrToken: components["schemas"]["SecretToken"];
-            /** Format: uuid */
-            gateId: string;
         };
         CheckInResult: {
             /** Format: uuid */
@@ -2627,30 +2609,19 @@ export interface components {
             ticketType: components["schemas"]["TicketType"];
             /** Format: date-time */
             checkedInAt: string;
-            /** Format: uuid */
-            gateId: string;
         };
-        WalkInRequest: {
-            /** Format: uuid */
-            gateId: string;
-        };
+        /** @description 받는 값이 없다. 입구를 두지 않는다(D47) */
+        WalkInRequest: Record<string, never>;
         WalkInResult: {
             /** Format: uuid */
             ticketId: string;
             /** Format: date-time */
             checkedInAt: string;
-            /** Format: uuid */
-            gateId: string;
             /** @description 응답을 만들 때의 현장 입장 잔량 */
             remaining: number;
         };
         ManualEntryRequest: {
             qrToken: components["schemas"]["SecretToken"];
-            /**
-             * Format: uuid
-             * @description 책임자가 있던 입구
-             */
-            gateId: string;
             /**
              * Format: date-time
              * @description 들여보낸 시각. 대조로 입장 완료가 되면 첫 입장 시각이 된다
@@ -2663,8 +2634,6 @@ export interface components {
             /** Format: uuid */
             ticketId: string;
             ticketType: components["schemas"]["TicketType"];
-            /** Format: uuid */
-            gateId: string;
             /** Format: date-time */
             enteredAt: string;
             result: components["schemas"]["ManualEntryResult"];
@@ -2716,14 +2685,12 @@ export interface components {
             /** Format: date-time */
             generatedAt: string;
         };
-        GateEntryStatus: {
-            /** Format: uuid */
-            gateId: string;
-            name: string;
+        /** @description 티켓 유형 하나의 입장 수(D47) */
+        TicketTypeEntryStatus: {
+            ticketType: components["schemas"]["TicketType"];
             checkedInCount: number;
-            qrCount: number;
-            walkInCount: number;
-            manualCount: number;
+            /** @description 그 유형의 유효 티켓 수 */
+            validCount: number;
         };
         EntryStatus: {
             /** Format: uuid */
@@ -2734,7 +2701,8 @@ export interface components {
             validCount: number;
             /** @description 현장 입장 잔량 */
             walkInRemaining: number;
-            gates: components["schemas"]["GateEntryStatus"][];
+            /** @description 티켓 유형별 입장 수. 입구별로 나누지 않는다(D47) */
+            byTicketType: components["schemas"]["TicketTypeEntryStatus"][];
             /** Format: date-time */
             generatedAt: string;
         };
@@ -3785,6 +3753,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description OFFICER_IS_STAFF */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
         };
     };
     listMyClubApplications: {
@@ -5682,70 +5659,6 @@ export interface operations {
             };
         };
     };
-    listGates: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 입구 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Gate"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    createGate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GateCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description 만든 입구 */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Gate"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description ALREADY_EXISTS(name), TICKETING_DISABLED, INVALID_SHOW_STATUS */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-        };
-    };
     checkInTicket: {
         parameters: {
             query?: never;
@@ -5791,15 +5704,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
-            /** @description REFERENCE_NOT_FOUND(공연에 없는 입구) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
         };
     };
     issueWalkIn: {
@@ -5814,7 +5718,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["WalkInRequest"];
             };
@@ -5844,15 +5748,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /** @description INSUFFICIENT_REMAINING, INVENTORY_NOT_CONFIGURED, TICKETING_DISABLED, INVALID_SHOW_STATUS */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-            /** @description REFERENCE_NOT_FOUND(공연에 없는 입구) */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5925,15 +5820,6 @@ export interface operations {
             };
             /** @description TICKET_WRONG_SHOW, TICKETING_DISABLED, INVALID_SHOW_STATUS */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-            /** @description REFERENCE_NOT_FOUND(공연에 없는 입구) */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };

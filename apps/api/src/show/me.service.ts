@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AuthFacade, isOfficer, withLineupRole, type ClubRole, type ShowRole } from '../auth/auth.facade.js';
+import { AuthFacade, isOfficer, withLineupRole, withOfficerStaff, type ClubRole, type ShowRole } from '../auth/auth.facade.js';
 import { ClubFacade } from '../club/club.facade.js';
 import type { SignedInAccount } from '../common/current-account.js';
 import { TransactionService } from '../database/transaction.service.js';
@@ -33,9 +33,9 @@ export interface Me {
 
 // GET /studio/me (UC-01 step 2). show answers it because it is the one context that may call both
 // auth and club (docs/architecture/contexts.md, 유스케이스 배정). Shows where the account holds a
-// show role are listed with those roles; the other shows of clubs where it is an officer are listed
-// with no roles, because an officer may open every show of its club (docs/architecture/api.md). A show
-// whose lineup holds the account's linked artist profile has the artist role (decision 18).
+// show role are listed with those roles. An officer is staff in every show of its club (D48, R55), so
+// those shows are listed with the staff role at least. A show whose lineup holds the account's linked
+// artist profile has the artist role (decision 18).
 @Injectable()
 export class MeService {
   constructor(
@@ -64,6 +64,7 @@ export class MeService {
       const clubIds = new Set([...memberships.clubs.map((club) => club.clubId), ...shows.map((show) => show.clubId)]);
       const clubs = new Map((await this.clubs.summaries([...clubIds])).map((club) => [club.clubId, club]));
 
+      const clubRoles = new Map(memberships.clubs.map((club) => [club.clubId, club.role]));
       const myClubs = memberships.clubs.flatMap(({ clubId, role }) => {
         const club = clubs.get(clubId);
         return club ? [{ ...club, role }] : [];
@@ -72,7 +73,8 @@ export class MeService {
         const club = clubs.get(show.clubId);
         if (!club) return [];
         const phase = showPhase(show, now);
-        return [{ ...show, clubSlug: club.slug, phase, roles: rolesByShow.get(show.showId) ?? [] }];
+        const roles = withOfficerStaff(rolesByShow.get(show.showId) ?? [], clubRoles.get(show.clubId));
+        return [{ ...show, clubSlug: club.slug, phase, roles }];
       });
       const { accountId, email, name, photoKey } = account;
       return {

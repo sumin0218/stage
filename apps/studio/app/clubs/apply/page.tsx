@@ -107,8 +107,12 @@ function PendingCard({ application }: { application: MyClubApplication }) {
           <dd className="email">{application.schoolEmail}</dd>
         </div>
         <div className="fact-wide">
-          <dt>공식 SNS</dt>
-          <dd className="email">{application.officialLink}</dd>
+          <dt>홈페이지</dt>
+          <dd className="email">{application.homepageUrl ?? "없음"}</dd>
+        </div>
+        <div className="fact-wide">
+          <dt>인스타그램</dt>
+          <dd className="email">{application.instagramUrl ?? "없음"}</dd>
         </div>
       </dl>
     </ColorCard>

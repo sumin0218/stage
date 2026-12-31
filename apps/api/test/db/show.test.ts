@@ -212,17 +212,18 @@ test('UC-04: the president makes a draft show with an empty cue sheet and become
     assert.equal(bare.startsAt, null);
     assert.equal(bare.venueName, null);
 
-    // UC-01 step 2: both are on the maker's home, with the role.
+    // UC-01 step 2: both are on the maker's home, with the role. The president is an officer, so it is
+    // staff too (D48, R55).
     const me = (await call('GET', '/studio/me', maker)).json() as { shows: { showId: string; roles: string[] }[] };
     assert.deepEqual(
       me.shows.map((s) => `${s.showId}:${s.roles.join()}`).sort(),
-      [`${show.showId}:LEAD`, `${bare.showId}:LEAD`].sort(),
+      [`${show.showId}:LEAD,STAFF`, `${bare.showId}:LEAD,STAFF`].sort(),
     );
-    // An officer opens every show of the club, with no show role; a member holds none of them.
+    // An officer opens every show of the club as its staff, with no stored role; a member holds none of them.
     const officerMe = (await call('GET', '/studio/me', officer)).json() as { shows: { showId: string; roles: string[] }[] };
     assert.deepEqual(
       officerMe.shows.map((s) => `${s.showId}:${s.roles.join()}`).sort(),
-      [`${show.showId}:`, `${bare.showId}:`].sort(),
+      [`${show.showId}:STAFF`, `${bare.showId}:STAFF`].sort(),
     );
     const memberMe = (await call('GET', '/studio/me', member)).json() as { shows: unknown[] };
     assert.deepEqual(memberMe.shows, []);

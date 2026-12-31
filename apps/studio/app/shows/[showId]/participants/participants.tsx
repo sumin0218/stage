@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import type { ParticipantRole, ShowParticipant } from "../../../../lib/api";
 import { showRoles } from "../../../../lib/labels";
+import { isOfficer } from "../../../../lib/roles";
 import type { FormState } from "../../../../lib/messages";
 import { Choices, Done, Notice, SelectField, Submit } from "../../../form-parts";
 import { changeLead, grantRole, removeRole } from "./actions";
@@ -35,8 +36,12 @@ export function ParticipantList({ showId, participants, meId }: {
 }
 
 function ParticipantRow({ showId, participant, self }: { showId: string; participant: ShowParticipant; self: boolean }) {
-  // The lead is not taken back here; the president changes it below (R3).
-  const removable = participant.roles.filter((role): role is ParticipantRole => role !== "LEAD");
+  // The lead is not taken back here; the president changes it below (R3). An officer is staff in every
+  // show, so its staff role is not taken back either (D48, R55).
+  const officer = isOfficer(participant.clubRole);
+  const removable = participant.roles.filter(
+    (role): role is ParticipantRole => role !== "LEAD" && !(officer && role === "STAFF"),
+  );
   const [confirming, setConfirming] = useState<ParticipantRole | undefined>(undefined);
   // Once the role is gone the page is drawn again and the confirmation closes.
   const open = confirming && removable.includes(confirming) ? confirming : undefined;
@@ -51,6 +56,7 @@ function ParticipantRow({ showId, participant, self }: { showId: string; partici
         </span>
       </div>
       <span className="member-email email">{participant.email}</span>
+      {officer && <span className="field-hint">임원진이라 모든 공연의 스태프예요.</span>}
       {removable.length > 0 && (
         open ? (
           <RemoveConfirm
