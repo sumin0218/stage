@@ -1448,7 +1448,7 @@ export interface paths {
         put?: never;
         /**
          * QR 검표
-         * @description 발급 상태인 이 공연의 티켓을 입장 완료로 바꾸고 입장 기록을 남긴다. 두 입구에서 같은 QR을 읽어도 하나만 승인한다.
+         * @description 발급 상태인 이 공연의 티켓을 입장 완료로 바꾸고 입장 기록을 남긴다. 두 스태프가 같은 QR을 함께 읽어도 하나만 승인한다.
          *     입장 완료면 ALREADY_CHECKED_IN과 첫 입장 시각을 돌려준다(UC-17, D3, R29, R32, R33). 목표 응답 시간은 P95 300ms다(Q5).
          */
         post: operations["checkInTicket"];
@@ -1530,7 +1530,7 @@ export interface paths {
         };
         /**
          * 입장 현황
-         * @description 입구별·전체 입장 수와 현장 입장 잔량이다(UC-12).
+         * @description 전체와 티켓 유형별 입장 수, 현장 입장 잔량이다. 입구별로 나누지 않는다(UC-12, D47).
          */
         get: operations["getEntryStatus"];
         put?: never;
@@ -5777,15 +5777,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
-            /** @description REFERENCE_NOT_FOUND(공연에 없는 입구) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
         };
     };
     issueWalkIn: {
@@ -5830,15 +5821,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /** @description INSUFFICIENT_REMAINING, INVENTORY_NOT_CONFIGURED, TICKETING_DISABLED, INVALID_SHOW_STATUS */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-            /** @description REFERENCE_NOT_FOUND(공연에 없는 입구) */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5911,15 +5893,6 @@ export interface operations {
             };
             /** @description TICKET_WRONG_SHOW, TICKETING_DISABLED, INVALID_SHOW_STATUS */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-            /** @description REFERENCE_NOT_FOUND(공연에 없는 입구) */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
