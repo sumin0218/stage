@@ -1,0 +1,256 @@
+/* STUDIO in the confirmed mockup (STAGE-All-v6, #187). Pages that follow it sit in .s-app; pages not yet
+   redrawn keep the older look from @stage/ui (#133). The values are the mockup's own, measured in the
+   browser at 390px and 1280px (docs/design/README.md, STUDIO). */
+
+:root {
+  --s-bg: #15120c;
+  --s-text: #fbf6ef;
+  --s-yellow: #ffd23a;
+  --s-on-yellow: #1c1505;
+  /* Text links, buttons that step back and the second line of a row */
+  --s-quiet: #b3afa8;
+  /* Paragraphs under a title */
+  --s-body: #b9b4ad;
+  --s-field: #201c16;
+  --s-line: #2f2b25;
+  --s-line-strong: #38342e;
+  --s-gray: #2a2620;
+  --s-step: #39352f;
+  --s-step-text: #9b9790;
+  --s-label: #ded9d2;
+  --s-hint: #a4a4b0;
+  --s-error: #ff9987;
+  --s-placeholder: #757575;
+  /* Side margin of the PC frame: 3.4% of the window, as in the mockup (43.52px at 1280px) */
+  --s-side: max(20px, 3.4vw);
+}
+
+body:has(.s-app) {
+  background: var(--s-bg);
+}
+
+.s-app {
+  min-height: 100dvh;
+  background: var(--s-bg);
+  color: var(--s-text);
+  font-size: 14px;
+  font-weight: 460;
+  line-height: 1.45;
+  letter-spacing: -0.25px;
+}
+
+/* Zero specificity, so the button classes below set their own type. */
+:where(.s-app) button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+/* The brand: the logo letters, then the STUDIO tag */
+
+/* The gaps are the mockup's: its logo picture carries 7.4px of empty space on the right. */
+.s-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7.4px;
+  color: inherit;
+  text-decoration: none;
+}
+.s-brand .logo {
+  width: 92.6px;
+  height: auto;
+}
+.s-tag {
+  padding: 5px 6px 4px;
+  border-radius: 3px;
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 10px;
+  letter-spacing: 0.9px;
+}
+
+/* The main button, full width */
+
+.s-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 54px;
+  margin-top: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+  font-size: 16px;
+  font-weight: 760;
+  line-height: 23.2px;
+  letter-spacing: -0.35px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.s-app .s-cta {
+  color: var(--s-on-yellow);
+}
+.s-app .s-cta:disabled {
+  background: var(--s-gray);
+  color: var(--s-quiet);
+  cursor: default;
+}
+
+/* A gray button for a choice that opens more, such as the school picker */
+.s-gray {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--s-gray);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 23.2px;
+  cursor: pointer;
+}
+.s-gray:disabled {
+  cursor: default;
+}
+
+/* A text link: underlined, quiet, centered in its own line unless it sits in a row */
+
+.s-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 33px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--s-quiet);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--s-line);
+  text-decoration-thickness: auto;
+  text-underline-offset: 5px;
+  cursor: pointer;
+}
+.s-app .s-link {
+  color: var(--s-quiet);
+}
+/* The gap sits on the link, not the line, so it adds to the form's bottom margin as in the mockup
+   instead of collapsing into it. */
+.s-link-line {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+}
+.s-link-line .s-link {
+  margin-top: 10px;
+}
+
+/* Fields */
+
+.s-label {
+  display: block;
+  margin: 16px 0 8px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.s-app input.s-input {
+  display: block;
+  width: 100%;
+  height: 49px;
+  min-height: 0;
+  margin-top: 7px;
+  padding: 0 13px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-field);
+  color: var(--s-text);
+  font-size: 15px;
+  font-weight: 520;
+  line-height: 21.75px;
+  letter-spacing: -0.4px;
+  box-shadow: none;
+}
+.s-app input.s-input::placeholder {
+  color: var(--s-placeholder);
+}
+.s-app input.s-input:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.s-app input.s-input[aria-invalid="true"] {
+  border-color: var(--s-error);
+}
+.s-app input[type="checkbox"] {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--s-yellow);
+}
+
+.s-field-error,
+.s-notice {
+  display: block;
+  color: var(--s-error);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.s-field-error {
+  margin-top: 6px;
+}
+.s-notice {
+  margin: 12px 0 0;
+}
+.s-notice a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.s-status {
+  display: block;
+  margin-top: 6px;
+  color: var(--s-hint);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18.85px;
+  letter-spacing: -0.1px;
+  text-align: center;
+}
+
+.s-status-field {
+  text-align: left;
+}
+
+/* Press feedback, as in the mockup: a slight shrink on the PC, a deeper one with a darker tone on a phone. */
+@media (prefers-reduced-motion: no-preference) {
+  .s-app button,
+  .s-cta {
+    transition: transform 140ms cubic-bezier(0.2, 0.75, 0.15, 1), filter 140ms cubic-bezier(0.2, 0.75, 0.15, 1);
+  }
+  .s-app button:active:not(:disabled),
+  .s-cta:active {
+    transform: scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 950px) {
+  .s-cta:active:not(:disabled),
+  .s-gray:active:not(:disabled),
+  .s-link:active:not(:disabled),
+  .s-phone button:active:not(:disabled) {
+    transform: scale(0.965);
+    filter: brightness(0.9);
+  }
+}

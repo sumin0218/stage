@@ -1,95 +1,298 @@
-.account-frame {
-  min-height: 100dvh;
-  background: #121214;
-  color: #f8f8fb;
+/* The pages before login (S076–S080): the header, the column and the parts of a sign-up step. */
+
+.s-head {
+  background: var(--s-bg);
 }
-.account-header {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: #121214;
-  border-bottom: 1px solid #303037;
-}
-.account-top-inner > a {
-  max-width: 1060px;
-  margin: auto;
-  padding: 0 20px;
+.s-head-inner {
+  display: flex;
+  align-items: center;
+  gap: 17px;
   height: 64px;
+  padding: 0 20px;
+}
+.s-head-back {
   display: flex;
   align-items: center;
-  gap: 8px;
+  height: 36px;
   color: inherit;
-  text-decoration: none;
 }
-.account-top-inner > a > span:first-child { font: 30px/1 sans-serif; margin-right: 6px; }
-.account-header .logo { width: 90px; height: auto; }
-.account-columns { max-width: 1060px; margin: auto; padding: 20px 20px 32px; }
-.account-columns > .concert-art { display: none; }
-.account-content { min-width: 0; }
-.account-intro { margin: 20px 0 22px; }
-.account-intro svg { display: block; width: 92px; height: 92px; }
-.account-intro h1 { margin: 14px 0 0; font-size: 30px; line-height: 1.28; font-weight: 900; }
-.account-intro p { margin: 10px 0 0; color: #b3b4bd; font-size: 15px; line-height: 1.54; }
-.account-content .stage-form { display: grid; gap: 16px; }
-.account-content .stage-form input:not(.code-input) { min-height: 49px; background: #1e1e23; color: #f5f5fa; border: 1px solid #38383e; border-radius: 10px; }
-.account-content .stage-form .button { min-height: 52px; width: 100%; border-radius: 12px; }
-.account-content .form-links { margin-top: 18px; text-align: center; }
-@media (min-width: 951px) {
-  .account-columns { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); align-items: center; gap: 52px; }
-  .account-columns > .concert-art { display: flex; min-height: 557px; border-radius: 16px; }
-  .account-top-inner > a { height: 76px; }
-  .account-top-inner > a > span:first-child { display: none; }
-}
-.account-steps {
+.s-head-menu {
   display: flex;
   align-items: center;
+  gap: 23px;
+  margin-left: auto;
+}
+.s-head-live,
+.s-head-login-pc {
+  display: none;
+}
+.s-head-login-both {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  color: var(--s-quiet);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--s-line);
+  text-underline-offset: 5px;
+}
+
+.s-auth {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 20px 26px;
+}
+
+.s-intro {
+  margin: 20px 0 22px;
+}
+/* The mascot stays inline, as in the mockup: the line it sits on adds the gap under it. */
+.s-intro img {
+  vertical-align: baseline;
+}
+.s-intro h1 {
+  margin: 12px 0 0;
+  font-size: 30px;
+  font-weight: 780;
+  line-height: 36px;
+  letter-spacing: -1.35px;
+}
+.s-intro p {
+  margin: 10px 0 0;
+  color: var(--s-body);
+  font-size: 15px;
+  line-height: 25.2px;
+}
+
+.s-steps {
+  display: flex;
   gap: 8px;
+  margin: 4px 0 22px;
   padding: 0;
-  margin: 0;
   list-style: none;
 }
-.account-steps li {
-  display: flex;
-  gap: 4px;
-  padding: 6px 10px;
-  border-radius: 20px;
-  background: #27272b;
-  color: #b3b4bd;
+.s-steps li {
+  flex: 1 1 0;
+  padding: 10px 0;
+  border-top: 3px solid var(--s-step);
+  color: var(--s-step-text);
   font-size: 12px;
   font-weight: 700;
+  line-height: 17.4px;
 }
-.account-steps li[aria-current="step"],
-.account-steps li[data-complete="true"] { background: #ffdb36; color: #151410; }
-.account-steps .step-number, .account-steps .step-label { all: unset; }
-.social-choices { display: grid; gap: 8px; margin: 22px 0 0; }
-.social-choices button { width: 100%; height: 48px; border: 0; border-radius: 10px; display: grid; grid-template-columns: 22px 1fr 22px; place-items: center; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
-.social-choices .kakao { background: #fee500; color: #191919; }
-.social-choices .google { background: #fff; color: #202124; border: 1px solid #dadce0; }
-.social-choices img { object-fit: contain; }
-.social-choices p { margin: 0; font-size: 13px; color: #ffb19e; }
-.social-divider { display: flex; align-items: center; gap: 11px; color: #b2b2bd; font-size: 12px; margin: 15px 0; }
-.social-divider::before, .social-divider::after { content: ""; flex: 1; height: 1px; background: #3d3d47; }
-.account-help, .account-content .form-links { margin: 14px 0 0; font-size: 14px; text-align: center; }
-.account-help summary { cursor: pointer; list-style: none; }
-.account-intro > img { display: block; }
-.profile-fields { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 14px; }
-.profile-fields legend { margin-bottom: 10px; font-weight: 700; }
-.profile-fields label { display: grid; gap: 7px; }
-.profile-fields select { height: 49px; width: 100%; border: 1px solid #38383e; border-radius: 10px; padding: 0 13px; background: #1e1e23; color: inherit; }
-.profile-privacy, .profile-availability { margin: 0; color: #b2b2bd; font-size: 13px; line-height: 1.5; }
-.account-top-inner > a > span:first-child { width: 24px; margin-right: 4px; }
-.account-header .logo { width: 92px; }
-.social-choices { padding: 16px 0; border-bottom: 1px solid #303037; }
-.social-divider { margin: 12px 0 16px; }
-.account-content .form-links a { text-decoration: none; font-weight: 550; }
-.account-content .form-links { padding: 4px 0; }
-.account-frame .account-help { background: transparent; border: 0; padding: 0; }
-.account-content .stage-form .button { background: #ffda37; font-size: 16px; font-weight: 800; }
+.s-steps li[data-lit="true"] {
+  border-top-color: var(--s-yellow);
+  color: var(--s-yellow);
+}
 
-.account-top-inner { max-width: 1060px; padding: 0 20px; margin: auto; display: flex; align-items: center; justify-content: space-between; }
-.account-top-inner > a { margin: 0; padding: 0; }
-.account-top-inner nav { display: none; }
+/* Required agreements under the email (#183 stores them) */
+.s-consent {
+  margin: 14px 0;
+  padding: 0;
+  border: 0;
+}
+.s-consent-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.s-consent-line label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.s-consent-line .s-link {
+  min-height: 0;
+  line-height: 18.2px;
+  text-underline-offset: 3px;
+}
+
+/* Six cells for the code, drawn behind one input so typing, pasting and autofill work as usual */
+.s-code {
+  position: relative;
+  margin: 20px 0 10px;
+}
+.s-code-cells {
+  display: flex;
+  gap: 7px;
+}
+.s-code-cells span {
+  flex: 1 1 0;
+  height: 57px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-field);
+  font-size: 23px;
+  font-weight: 520;
+  letter-spacing: -0.4px;
+}
+.s-code:focus-within .s-code-cells span[data-active="true"] {
+  border-color: var(--s-yellow);
+}
+.s-code[data-invalid="true"] .s-code-cells span {
+  border-color: var(--s-error);
+}
+.s-app input.s-code-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 23px;
+  letter-spacing: 0;
+}
+.s-app input.s-code-input:focus-visible {
+  outline: 0;
+}
+.s-code:has(.s-code-input:focus-visible) {
+  outline: 3px solid var(--s-yellow);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+.s-code-input::selection {
+  background: transparent;
+}
+
+.s-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.s-row .s-link {
+  margin-top: 10px;
+}
+
+/* The profile step: groups of smaller fields */
+.s-profile {
+  margin: 8px 0 20px;
+}
+.s-profile fieldset {
+  min-width: 0;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+.s-profile legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 21.75px;
+}
+.s-profile .s-label {
+  margin: 0 0 9px;
+  color: var(--s-label);
+}
+.s-app .s-profile input.s-input {
+  height: 44px;
+}
+/* The birth date waits for #155, so its field is disabled. Chrome then hides the calendar icon; this draws
+   the same icon in the same place so the field still reads as a date. */
+.s-app .s-profile input.s-input[type="date"]:disabled {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16.8px center;
+  background-size: 14.4px;
+}
+.s-phone {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 6px;
+}
+.s-app .s-phone input.s-input {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+.s-phone button {
+  flex: none;
+  min-width: 78px;
+  padding: 0 14px;
+  border: 1.5px solid var(--s-yellow);
+  border-radius: 12px;
+  background: none;
+  color: var(--s-yellow);
+  font-size: 14px;
+  font-weight: 720;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.s-app .s-phone button {
+  color: var(--s-yellow);
+}
+.s-phone button:disabled {
+  cursor: default;
+}
+.s-profile small {
+  display: block;
+  margin-top: 6px;
+  color: var(--s-hint);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18.85px;
+  letter-spacing: -0.1px;
+}
+.s-privacy {
+  margin: 10px 0 18px;
+  color: #b8b4ad;
+  font-size: 12px;
+  line-height: 18.6px;
+}
+
 @media (min-width: 951px) {
-  .account-top-inner nav { display: flex; align-items: center; gap: 18px; }
-  .account-top-inner nav :is(a,button,span) { color: inherit; border: 0; background: transparent; text-decoration: none; font: inherit; font-size: 14px; }
+  .s-head {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    border-bottom: 1px solid var(--s-line);
+    color: #fff;
+  }
+  .s-head-inner {
+    max-width: 1160px;
+    height: 76px;
+    margin: 0 auto;
+    padding: 0 var(--s-side);
+    gap: 34px;
+  }
+  .s-head-inner .s-brand {
+    gap: 13.4px;
+  }
+  .s-head-back {
+    display: none;
+  }
+  .s-head-live,
+  .s-head-login-pc,
+  .s-head-login-both {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 40px;
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 21.75px;
+    white-space: nowrap;
+    color: inherit;
+    text-decoration: none;
+  }
+  .s-head-login-pc,
+  .s-head-login-both {
+    padding: 0 15px;
+    border: 1px solid var(--s-line-strong);
+    border-radius: 10px;
+  }
+  .s-auth {
+    padding: 20px var(--s-side) 40px;
+  }
 }

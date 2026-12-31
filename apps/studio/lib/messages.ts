@@ -35,17 +35,17 @@ export function commonFailure(result: Failure, fieldNames: Record<string, string
       return { error: "입력한 내용을 확인해 주세요.", fields };
     }
     case "RATE_LIMITED":
-      return { error: `요청이 많아요. ${waitText(result.retryAfter)} 뒤 다시 시도해 주세요.` };
+      return { error: `요청이 많습니다. ${waitText(result.retryAfter)} 뒤 다시 시도해 주세요.` };
     case "SERVICE_UNAVAILABLE":
     case "INTERNAL_ERROR":
-      return { error: "지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요." };
+      return { error: "지금은 처리할 수 없습니다. 잠시 뒤 다시 시도해 주세요." };
     default:
       return undefined;
   }
 }
 
 export function unexpected(): FormState {
-  return { error: "처리하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+  return { error: "처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요." };
 }
 
 export const text = (form: FormData, name: string) => {
