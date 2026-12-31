@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { TicketType } from "../../../../../lib/api";
+import type { TicketingMode, TicketType } from "../../../../../lib/api";
 import type { FormState } from "../../../../../lib/messages";
 import { saveBooking } from "./actions";
 
@@ -23,14 +23,15 @@ const kinds: { type: TicketType; label: string; hint: string; bar: string }[] = 
 
 const number = (value: string) => Math.max(0, Number(value) || 0);
 
-export function BookingForm({ showId, published, initial, quotas }: {
+export function BookingForm({ showId, published, savedMode, initial, quotas }: {
   showId: string;
   published: boolean;
+  savedMode: TicketingMode;
   initial: Initial;
   quotas: QuotaRow[];
 }) {
   const [state, action, pending] = useActionState(
-    (previous: FormState, form: FormData) => saveBooking(showId, published, previous, form), {},
+    (previous: FormState, form: FormData) => saveBooking(showId, published, savedMode, previous, form), {},
   );
   const [mode, setMode] = useState(initial.mode);
   const [capacity, setCapacity] = useState(initial.capacity);

@@ -9,15 +9,17 @@ export const dynamic = "force-dynamic";
 
 // 예매 설정 (S129): the booking way and open time, the capacity and its four allocations, and the
 // invite limit of each performer (UC-08). Officers set it, in a draft too (D42); the API checks again.
+// A draft without tickets opens it too: the booking way is chosen here, so it can turn free again.
 export default async function BookingSettings({ params }: { params: Promise<{ showId: string }> }) {
   const { showId } = await params;
   const load = await loadShow(showId);
   if (!load.ok) return <ShowRefused forbidden={load.forbidden} me={load.me} />;
   const context = load.context;
-  const back = `${context.href}/booking`;
+  // A show without tickets has no booking tab (D19): its item on the overview opened this page.
+  const back = context.free ? `${context.href}/booking` : context.href;
   const refused = !context.officer
     ? "예매 설정은 임원진이 합니다."
-    : !context.free
+    : !context.free && context.published
       ? "티켓 없는 공연에는 예매 설정이 없습니다."
       : context.ended
         ? "종료된 공연은 바꿀 수 없습니다."
@@ -29,7 +31,7 @@ export default async function BookingSettings({ params }: { params: Promise<{ sh
       </ShowFrame>
     );
   }
-  const [inventory, lineup] = await Promise.all([readInventory(context), readLineup(context)]);
+  const [inventory, lineup] = await Promise.all([context.free ? readInventory(context) : "none" as const, readLineup(context)]);
   if (inventory === undefined) {
     return (
       <ShowFrame context={context} tab="booking" title="예매 설정" back={back}>
@@ -54,6 +56,7 @@ export default async function BookingSettings({ params }: { params: Promise<{ sh
       <BookingForm
         showId={context.show.showId}
         published={context.published}
+        savedMode={context.show.ticketingMode}
         initial={{
           mode: context.show.ticketingMode,
           bookingOpensAt: toLocalInput(set?.bookingOpensAt),

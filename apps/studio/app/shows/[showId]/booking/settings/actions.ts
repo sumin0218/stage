@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { callApi, type Inventory, type StudioShow, type TicketType } from "../../../../../lib/api";
+import { callApi, type Inventory, type StudioShow, type TicketingMode, type TicketType } from "../../../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../../../lib/auth";
 import { fromLocalInput } from "../../../../../lib/datetime";
 import { commonFailure, text, unexpected, type FormState } from "../../../../../lib/messages";
@@ -34,22 +34,30 @@ function redraw(showId: string) {
 // UC-08: an officer sets the capacity, the four allocations, the invite limits and the booking open time
 // at once (S129, R22–R24). The page asks for allocations that add up to the capacity, as the mockup does;
 // the API checks the sums, the usage and the lineup again under its locks. A draft may also turn into a
-// show without tickets, which has no inventory (D19).
-export async function saveBooking(showId: string, published: boolean, _previous: FormState, form: FormData): Promise<FormState> {
+// show without tickets, which has no inventory (D19), and back into a free show: the mode changes first,
+// then the inventory is saved.
+export async function saveBooking(
+  showId: string, published: boolean, savedMode: TicketingMode, _previous: FormState, form: FormData,
+): Promise<FormState> {
   const token = await requireToken();
   const path = `/studio/shows/${encodeURIComponent(showId)}`;
   const values = Object.fromEntries([...form.entries()].filter(([, value]) => typeof value === "string")) as Record<string, string>;
 
-  if (!published && text(form, "mode") === "NONE") {
-    const result = await callApi<StudioShow>("PATCH", path, { token, body: { ticketingMode: "NONE" } });
-    if (!result.ok) {
-      leaveIfSignedOut(result);
-      if (result.problem.code === "TICKETING_MODE_LOCKED") {
-        redraw(showId);
-        return { error: "공개한 뒤에는 예매 방식을 바꿀 수 없습니다.", values };
-      }
-      return { ...(commonFailure(result, {}) ?? unexpected()), values };
+  // Changes the booking way of a draft; undefined when it changed.
+  const changeMode = async (ticketingMode: TicketingMode): Promise<FormState | undefined> => {
+    const result = await callApi<StudioShow>("PATCH", path, { token, body: { ticketingMode } });
+    if (result.ok) return undefined;
+    leaveIfSignedOut(result);
+    if (result.problem.code === "TICKETING_MODE_LOCKED") {
+      redraw(showId);
+      return { error: "공개한 뒤에는 예매 방식을 바꿀 수 없습니다.", values };
     }
+    return { ...(commonFailure(result, {}) ?? unexpected()), values };
+  };
+
+  if (!published && text(form, "mode") === "NONE") {
+    const failed = await changeMode("NONE");
+    if (failed) return failed;
     redraw(showId);
     redirect(`/shows/${encodeURIComponent(showId)}`);
   }
@@ -74,6 +82,11 @@ export async function saveBooking(showId: string, published: boolean, _previous:
   const performer = allocations.find((row) => row.ticketType === "PERFORMER_INVITE")!.allocation;
   const quotas = inviteQuotas.reduce((total, row) => total + row.quota, 0);
   if (sum !== capacity || quotas > performer) return { error: "배정 합계와 출연자 한도를 확인해 주세요.", values };
+  if (!published && savedMode === "NONE") {
+    const failed = await changeMode("FREE_GENERAL_ADMISSION");
+    if (failed) return failed;
+    redraw(showId);
+  }
 
   const body = { capacity, bookingOpensAt: fromLocalInput(opens), allocations, inviteQuotas };
   const result = await callApi<Inventory>("PUT", `${path}/inventory`, { token, body });
