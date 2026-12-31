@@ -1,0 +1,140 @@
+/* 공연 만들기 (S114, S205, S206) in the confirmed mockup STAGE-All-v6 (createWizard). The values are the
+   mockup's own, measured in the browser at 390px and 1280px. Fields, the main button and the gray button
+   are the shared ones in studio.css. */
+
+.s-create {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 26px 20px 40px;
+  box-sizing: border-box;
+}
+@media (min-width: 951px) {
+  .s-create {
+    padding: 26px var(--s-side) 40px;
+  }
+}
+
+/* The three steps: where the draft is, not links */
+.s-create-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+.s-create-steps li {
+  padding: 8px 4px;
+  border-radius: 7px;
+  background: #2b2721;
+  color: #beb9b3;
+  font-size: 12px;
+  line-height: 16.8px;
+  text-align: center;
+}
+.s-create-steps li[aria-current="step"] {
+  background: var(--s-yellow);
+  color: #1a1611;
+  font-weight: 750;
+}
+
+.s-create h2 {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 780;
+  line-height: 32.4px;
+  letter-spacing: -1.215px;
+}
+/* Titles take focus when the step or the summary opens; they are not controls. */
+.s-create [tabindex="-1"]:focus {
+  outline: none;
+}
+.s-create .s-cta {
+  margin-top: 18px;
+}
+
+/* Where the mockup shows the address found by the search (S205) */
+.s-create-note,
+.s-create-refused {
+  margin: 10px 0 18px;
+  color: var(--s-body);
+  font-size: 15px;
+  line-height: 25.2px;
+}
+.s-create-refused {
+  margin: 0;
+}
+
+/* The summary under 입력 내용 확인 (S206) */
+.s-review {
+  margin: 8px 0 12px;
+  padding: 12px;
+  border: 1px solid #2a2a31;
+  border-radius: 12px;
+  background: #26221c;
+  font-size: 14px;
+  line-height: 20.3px;
+}
+.s-review h3 {
+  margin: 24px 0 13px;
+  font-size: 19px;
+  font-weight: 720;
+  line-height: 24.32px;
+  letter-spacing: -0.57px;
+}
+.s-review dl {
+  margin: 14px 0;
+}
+.s-review dl > div {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 8px;
+  margin: 6px 0;
+}
+.s-review :is(dt, dd) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.s-review-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.s-review-row button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--s-gray);
+  color: var(--s-text);
+  font-weight: 650;
+  cursor: pointer;
+}
+.s-review-edit {
+  min-height: 42px;
+  font-size: 14px;
+  line-height: 20.3px;
+}
+.s-review :is(.s-review-save, .s-review-cancel) {
+  flex: 0.8 1 0%;
+  min-height: 52px;
+  font-size: 16px;
+  line-height: 23.2px;
+}
+.s-review .s-review-save {
+  flex-grow: 1;
+  border-radius: 14px;
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+  font-weight: 760;
+  letter-spacing: -0.35px;
+}
+.s-review-row button:disabled {
+  cursor: default;
+}
+.s-review .s-notice {
+  margin: 10px 0 0;
+}

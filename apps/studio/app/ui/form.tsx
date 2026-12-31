@@ -22,6 +22,28 @@ export function Field({ label, hint, error, ...input }: FieldProps) {
   );
 }
 
+// A label with its field under it, then its hint, as in the mockup's forms. The hint is outside the label so
+// it describes the field instead of becoming part of its name. children gets the ids that describe it.
+export function Labeled({ label, hint, error, children }: {
+  label: string;
+  hint?: string;
+  error?: string;
+  children: (described: string | undefined) => ReactNode;
+}) {
+  const id = useId();
+  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
+  return (
+    <>
+      <label className="s-label" data-hinted={hint ? true : undefined}>
+        {label}
+        {children(described)}
+      </label>
+      {hint && <small id={`${id}-hint`} className="s-field-hint">{hint}</small>}
+      {error && <span id={`${id}-error`} className="s-field-error">{error}</span>}
+    </>
+  );
+}
+
 // The six-digit code: one input over six cells. The label is for screen readers; the title above
 // already says what the code is.
 export function CodeCells({ label, name, error }: { label: string; name: string; error?: string }) {
