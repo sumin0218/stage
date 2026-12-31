@@ -34,11 +34,12 @@ const blank: Draft = {
   bookingOpensAt: "",
 };
 
-// The draft lives in the tab's session storage, so going back a step, changing the host club (a new
-// address) or reloading keeps what was typed (D40). It holds no personal data and goes when the draft is
-// saved or cancelled.
+// The draft is kept in memory, so going back a step or changing the host club (a new address) keeps what
+// was typed (D40). The tab's session storage keeps a copy across a reload; a browser that refuses it
+// loses only that. It holds no personal data and goes when the draft is saved or cancelled.
 const storageKey = "stage.studio.show-draft";
 const listeners = new Set<() => void>();
+let memory: string | undefined;
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
@@ -46,18 +47,22 @@ function subscribe(listener: () => void) {
   };
 }
 function readStored(): string {
-  try {
-    return sessionStorage.getItem(storageKey) ?? "";
-  } catch {
-    return "";
+  if (memory === undefined) {
+    try {
+      memory = sessionStorage.getItem(storageKey) ?? "";
+    } catch {
+      memory = "";
+    }
   }
+  return memory;
 }
 function store(draft: Draft | undefined) {
+  memory = draft ? JSON.stringify(draft) : "";
   try {
-    if (draft) sessionStorage.setItem(storageKey, JSON.stringify(draft));
+    if (draft) sessionStorage.setItem(storageKey, memory);
     else sessionStorage.removeItem(storageKey);
   } catch {
-    // Without storage the draft lives only as long as this page.
+    // Without storage the draft lives as long as the page.
   }
   listeners.forEach((listener) => listener());
 }

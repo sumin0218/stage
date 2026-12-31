@@ -227,3 +227,40 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await noSideScroll(officerPage);
   await other.close();
 });
+
+// The steps keep what was typed for as long as the page is open when the browser refuses session
+// storage (a blocking setting or a private window), and the draft is still saved.
+test("UC-04: make a show when the browser refuses session storage", async ({ page }) => {
+  const admin = await stageAdmin();
+  const owner = await signUp("저장소 없는 대표", "show-nostore");
+  const clubId = await registerClub(owner, admin.token, { name: "E2E 저장소 동아리", slug: `e2e-${randomBytes(4).toString("hex")}` });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("The storage is blocked.", "SecurityError");
+      },
+    });
+  });
+
+  await logIn(page, owner);
+  await page.goto(`${studio}/clubs/${clubId}/shows/new`);
+  const next = page.getByRole("button", { name: "다음", exact: true });
+  await page.getByLabel("공연 이름").fill("저장소 없는 공연");
+  await expect(page.getByLabel("공연 이름")).toHaveValue("저장소 없는 공연");
+  await page.getByLabel("공연 주소").fill(`nostore-${randomBytes(4).toString("hex")}`);
+  await next.click();
+  await expect(page.getByRole("heading", { name: "장소와 일시", level: 2 })).toBeVisible();
+  await page.getByLabel("공연장 이름").fill("소극장");
+  await page.getByLabel("공연 시작 예정").fill("2027-05-01T19:00");
+  await page.getByLabel("공연 종료 예정").fill("2027-05-01T20:00");
+  await page.getByRole("link", { name: "뒤로" }).click();
+  await expect(page.getByLabel("공연 이름")).toHaveValue("저장소 없는 공연");
+  await next.click();
+  await expect(page.getByLabel("공연장 이름")).toHaveValue("소극장");
+  await next.click();
+  await page.getByLabel("예매 방식").selectOption("NONE");
+  await page.getByRole("button", { name: "입력 내용 확인" }).click();
+  await page.getByRole("button", { name: "초안 저장" }).click();
+  await expect(page.getByRole("region", { name: "공연", exact: true })).toContainText("저장소 없는 공연");
+});
