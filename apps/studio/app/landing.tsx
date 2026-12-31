@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { AccountHeader } from "./account-frame";
 import { Icon } from "./ui/icons";
-import poster from "./start-poster.webp";
 import "./landing.css";
 
 // S076: the studio before login. A sample poster, what STUDIO is for, and the way to sign up.
@@ -14,7 +13,7 @@ export function Landing() {
       <main className="s-landing">
         <div className="s-landing-photo">
           {/* The original file (900px, 300KB): resizing it at quality 75 visibly softens the halftone. */}
-          <Image src={poster} alt="예시 공연 포스터: Spring Frequency" fill priority unoptimized />
+          <Image src="/landing/start-poster.webp" alt="예시 공연 포스터: Spring Frequency" fill priority unoptimized />
           <div className="s-landing-caption" aria-hidden="true">
             <p className="s-landing-eyebrow">RAP IN / 03.14 SUN</p>
             <p className="s-landing-title">Spring<br />Frequency</p>
