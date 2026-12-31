@@ -1,0 +1,229 @@
+/* The club application (UC-30) in the confirmed mockup STAGE-All-v6: S092–S097 and S113. The values are
+   the mockup's own, measured in the browser at 390px and 1280px. The first two steps use the sign-up
+   column (.s-auth in account-frame.css); the form (S094) and the fix (S096) use the mockup's pair
+   column; the results (S095, S097, S113) its narrow flow column. */
+
+/* On a phone the first two steps show the brand with back; from 951px the signed-in PC head stands
+   in for it. */
+@media (min-width: 951px) {
+  .s-apply .s-head {
+    display: none;
+  }
+}
+
+/* STUDIO at the right of the page head on a phone (S096) */
+.s-local-tag {
+  flex: none;
+}
+
+/* Fields: a hint under the field sits where the label's bottom margin was. */
+.s-apply .s-label[data-hinted="true"] {
+  margin-bottom: 0;
+}
+.s-field-hint,
+.s-field-tip,
+.s-field-privacy {
+  display: block;
+  font-weight: 500;
+  letter-spacing: -0.1px;
+}
+.s-field-hint {
+  margin: 7px 0 8px;
+  color: var(--s-hint);
+  font-size: 13px;
+  line-height: 20.15px;
+}
+/* What the two links are for, under both */
+.s-field-tip {
+  color: var(--s-quiet);
+  font-size: 12.5px;
+  line-height: 18.75px;
+}
+.s-field-privacy {
+  color: var(--s-hint);
+  font-size: 13px;
+  line-height: 18.85px;
+}
+.s-app.s-apply :is(textarea, select).s-input {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  margin-top: 7px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-field);
+  color: var(--s-text);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 520;
+  letter-spacing: -0.4px;
+  color-scheme: dark;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+.s-app.s-apply textarea.s-input {
+  height: 100px;
+  padding: 13px;
+  line-height: 21.75px;
+  resize: vertical;
+}
+.s-app.s-apply select.s-input {
+  height: 49px;
+  padding: 0 13px;
+  line-height: normal;
+}
+.s-app.s-apply select.s-input:disabled {
+  opacity: 1;
+  color: var(--s-quiet);
+  cursor: default;
+}
+.s-app.s-apply textarea.s-input[aria-invalid="true"] {
+  border-color: var(--s-error);
+}
+
+/* The pair column: the form (S094) and the fix (S096) */
+.s-pair {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 20px 26px;
+  box-sizing: border-box;
+}
+.s-pair .s-steps {
+  margin: 0 0 30px;
+}
+.s-pair-title {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 780;
+  line-height: 32.4px;
+  letter-spacing: -1.215px;
+}
+.s-pair-fix .s-pair-title {
+  margin-top: 12px;
+  font-size: 30px;
+  line-height: 36px;
+  letter-spacing: -1.35px;
+}
+.s-sub {
+  margin: 10px 0 18px;
+  color: var(--s-body);
+  font-size: 15px;
+  line-height: 25.2px;
+}
+/* The school email checked a step before */
+.s-note {
+  margin: 18px 0;
+  padding: 16px;
+  border-left: 3px solid var(--s-yellow);
+  border-radius: 4px 12px 12px 4px;
+  background: var(--s-field);
+  color: #d4cfc8;
+  line-height: 21.7px;
+}
+/* The reason of the rejection */
+.s-attention-box {
+  margin: 18px 0 0;
+  padding: 16px;
+  border-radius: 12px;
+  background: #ff70621c;
+  color: #ff978b;
+  line-height: 21.7px;
+}
+.s-pair > div + div > .s-label:first-child {
+  margin-top: 0;
+}
+.s-pair-fix > div + div {
+  padding-top: 20px;
+}
+.s-pair .s-cta {
+  margin-top: 18px;
+}
+
+/* The mascot over a result: 132px wide, centered */
+.s-mx {
+  width: 132px;
+  height: 124px;
+  margin: 0 auto 24px;
+}
+.s-mx img {
+  display: block;
+}
+.s-mx-fix {
+  margin: 20px auto;
+}
+
+/* The flow column: the results (S095, S097) and the status (S113) */
+.s-flow {
+  max-width: 490px;
+  margin: 0 auto;
+  padding: 28px 20px 38px;
+  box-sizing: border-box;
+}
+.s-flow h2 {
+  margin: 16px 0;
+  font-size: 27px;
+  font-weight: 780;
+  line-height: 32.4px;
+  letter-spacing: -1.215px;
+}
+.s-flow > p:not(.s-link-line) {
+  margin: 10px 0 18px;
+  color: var(--s-body);
+  font-size: 15px;
+  line-height: 25.2px;
+}
+.s-flow .s-cta {
+  margin-top: 18px;
+}
+.s-flow .s-link-line .s-link {
+  margin-top: 18px;
+}
+
+/* The status rows: a quiet name at the left, the value at the right (S113) */
+.s-kv {
+  margin: 0;
+}
+.s-kv > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--s-line);
+  box-sizing: border-box;
+}
+.s-kv dt {
+  color: var(--s-quiet);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 19.575px;
+  letter-spacing: -0.1px;
+}
+.s-kv dd {
+  max-width: 76%;
+  margin: 0 0 0 auto;
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 21.75px;
+  letter-spacing: -0.3px;
+  text-align: right;
+}
+
+@media (min-width: 951px) {
+  .s-local-tag {
+    display: none;
+  }
+  .s-pair {
+    display: grid;
+    gap: 22px;
+    align-items: start;
+    padding: 20px var(--s-side) 40px;
+  }
+  .s-pair > div + div {
+    padding-top: 20px;
+    border-top: 1px solid #2a2a31;
+  }
+  .s-flow {
+    padding: 28px var(--s-side) 38px;
+  }
+}

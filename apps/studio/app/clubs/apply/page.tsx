@@ -1,120 +1,163 @@
-import { ColorCard } from "@stage/ui";
+import Image from "next/image";
 import Link from "next/link";
-import { callApi, type MyClubApplication } from "../../../lib/api";
+import type { ReactNode } from "react";
+import { callApi, type Me, type MyClubApplication } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { schoolCheck } from "../../../lib/cookies";
-import { formatShowTime } from "../../../lib/datetime";
-import { applicationStatuses } from "../../../lib/labels";
-import { LogoutButton } from "../../logout-button";
-import { Crumbs, Shell } from "../../shell";
-import { ApplicationStep, SchoolCodeStep, SchoolEmailStep, Steps } from "./steps";
+import { AccountHeader } from "../../account-frame";
+import { LocalHead, StudioHead } from "../../ui/studio-head";
+import { ApplicationStep, ApplySteps, ReapplyForm, SchoolCodeStep, SchoolEmailStep } from "./steps";
+import "./apply.css";
 
 export const metadata = { title: "동아리 등록 신청 | STAGE Studio" };
 export const dynamic = "force-dynamic";
 
-// UC-30 for the applicant. A pending application is shown instead of the form: an account has one at
-// a time (R42). Otherwise the step comes from the httpOnly school check cookies, so a reload stays on
-// it. Decided applications stay below with their result and, for a rejection, its reason.
-export default async function ApplyPage({ searchParams }: { searchParams: Promise<{ expired?: string }> }) {
+type Search = { expired?: string; sent?: string; new?: string };
+
+// UC-30 for the applicant, in the confirmed mockup (S092–S097, S113). The page shows where the
+// latest application stands:
+// - pending: S095 right after filing it, S113 afterwards. An account has one at a time (R42).
+// - a school check in progress, or ?new: the steps S092, S093, S094, from the httpOnly cookies.
+// - rejected: S096, to fix it and file it again (R54).
+// - approved: S097.
+// - none: the steps.
+export default async function ApplyPage({ searchParams }: { searchParams: Promise<Search> }) {
   const token = await requireToken();
-  const { expired } = await searchParams;
-  const mine = await callApi<MyClubApplication[]>("GET", "/studio/club-applications", { token });
+  const { expired, sent, new: fresh } = await searchParams;
+  const [mine, account] = await Promise.all([
+    callApi<MyClubApplication[]>("GET", "/studio/club-applications", { token }),
+    callApi<Me>("GET", "/studio/me", { token }),
+  ]);
   leaveIfSignedOut(mine);
-  const applications = mine.ok ? mine.data : [];
-  const pending = applications.find((application) => application.status === "PENDING");
-  const decided = applications.filter((application) => application.status !== "PENDING");
-  const check = await schoolCheck.read();
-  const step = !check ? 1 : check.verificationToken ? 3 : 2;
+  leaveIfSignedOut(account);
+  const me = account.ok ? account.data : undefined;
 
-  return (
-    <Shell actions={<LogoutButton />} width="form">
-      <Crumbs items={[{ href: "/", label: "스튜디오 홈" }]} />
-      {!mine.ok ? (
-        <div className="page-head">
-          <h1>동아리 등록 신청</h1>
-          <p className="lead">지금은 신청 내역을 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요.</p>
+  if (!mine.ok) {
+    return (
+      <Frame me={me} title="동아리 등록">
+        <div className="s-flow">
+          <h2>신청 내역을 불러오지 못했습니다</h2>
+          <p>잠시 뒤 다시 시도해 주세요.</p>
+          <HomeLink />
         </div>
-      ) : pending ? (
-        <PendingCard application={pending} />
-      ) : (
-        <>
-          <Steps current={step} />
-          {!check ? (
-            <SchoolEmailStep expired={expired === "1"} />
-          ) : check.verificationToken ? (
-            <ApplicationStep email={check.email} />
-          ) : (
-            <SchoolCodeStep email={check.email} />
-          )}
-        </>
-      )}
+      </Frame>
+    );
+  }
 
-      {decided.length > 0 && (
-        <section className="panel" aria-labelledby="past-applications">
-          <h2 id="past-applications" className="section-title">지난 신청</h2>
-          <ul className="member-list">
-            {decided.map((application) => (
-              <li key={application.applicationId} className="member">
-                <div className="member-top">
-                  <span className="member-name">{application.name}</span>
-                  <span className="tag">{applicationStatuses[application.status]}</span>
-                </div>
-                <span className="member-email email">/{application.slug}</span>
-                {application.status === "REJECTED" && (
-                  <p className="form-note">반려 이유: {application.rejectReason}</p>
-                )}
-                {application.status === "APPROVED" && application.clubId && (
-                  <p className="form-note">
-                    <Link href={`/clubs/${encodeURIComponent(application.clubId)}`}>동아리로 가기</Link>
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <p className="form-links"><Link href="/">스튜디오 홈으로</Link></p>
-    </Shell>
+  // The API gives the newest first.
+  const [latest] = mine.data;
+  const pending = mine.data.find((application) => application.status === "PENDING");
+  if (pending) {
+    return sent ? <Sent me={me} application={pending} /> : <Status me={me} application={pending} />;
+  }
+
+  const check = await schoolCheck.read();
+  const startingOver = check || fresh !== undefined || expired !== undefined;
+  if (!startingOver && latest?.status === "REJECTED") {
+    return (
+      <Frame me={me} title="반려된 신청" tag>
+        <ReapplyForm application={latest} />
+      </Frame>
+    );
+  }
+  if (!startingOver && latest?.status === "APPROVED") return <Approved me={me} application={latest} />;
+
+  if (check?.verificationToken) {
+    return (
+      <Frame me={me} title="동아리 등록">
+        <ApplicationStep email={check.email} />
+      </Frame>
+    );
+  }
+  return (
+    <Frame me={me}>
+      <div className="s-auth">
+        <ApplySteps current={check ? 2 : 1} />
+        {check ? <SchoolCodeStep email={check.email} /> : <SchoolEmailStep expired={expired === "1"} />}
+      </div>
+    </Frame>
   );
 }
 
-function PendingCard({ application }: { application: MyClubApplication }) {
+// The PC head of the signed-in studio, then the page head: back and the title, or on the first two
+// steps the brand with back as in the mockup. tag puts STUDIO at the right of the page head on a phone.
+function Frame({ me, title, tag, children }: { me: Me | undefined; title?: string; tag?: boolean; children: ReactNode }) {
   return (
-    <ColorCard tone="yellow" title="신청을 받았어요" mascot="ticket">
-      <p className="form-note">
-        STAGE 관리자가 학교 메일과 공식 SNS를 확인한 뒤 승인하거나 반려해요. 결과는 계정 이메일로 알려 드려요. 결정이
-        나기 전에는 새로 신청할 수 없어요.
-      </p>
-      <dl className="facts">
-        <div>
-          <dt>동아리 이름</dt>
-          <dd>{application.name}</dd>
-        </div>
-        <div>
-          <dt>동아리 주소</dt>
-          <dd className="email">{application.slug}</dd>
-        </div>
-        <div>
-          <dt>학교</dt>
-          <dd>{application.schoolName}</dd>
-        </div>
-        <div>
-          <dt>신청한 때</dt>
-          <dd>{formatShowTime(application.createdAt)}</dd>
-        </div>
-        <div className="fact-wide">
-          <dt>학교 메일</dt>
-          <dd className="email">{application.schoolEmail}</dd>
-        </div>
-        <div className="fact-wide">
-          <dt>홈페이지</dt>
-          <dd className="email">{application.homepageUrl ?? "없음"}</dd>
-        </div>
-        <div className="fact-wide">
-          <dt>인스타그램</dt>
-          <dd className="email">{application.instagramUrl ?? "없음"}</dd>
-        </div>
-      </dl>
-    </ColorCard>
+    <div className="s-app s-apply">
+      <StudioHead me={me} />
+      {title ? (
+        <LocalHead title={title} back="/" end={tag && <b className="s-tag s-local-tag" aria-hidden="true">STUDIO</b>} />
+      ) : (
+        <AccountHeader back="/" />
+      )}
+      <main>{children}</main>
+    </div>
+  );
+}
+
+function HomeLink({ label = "스튜디오 홈으로" }: { label?: string }) {
+  return <p className="s-link-line"><Link href="/" className="s-link">{label}</Link></p>;
+}
+
+function Mascot({ name }: { name: "received" | "approved" }) {
+  return (
+    <div className="s-mx">
+      <Image src={`/flow/${name}.svg`} width={132} height={name === "received" ? 119 : 118} alt="" priority unoptimized />
+    </div>
+  );
+}
+
+// S095
+function Sent({ me, application }: { me: Me | undefined; application: MyClubApplication }) {
+  return (
+    <Frame me={me} title="신청 완료">
+      <div className="s-flow">
+        <Mascot name="received" />
+        <h2>신청을 접수했습니다</h2>
+        <p>{application.name} · 검토 중</p>
+        <Link href="/clubs/apply" className="s-cta">신청 현황 보기</Link>
+        <HomeLink />
+      </div>
+    </Frame>
+  );
+}
+
+// S113. The mockup's 검토 결과 미리보기 buttons only move between its sample screens, so they are left out.
+function Status({ me, application }: { me: Me | undefined; application: MyClubApplication }) {
+  return (
+    <Frame me={me} title="등록 신청 현황">
+      <div className="s-flow">
+        <h2>{application.name}</h2>
+        <dl className="s-kv">
+          <div>
+            <dt>신청 상태</dt>
+            <dd>검토 중</dd>
+          </div>
+          <div>
+            <dt>신청자</dt>
+            <dd>{me?.account.name ?? ""}</dd>
+          </div>
+        </dl>
+        <p>검토 후 계정 이메일로 알려드립니다.</p>
+        <HomeLink label="내 동아리" />
+      </div>
+    </Frame>
+  );
+}
+
+// S097. 다른 동아리 등록 신청 is not in the mockup: without it, an approved applicant could never file
+// another club.
+function Approved({ me, application }: { me: Me | undefined; application: MyClubApplication }) {
+  const club = application.clubId ? `/clubs/${encodeURIComponent(application.clubId)}` : "/";
+  return (
+    <Frame me={me} title="등록 승인">
+      <div className="s-flow">
+        <Mascot name="approved" />
+        <h2>{application.name} 등록 완료</h2>
+        <p>첫 대표로 등록됐습니다.</p>
+        <Link href={club} className="s-cta">동아리 관리</Link>
+        <p className="s-link-line"><Link href="/clubs/apply?new=1" className="s-link">다른 동아리 등록 신청</Link></p>
+      </div>
+    </Frame>
   );
 }

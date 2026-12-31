@@ -39,7 +39,46 @@
   background: var(--s-gray);
 }
 
+/* The page head (STAGE-All-v6 deskLocal): back, the title, and what the page puts at the right. */
+.s-local {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  height: 64px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--s-line);
+  background: var(--s-bg);
+  font-size: 16.5px;
+  font-weight: 720;
+  line-height: 23.925px;
+  letter-spacing: -0.4px;
+  box-sizing: border-box;
+}
+.s-local-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 36px;
+}
+.s-local h1 {
+  flex: 1;
+  font-size: inherit;
+  font-weight: 760;
+  line-height: inherit;
+  letter-spacing: inherit;
+}
 @media (min-width: 951px) {
+  .s-local {
+    max-width: 1160px;
+    height: 60px;
+    margin: 0 auto;
+    padding: 0 var(--s-gutter, var(--s-side));
+  }
+  .s-local-face {
+    display: none;
+  }
+
   .s-desk {
     display: block;
     position: sticky;

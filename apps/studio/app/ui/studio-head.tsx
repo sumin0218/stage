@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { Me } from "../../lib/api";
 import { StudioBrand } from "./brand";
 import { Icon } from "./icons";
@@ -35,5 +36,17 @@ export function StudioHead({ me, clubHref }: { me: Me | undefined; clubHref?: st
         </nav>
       </div>
     </header>
+  );
+}
+
+// The page head under the PC head (STAGE-All-v6 deskLocal): back and the title, and at the right what the
+// page puts there, such as the account picture on a phone.
+export function LocalHead({ title, back, end }: { title: string; back: string; end?: ReactNode }) {
+  return (
+    <div className="s-local">
+      <Link href={back} className="s-local-back" aria-label="뒤로"><Icon name="back" size={20} /></Link>
+      <h1>{title}</h1>
+      {end}
+    </div>
   );
 }
