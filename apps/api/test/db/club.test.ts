@@ -222,7 +222,10 @@ test('members read the list without emails; officers and the president read emai
     const asMember = await call('GET', membersUrl(club.clubId), garam);
     assert.equal(asMember.statusCode, 200, asMember.body);
     const list = asMember.json() as { accountId: string; name: string; role: string; email?: string }[];
-    assert.deepEqual(list.map((m) => `${m.role} ${m.name}`), ['PRESIDENT 손수민', 'OFFICER 나래', 'MEMBER 가람', 'MEMBER 하늘']);
+    // D43: the viewer first, then the president, officers and members, each by name.
+    assert.deepEqual(list.map((m) => `${m.role} ${m.name}`), ['MEMBER 가람', 'PRESIDENT 손수민', 'OFFICER 나래', 'MEMBER 하늘']);
+    const asHaneul = (await call('GET', membersUrl(club.clubId), haneul)).json() as { name: string }[];
+    assert.deepEqual(asHaneul.map((m) => m.name), ['하늘', '손수민', '나래', '가람']);
     for (const m of list) assert.deepEqual(Object.keys(m).sort(), ['accountId', 'createdAt', 'name', 'role']);
     assert.ok(!asMember.body.includes('@'), 'no email in the member view');
 

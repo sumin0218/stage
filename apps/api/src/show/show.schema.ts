@@ -68,18 +68,16 @@ export const shows = pgTable(
   ],
 );
 
-// The artist profiles assigned to a show, in lineup order (D27, R50). Any profile of the club that runs
-// the show, an external guest included. The two composite foreign keys keep the artist in that club:
-// club_id is the show's club, and the artist must have the same one. The artist key blocks deleting a
-// profile that is in a lineup (R7). position is kept 0, 1, 2… by the show service under the show's row
-// lock; created_at and artist_id break ties, so a gap or a repeat never hides a row.
+// The artist profiles assigned to a show (D27, R50). Any profile of the club that runs the show, an
+// external guest included. The two composite foreign keys keep the artist in that club: club_id is the
+// show's club, and the artist must have the same one. The artist key blocks deleting a profile that is
+// in a lineup (R7). The lineup keeps no order: it is read by artist name (decision 28, D33).
 export const showArtists = pgTable(
   'show_artists',
   {
     showId: uuid().notNull(),
     clubId: uuid().notNull(),
     artistId: uuid().notNull(),
-    position: integer().notNull(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -95,7 +93,6 @@ export const showArtists = pgTable(
       foreignColumns: [artists.id, artists.clubId],
     }),
     index('show_artists_artist_id_idx').on(t.artistId),
-    check('show_artists_position_check', sql`${t.position} >= 0`),
   ],
 );
 

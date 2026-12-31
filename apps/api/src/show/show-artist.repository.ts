@@ -1,24 +1,24 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { foreignKeyViolation, violation } from '../database/constraint.js';
 import { TransactionService } from '../database/transaction.service.js';
-import { lineupOrder, type LineupRow } from './domain/show-artists.js';
 import { showArtists } from './show.schema.js';
 
 // A show's lineup (D27, R50). Writes run after ShowRepository.lock, so lineup changes of one show run
-// one at a time and positions stay 0, 1, 2….
+// one at a time. The lineup keeps no order: callers put it in name order once they have the names from
+// the club context (decision 28, domain/show-artists.ts).
 @Injectable()
 export class ShowArtistRepository {
   constructor(@Inject(TransactionService) private readonly transactions: TransactionService) {}
 
-  // The artist ids of the lineup, in order.
+  // The artist ids of the lineup, in no particular order.
   async lineup(showId: string): Promise<string[]> {
-    const rows: LineupRow[] = await this.transactions
+    const rows = await this.transactions
       .executor()
-      .select({ artistId: showArtists.artistId, position: showArtists.position, createdAt: showArtists.createdAt })
+      .select({ artistId: showArtists.artistId })
       .from(showArtists)
       .where(eq(showArtists.showId, showId));
-    return lineupOrder(rows);
+    return rows.map((row) => row.artistId);
   }
 
   async has(showId: string, artistId: string): Promise<boolean> {
@@ -41,21 +41,16 @@ export class ShowArtistRepository {
     return rows.map((row) => row.showId);
   }
 
-  // Puts the artist last. An artist already in the lineup keeps its place: show_artists_pkey decides,
-  // and the answer is false. 'gone' when the artist was deleted after the caller read it: the foreign
-  // key to artists (id, club_id) refuses the row (R7, R50). Call after ShowRepository.lock.
-  async append(showId: string, clubId: string, artistId: string): Promise<boolean | 'gone'> {
+  // Adds the artist. An artist already in the lineup stays as it is: show_artists_pkey decides, and the
+  // answer is false. 'gone' when the artist was deleted after the caller read it: the foreign key to
+  // artists (id, club_id) refuses the row (R7, R50). Call after ShowRepository.lock.
+  async add(showId: string, clubId: string, artistId: string): Promise<boolean | 'gone'> {
     try {
       const rows = await this.transactions.savepoint(() =>
         this.transactions
           .executor()
           .insert(showArtists)
-          .values({
-            showId,
-            clubId,
-            artistId,
-            position: sql`(SELECT coalesce(max(${showArtists.position}) + 1, 0) FROM ${showArtists} WHERE ${showArtists.showId} = ${showId})`,
-          })
+          .values({ showId, clubId, artistId })
           .onConflictDoNothing({ target: [showArtists.showId, showArtists.artistId] })
           .returning({ artistId: showArtists.artistId }),
       );
@@ -74,17 +69,5 @@ export class ShowArtistRepository {
       .where(and(eq(showArtists.showId, showId), eq(showArtists.artistId, artistId)))
       .returning({ artistId: showArtists.artistId });
     return rows.length > 0;
-  }
-
-  // Gives the artists positions 0, 1, 2… in the order given. The ids are the whole lineup. Call after
-  // ShowRepository.lock.
-  async order(showId: string, artistIds: readonly string[]): Promise<void> {
-    for (const [position, artistId] of artistIds.entries()) {
-      await this.transactions
-        .executor()
-        .update(showArtists)
-        .set({ position })
-        .where(and(eq(showArtists.showId, showId), eq(showArtists.artistId, artistId)));
-    }
   }
 }

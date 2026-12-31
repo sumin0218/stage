@@ -3,10 +3,10 @@ import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { AccountRepository } from './account.repository.js';
 import {
-  compareMembers,
   expelRefusal,
   handOverRefusal,
   mayAct,
+  memberListFor,
   setRoleRefusal,
   type RoleRefusal,
 } from './domain/club-roles.js';
@@ -40,8 +40,9 @@ export class ClubMembershipService {
     if (!added) throw new Error('a new club already had members');
   }
 
-  async members(clubId: string): Promise<MemberRow[]> {
-    return (await this.memberships.members(clubId)).sort(compareMembers);
+  // D43: the viewer first, then the president, officers and members, each by name.
+  async members(clubId: string, viewerId: string): Promise<MemberRow[]> {
+    return memberListFor(await this.memberships.members(clubId), viewerId);
   }
 
   // An officer adds an account as a member. Only an email that has an account can be added

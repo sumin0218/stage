@@ -144,9 +144,10 @@ export class AuthFacade {
     return this.clubMembers.addFirstPresident(clubId, accountId);
   }
 
-  // Members of the club: the president, officers, then members, each by name.
-  clubMembersOf(clubId: string): Promise<ClubMember[]> {
-    return this.clubMembers.members(clubId);
+  // Members of the club as the viewer reads them: the viewer, then the president, officers and members,
+  // each by name (D43).
+  clubMembersOf(clubId: string, viewerId: string): Promise<ClubMember[]> {
+    return this.clubMembers.members(clubId, viewerId);
   }
 
   // UC-02 steps 2–5. Each throws FORBIDDEN when actorId lacks the role: officer for addMember and

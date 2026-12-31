@@ -365,7 +365,7 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
         plannedStartAt: '2027-03-14T10:12:00.000Z',
       },
     ]);
-    // The performers are the lineup in its order (D27), never the linked account. Photos come with
+    // The performers are the lineup by name (D27, D33), never the linked account. Photos come with
     // uploads (#29); a bio only with consent; the tagline without (decision 19).
     assert.deepEqual(Object.keys(body.performers[0]!).sort(), ['artistId', 'bio', 'name', 'photoUrl', 'slug', 'tagline']);
     assert.deepEqual(

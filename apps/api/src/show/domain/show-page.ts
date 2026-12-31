@@ -1,4 +1,5 @@
 // The show page (UC-07, UC-22) and publishing (R9). No Nest, Drizzle or pg here.
+import { byPerformerName } from './show-artists.js';
 import type { ShowPhaseName } from './show-phase.js';
 import type { PublishField, ShowStatusName, TicketingModeName } from './show-update.js';
 
@@ -87,14 +88,11 @@ export interface PageSegment {
 
 const byName = new Intl.Collator('ko');
 
-// The performers of the show page: the lineup in its order (docs/domain/glossary.md, 출연자, D27).
-// A profile the club no longer has is left out.
+// The performers of the show page: the whole lineup by name in 가나다 order (docs/domain/glossary.md,
+// 출연자, D27, D33, decision 28). A profile the club no longer has is left out.
 export function lineupProfiles(lineup: readonly string[], profiles: readonly ArtistProfile[]): ArtistProfile[] {
-  const profileOf = new Map(profiles.map((profile) => [profile.artistId, profile]));
-  return lineup.flatMap((artistId) => {
-    const profile = profileOf.get(artistId);
-    return profile ? [profile] : [];
-  });
+  const inLineup = new Set(lineup);
+  return byPerformerName(profiles.filter((profile) => inLineup.has(profile.artistId)));
 }
 
 // The setlist of the show page, until #153 takes it away. The artists of one segment come by name.
