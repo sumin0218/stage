@@ -15,7 +15,7 @@ import {
 import { isSchoolEmail } from '../src/auth/domain/school-email.js';
 import { needsSession } from '../src/auth/session.guard.js';
 import { compareArtists, ownerFieldsIn, ownerFieldsRefusal } from '../src/club/domain/artist.js';
-import { compareClubs, decisionRefusal, reapplyRefusal } from '../src/club/domain/club-application.js';
+import { compareClubs, decisionRefusal, isInstagramProfile, reapplyRefusal } from '../src/club/domain/club-application.js';
 import { emailField, slugField } from '../src/common/validation.js';
 
 test('officers add and expel members; only the president names officers and hands over', () => {
@@ -120,6 +120,21 @@ test('R54: only a rejected application is filed again', () => {
   assert.equal(reapplyRefusal('REJECTED'), undefined);
   assert.equal(reapplyRefusal('PENDING'), 'APPLICATION_PENDING');
   assert.equal(reapplyRefusal('APPROVED'), 'APPLICATION_NOT_REJECTED');
+});
+
+test('D51: the Instagram address is a profile page on instagram.com over https', () => {
+  assert.equal(isInstagramProfile('https://instagram.com/rapin_official'), true);
+  assert.equal(isInstagramProfile('https://www.instagram.com/rapin.official/'), true);
+  // A share code from the app stays.
+  assert.equal(isInstagramProfile('https://www.instagram.com/rapin_official?igsh=abc'), true);
+  assert.equal(isInstagramProfile('http://instagram.com/rapin_official'), false);
+  assert.equal(isInstagramProfile('https://instagram.com/'), false);
+  // A post or a reel is not the club's account.
+  assert.equal(isInstagramProfile('https://instagram.com/p/C1abc'), false);
+  assert.equal(isInstagramProfile('https://instagram.com.evil.example/rapin'), false);
+  assert.equal(isInstagramProfile('https://rapin.example.com'), false);
+  assert.equal(isInstagramProfile(`https://instagram.com/${'a'.repeat(31)}`), false);
+  assert.equal(isInstagramProfile('instagram.com/rapin'), false);
 });
 
 test('the admin club list goes by Korean name, then by slug', () => {

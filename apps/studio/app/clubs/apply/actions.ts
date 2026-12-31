@@ -97,7 +97,8 @@ export async function submitApplication(_previous: FormState, form: FormData): P
     slug: text(form, "slug"),
     description: text(form, "description"),
     schoolName: text(form, "schoolName"),
-    officialLink: text(form, "officialLink"),
+    homepageUrl: text(form, "homepageUrl"),
+    instagramUrl: text(form, "instagramUrl"),
     note: text(form, "note"),
   };
   const result = await callApi<MyClubApplication>("POST", "/studio/club-applications", {
@@ -135,7 +136,8 @@ export async function submitApplication(_previous: FormState, form: FormData): P
       slug: slugRule,
       description: "소개는 1000자까지예요.",
       schoolName: "학교 이름을 50자까지 적어 주세요.",
-      officialLink: "https://로 시작하는 공식 SNS나 홈페이지 주소를 적어 주세요.",
+      homepageUrl: "https://로 시작하는 홈페이지 주소를 적어 주세요.",
+      instagramUrl: "https://instagram.com/계정 형식의 인스타그램 계정 주소를 적어 주세요.",
       note: "직책과 임기를 1000자까지 적어 주세요.",
     }) ?? unexpected();
   return { ...state, values };

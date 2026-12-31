@@ -1,9 +1,16 @@
 import type { ClubApplicationStatus, ClubRole, ShowRole, ShowStatus, TicketingMode } from "./api";
+import { isOfficer } from "./roles";
 
 // Names of roles, states and modes as the studio shows them (docs/domain/glossary.md).
 export const clubRoles: Record<ClubRole, string> = { PRESIDENT: "대표", OFFICER: "임원진", MEMBER: "부원" };
 
 export const showRoles: Record<ShowRole, string> = { LEAD: "공연 대표", STAFF: "스태프", ARTIST: "아티스트" };
+
+// The show roles a card names. An officer is staff in every show of its club (D48), so that role goes
+// unsaid and the club role stands for it when nothing else is left.
+export function rolesToName(roles: readonly ShowRole[], clubRole: ClubRole | undefined): ShowRole[] {
+  return isOfficer(clubRole) ? roles.filter((role) => role !== "STAFF") : [...roles];
+}
 
 export const showStatuses: Record<ShowStatus, string> = { DRAFT: "작성 중", PUBLISHED: "공개", ENDED: "종료" };
 

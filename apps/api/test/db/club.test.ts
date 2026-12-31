@@ -139,8 +139,8 @@ test('UC-02: the president reads the club and its members; no route makes a club
     const read = await call('GET', clubUrl(made.clubId), owner);
     assert.equal(read.statusCode, 200, read.body);
     const club = read.json();
-    assert.deepEqual(Object.keys(club).sort(), ['clubId', 'createdAt', 'description', 'name', 'slug']);
-    assert.deepEqual({ ...club, createdAt: undefined }, { clubId: made.clubId, slug, name: '랩인', description: null, createdAt: undefined });
+    assert.deepEqual(Object.keys(club).sort(), ['clubId', 'createdAt', 'description', 'homepageUrl', 'instagramUrl', 'name', 'slug']);
+    assert.deepEqual({ ...club, createdAt: undefined }, { clubId: made.clubId, slug, name: '랩인', description: null, homepageUrl: null, instagramUrl: null, createdAt: undefined });
 
     const members = await call('GET', membersUrl(club.clubId), owner);
     assert.equal(members.statusCode, 200, members.body);

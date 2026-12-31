@@ -3,9 +3,9 @@ import { expect, test } from "@playwright/test";
 import { alertWith, apiSession, callApi, logIn, noSideScroll, registerClub, signUp, stageAdmin, studio } from "./helpers";
 
 // UC-05 end to end: the president names a member as the lead when making a show (UC-04 step 3),
-// gives one member the staff and artist roles together (D10) and takes them back, which shuts the
-// show to that member on the next request, then hands the lead to that member (R38), who now cannot
-// be expelled (R3). Needs a migrated database, the built API and Mailpit (docs/operations/README.md, e2e).
+// is staff of the show as an officer without a stored role (D48, R55), gives one member the staff and
+// artist roles together (D10) and takes them back, which shuts the show to that member on the next
+// request, then hands the lead to that member (R38), who now cannot be expelled (R3). Needs a migrated database, the built API and Mailpit (docs/operations/README.md, e2e).
 
 test("UC-05: name the lead, give and take back show roles, and change the lead", async ({ page, browser }) => {
   const admin = await stageAdmin();
@@ -35,12 +35,16 @@ test("UC-05: name the lead, give and take back show roles, and change the lead",
   await expect(page.getByRole("heading", { name: "가을 정기공연" })).toBeVisible();
   const showUrl = page.url();
 
-  // Officers manage the participants; the named lead is the only one so far.
+  // Officers manage the participants. The named lead and the president, staff as an officer, are there
+  // so far; an officer's staff role is not taken back.
   await page.getByRole("link", { name: "공연 참여자 관리" }).click();
   await expect(page.getByRole("heading", { name: "공연 참여자", level: 1 })).toBeVisible();
   const row = (name: string) => page.locator("li.member").filter({ hasText: name });
-  await expect(page.getByRole("heading", { name: "참여자 1명" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "참여자 2명" })).toBeVisible();
   await expect(row(lead.name).locator(".tag")).toHaveText(["공연 대표"]);
+  await expect(row(owner.name).locator(".tag")).toHaveText(["스태프"]);
+  await expect(row(owner.name)).toContainText("임원진이라 모든 공연의 스태프예요.");
+  await expect(row(owner.name).getByRole("button", { name: "스태프 해제" })).toHaveCount(0);
 
   // One member takes the staff and the artist role together.
   for (const role of ["스태프", "아티스트"]) {
@@ -49,7 +53,7 @@ test("UC-05: name the lead, give and take back show roles, and change the lead",
     await page.getByRole("button", { name: "역할 주기" }).click();
     await expect(page.getByRole("status").filter({ hasText: `${role} 역할을 줬어요.` })).toBeVisible();
   }
-  await expect(page.getByRole("heading", { name: "참여자 2명" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "참여자 3명" })).toBeVisible();
   await expect(row(staff.name).locator(".tag")).toHaveText(["스태프", "아티스트"]);
   await noSideScroll(page);
 
@@ -71,7 +75,7 @@ test("UC-05: name the lead, give and take back show roles, and change the lead",
   await row(staff.name).getByRole("button", { name: "아티스트 해제" }).click();
   await row(staff.name).getByRole("button", { name: "해제하기" }).click();
   await expect(row(staff.name)).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "참여자 1명" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "참여자 2명" })).toBeVisible();
 
   // The next request of that member is refused.
   await staffPage.reload();

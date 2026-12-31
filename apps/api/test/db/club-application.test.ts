@@ -135,7 +135,8 @@ const form = (slug: string, overrides: object = {}) => ({
   name: '랩인',
   description: '경희대 힙합 동아리',
   schoolName: '경희대학교',
-  officialLink: 'https://instagram.com/rapin_khu',
+  homepageUrl: 'https://rapin.example.com',
+  instagramUrl: 'https://instagram.com/rapin_khu',
   note: '회장, 2027년 1학기',
   ...overrides,
 });
@@ -182,7 +183,7 @@ test('UC-30: an account applies with a school email, an admin approves, the appl
     assert.equal(created.statusCode, 201, created.body);
     const application = created.json();
     assert.deepEqual(Object.keys(application).sort(), [
-      'applicationId', 'clubId', 'createdAt', 'decidedAt', 'description', 'name', 'note', 'officialLink',
+      'applicationId', 'clubId', 'createdAt', 'decidedAt', 'description', 'homepageUrl', 'instagramUrl', 'name', 'note',
       'presidentPostLink', 'previousApplicationId', 'rejectReason', 'schoolEmail', 'schoolName', 'slug', 'status',
     ]);
     assert.deepEqual(
@@ -194,7 +195,8 @@ test('UC-30: an account applies with a school email, an admin approves, the appl
         description: '경희대 힙합 동아리',
         schoolName: '경희대학교',
         schoolEmail: school,
-        officialLink: 'https://instagram.com/rapin_khu',
+        homepageUrl: 'https://rapin.example.com',
+        instagramUrl: 'https://instagram.com/rapin_khu',
         presidentPostLink: null,
         note: '회장, 2027년 1학기',
         previousApplicationId: null,
@@ -232,7 +234,14 @@ test('UC-30: an account applies with a school email, an admin approves, the appl
     const club = await call('GET', `/studio/clubs/${clubId}`, applicant);
     assert.equal(club.statusCode, 200, club.body);
     assert.deepEqual({ ...(club.json() as object), createdAt: undefined }, {
-      clubId, slug, name: '랩인', description: '경희대 힙합 동아리', createdAt: undefined,
+      clubId,
+      slug,
+      name: '랩인',
+      description: '경희대 힙합 동아리',
+      // D51: approving copies the two addresses to the club.
+      homepageUrl: 'https://rapin.example.com',
+      instagramUrl: 'https://instagram.com/rapin_khu',
+      createdAt: undefined,
     });
     // ADR 0008: the school email and the note stay out of club responses.
     for (const url of [`/studio/clubs/${clubId}`, `/studio/clubs/${clubId}/members`]) {
@@ -350,9 +359,16 @@ test('malformed applications are 400 and keep the token', async () => {
       [{ name: '가'.repeat(51) }, 'name'],
       [{ description: 'a'.repeat(1001) }, 'description'],
       [{ schoolName: '' }, 'schoolName'],
-      [{ officialLink: 'http://instagram.com/rapin' }, 'officialLink'],
-      [{ officialLink: 'HTTPS://instagram.com/rapin' }, 'officialLink'],
-      [{ officialLink: 'https://' }, 'officialLink'],
+      [{ homepageUrl: undefined }, 'homepageUrl'],
+      [{ homepageUrl: 'http://rapin.example.com' }, 'homepageUrl'],
+      [{ homepageUrl: 'HTTPS://rapin.example.com' }, 'homepageUrl'],
+      [{ homepageUrl: 'https://' }, 'homepageUrl'],
+      [{ homepageUrl: `https://rapin.example.com/${'p'.repeat(500)}` }, 'homepageUrl'],
+      [{ instagramUrl: undefined }, 'instagramUrl'],
+      [{ instagramUrl: 'http://instagram.com/rapin' }, 'instagramUrl'],
+      // D51: the club's account page, so the screens can name it with @.
+      [{ instagramUrl: 'https://instagram.com/p/C1abc' }, 'instagramUrl'],
+      [{ instagramUrl: 'https://rapin.example.com' }, 'instagramUrl'],
       [{ note: '  ' }, 'note'],
       [{ presidentPostLink: 'http://instagram.com/p/rapin' }, 'presidentPostLink'],
       [{ presidentPostLink: 'instagram.com/p/rapin' }, 'presidentPostLink'],
@@ -418,7 +434,8 @@ test('R54: the applicant fixes a rejected application and files it again', async
       description: '경희대 힙합 동아리',
       schoolName: '경희대학교',
       schoolEmail: first.school,
-      officialLink: 'https://instagram.com/rapin_khu',
+      homepageUrl: 'https://rapin.example.com',
+      instagramUrl: 'https://instagram.com/rapin_khu',
       presidentPostLink: null,
       note: '회장, 2027년 1학기',
       previousApplicationId: first.applicationId,
@@ -474,6 +491,28 @@ test('R54: the applicant fixes a rejected application and files it again', async
   });
 });
 
+test('D51: an application filed with one official link before migration 0014 needs the missing address to be filed again', async () => {
+  await rolledBack(async () => {
+    const applicant = await staff('손수민');
+    const admin = await staff('운영자');
+    await makeAdmin(admin);
+    const first = await rejectedApplication(applicant, admin, `uc30-${hex()}`);
+    // Migration 0014 moved an instagram.com link to instagramUrl and left homepageUrl empty.
+    await db().update(clubApplications).set({ homepageUrl: null }).where(eq(clubApplications.id, first.applicationId));
+    const mine = (await call('GET', '/studio/club-applications', applicant)).json() as Record<string, unknown>[];
+    assert.deepEqual([mine[0].homepageUrl, mine[0].instagramUrl], [null, 'https://instagram.com/rapin_khu']);
+
+    const missing = expectProblem(await reapply(applicant, first.applicationId, { name: '랩인 크루' }), 400, 'VALIDATION_FAILED');
+    assert.deepEqual((missing.errors as { field: string }[]).map((error) => error.field), ['homepageUrl']);
+    const rows = await db().select({ id: clubApplications.id }).from(clubApplications).where(eq(clubApplications.accountId, applicant.accountId));
+    assert.deepEqual(rows.map((row) => row.id), [first.applicationId]);
+
+    const again = await reapply(applicant, first.applicationId, { homepageUrl: 'https://rapin.example.com' });
+    assert.equal(again.statusCode, 201, again.body);
+    assert.deepEqual([again.json().homepageUrl, again.json().instagramUrl], ['https://rapin.example.com', 'https://instagram.com/rapin_khu']);
+  });
+});
+
 test('R54: only your own rejected application is filed again, and the refusals change nothing', async () => {
   await rolledBack(async () => {
     const applicant = await staff('손수민');
@@ -517,8 +556,10 @@ test('R54: only your own rejected application is filed again, and the refusals c
       [{ name: '  ' }, 'name'],
       [{ name: null }, 'name'],
       [{ schoolName: '' }, 'schoolName'],
-      [{ officialLink: null }, 'officialLink'],
-      [{ officialLink: 'http://instagram.com/rapin' }, 'officialLink'],
+      [{ homepageUrl: null }, 'homepageUrl'],
+      [{ homepageUrl: 'http://rapin.example.com' }, 'homepageUrl'],
+      [{ instagramUrl: null }, 'instagramUrl'],
+      [{ instagramUrl: 'https://instagram.com/p/C1abc' }, 'instagramUrl'],
       [{ presidentPostLink: 'http://instagram.com/p/rapin' }, 'presidentPostLink'],
       [{ note: null }, 'note'],
       [{ description: 'a'.repeat(1001) }, 'description'],

@@ -4,7 +4,7 @@
 
 > **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)은 **정리 대상**이다. 지금 마이그레이션에는 남아 있고 #153의 순서대로 새 마이그레이션으로 지운다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`와 `artists.tagline`은 #154에서 더했다(마이그레이션 0011). 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 각각 "정리 대상", "계획"으로 적었다.
 
-> **2026-12-31 시안 확정(D47, D48, D51):** 입구 테이블 `gates`와 `check_ins.gate_id`, `manual_entries.gate_id`는 **정리 대상**이다. #188에서 새 마이그레이션으로 지운다([ADR 0012](../adr/0012-check-in-without-gates.md)). `club_applications.official_link`는 홈페이지 주소 `homepage_url`과 인스타그램 주소 `instagram_url`로 나누고, 승인한 두 주소를 `clubs`에 옮긴다(#188). 임원진의 스태프 역할은 행으로 저장하지 않는다([ADR 0013](../adr/0013-officers-are-staff.md)).
+> **2026-12-31 시안 확정(D47, D48, D51):** 마이그레이션 0014(#188)가 입구 테이블 `gates`와 `check_ins.gate_id`, `manual_entries.gate_id`를 지웠다([ADR 0012](../adr/0012-check-in-without-gates.md)). `club_applications.official_link`는 홈페이지 주소 `homepage_url`과 인스타그램 주소 `instagram_url`로 나눴고, 승인하면 두 주소를 `clubs`에 옮긴다. 임원진의 스태프 역할은 행으로 저장하지 않는다([ADR 0013](../adr/0013-officers-are-staff.md)).
 
 ## 표기 규칙
 
@@ -52,7 +52,6 @@
 | 예매·티켓 | `tickets` | 티켓 | `Ticket` | `id` |
 | 예매·티켓 | `idempotency_keys` | 요청 키 | 요청 키 | `show_id`, `key` |
 | 예매·티켓 | `booking_referrals` | 예매 유입 | 예매 유입 | `id` |
-| 검표 | `gates` (정리 대상) | 입구 | `Gate` | `id` |
 | 검표 | `check_ins` | 입장 기록 | `CheckIn` | `ticket_id` |
 | 검표 | `manual_entries` | 수동 입장 | `ManualEntry` | `id` |
 | 알림 | `outbox_events` | 발송 대기 이벤트 | `OutboxEvent` | `id` |
@@ -105,7 +104,8 @@ erDiagram
     text description
     text school_name
     text school_email "소문자, .ac.kr"
-    text official_link "공식 SNS 링크(#188에서 두 주소로 나눈다)"
+    text homepage_url "홈페이지 주소, 0014 전 신청은 빌 수 있다"
+    text instagram_url "인스타그램 주소, 0014 전 신청은 빌 수 있다"
     text president_post_link "회장 소개 게시물"
     text note "신청 메모"
     uuid previous_application_id FK "이전 신청, 같은 계정"
@@ -139,6 +139,8 @@ erDiagram
     text slug UK "주소"
     text name
     text description
+    text homepage_url "승인한 신청에서"
+    text instagram_url "승인한 신청에서"
     timestamptz created_at
     timestamptz updated_at
   }
@@ -193,10 +195,11 @@ erDiagram
 | `club_applications` | 부분 UNIQUE(`account_id`) WHERE `status = 'PENDING'` | R42 |
 | `club_applications` | 부분 UNIQUE(`slug`) WHERE `status = 'PENDING'`, CHECK(주소 형식) | R43 |
 | `club_applications` | CHECK(상태와 결정 열), CHECK(반려이면 이유가 있다), UNIQUE(`club_id`) | R44 |
-| `club_applications` | CHECK(`school_email = lower(school_email)`), CHECK(`school_email LIKE '%_@%_.ac.kr'`), CHECK(`official_link LIKE 'https://%'`), CHECK(`president_post_link LIKE 'https://%'`) | — |
+| `club_applications` | CHECK(`school_email = lower(school_email)`), CHECK(`school_email LIKE '%_@%_.ac.kr'`), CHECK(`homepage_url LIKE 'https://%'`), CHECK(`instagram_url LIKE 'https://%'`), CHECK(`president_post_link LIKE 'https://%'`) | — |
 | `club_applications` | UNIQUE(`id`, `account_id`), 외래 키 (`previous_application_id`, `account_id`) → `club_applications`(`id`, `account_id`) | R54 |
 | `email_verifications` | CHECK(`attempt_count >= 0`), CHECK(`email = lower(email)`) | R5 |
 | `clubs` | UNIQUE(`slug`), CHECK(주소 형식) | R6 |
+| `clubs` | CHECK(`homepage_url LIKE 'https://%'`), CHECK(`instagram_url LIKE 'https://%'`) | — |
 | `club_members` | 기본 키(`club_id`, `account_id`). `show_participants`와 `artists`의 외래 키가 가리킨다 | R4, R41 |
 | `club_members` | 부분 UNIQUE(`club_id`) WHERE `role = 'PRESIDENT'` | R2 |
 | `club_join_links` | UNIQUE(`token_hash`), 부분 UNIQUE(`club_id`) WHERE `disabled_at IS NULL` | R40 |
@@ -481,26 +484,16 @@ erDiagram
 
 ~~~mermaid
 erDiagram
-  shows ||--o{ gates : "입구(정리 대상)"
   tickets ||--o| check_ins : "입장 기록"
-  gates ||--o{ check_ins : "입장한 입구(정리 대상)"
   tickets ||--o{ manual_entries : "수동 입장"
-  gates ||--o{ manual_entries : "기록한 입구(정리 대상)"
   accounts ||--o{ check_ins : "검표한 계정"
   accounts ||--o{ manual_entries : "기록한 스태프"
   shows ||--o{ visit_referrals : "방문 유입"
   artists ||--o{ visit_referrals : "출연자"
 
-  gates {
-    uuid id PK
-    uuid show_id FK
-    text name "공연 안에서 UNIQUE"
-    timestamptz created_at
-  }
   check_ins {
     uuid ticket_id PK, FK
     uuid show_id FK
-    uuid gate_id FK
     check_in_method method
     timestamptz checked_in_at "첫 입장 시각"
     uuid checked_in_by_account_id FK
@@ -508,7 +501,6 @@ erDiagram
   manual_entries {
     uuid id PK
     uuid show_id FK
-    uuid gate_id FK
     uuid ticket_id FK
     timestamptz entered_at "들여보낸 시각"
     manual_entry_result result
@@ -548,16 +540,15 @@ erDiagram
 
 | 테이블 | 제약조건 | 규칙 |
 | --- | --- | --- |
-| `gates` | UNIQUE(`show_id`, `name`), UNIQUE(`id`, `show_id`) | — |
 | `check_ins` | 기본 키(`ticket_id`) | R32 |
-| `check_ins` | 외래 키 (`ticket_id`, `show_id`) → `tickets`(`id`, `show_id`), (`gate_id`, `show_id`) → `gates`(`id`, `show_id`) | R33 |
-| `manual_entries` | 외래 키 (`ticket_id`, `show_id`) → `tickets`(`id`, `show_id`), (`gate_id`, `show_id`) → `gates`(`id`, `show_id`) | R33, R34 |
+| `check_ins` | 외래 키 (`ticket_id`, `show_id`) → `tickets`(`id`, `show_id`) | R33 |
+| `manual_entries` | 외래 키 (`ticket_id`, `show_id`) → `tickets`(`id`, `show_id`) | R33, R34 |
 | `outbox_events` | CHECK((`status = 'PENDING'`) = (`payload IS NOT NULL`)), CHECK((`status = 'PENDING'`) = (`processed_at IS NULL`)), CHECK(`attempt_count >= 0`) | R36 |
 | `visit_referrals` | 이메일, IP, 기기 식별자, 시각 열을 두지 않는다 | R37 |
 
 - 입장 기록의 기본 키가 티켓이므로 티켓 하나에 입장 기록은 하나다(R32). 검표, 현장 발급, 수동 입장 대조가 모두 이 테이블에 쓰고 `method`로 나눈다. 유형별 입장 현황과 현장 발급 집계가 이 열과 티켓 유형을 센다.
 - 복합 외래 키가 입장 기록의 티켓을 같은 공연으로 맞춘다. 다른 공연의 티켓으로 입장 기록을 만들 수 없다.
-- 입구는 두지 않는다(D47). 지금 스키마의 `gates`와 `gate_id` 열, 그 복합 외래 키와 `check_ins(show_id, gate_id)` 인덱스는 #188에서 지우고 인덱스는 `check_ins(show_id)`로 바꾼다([ADR 0012](../adr/0012-check-in-without-gates.md)).
+- 입구는 두지 않는다(D47). 마이그레이션 0014가 `gates`와 `gate_id` 열, 그 복합 외래 키와 `check_ins(show_id, gate_id)` 인덱스를 지우고 인덱스를 `check_ins(show_id)`로 바꿨다([ADR 0012](../adr/0012-check-in-without-gates.md)).
 - 수동 입장은 연결이 돌아온 뒤 책임자가 입력한 기록이고, 대조한 결과를 `result`에 남긴다. `CHECKED_IN`이면 같은 트랜잭션에서 티켓을 입장 완료로 바꾸고 `method = 'MANUAL'`인 입장 기록을 넣는다. 이미 입장 완료이거나 취소된 티켓은 바꾸지 않고 `ALREADY_CHECKED_IN`이나 `CANCELED`로 표시한다(R34).
 - 책임자가 종이에 무엇을 적을지는 리허설에서 정한다(UC-19). 대조하려면 티켓을 찾아야 하므로 `ticket_id`는 비울 수 없다.
 - 알림 작업자는 `status = 'PENDING' AND next_attempt_at <= statement_timestamp()`인 이벤트 가운데 보낼 수 있는 종류를 한 번에 하나씩 `FOR UPDATE SKIP LOCKED`로 가져온다. 메일을 보내는 동안 행 잠금을 쥐고, 보낸 뒤 `status = 'PENDING'`일 때만 `SENT`로 바꾼다(R36). 작업자가 아직 보내지 못하는 종류(#40 전의 `TICKET_ISSUED`)는 `PENDING`으로 남는다.
@@ -572,7 +563,7 @@ erDiagram
 | `TICKET_ISSUED` | #40에서 정한다 | 예매·티켓의 발급(UC-24, UC-25) |
 | `CLUB_APPLICATION_DECIDED` | `to`(신청자의 계정 이메일), `clubName`, `status`(`APPROVED`, `REJECTED`), `rejectReason`(반려일 때) | `club`의 신청 결정(UC-30) |
 
-- 인덱스: `check_ins(show_id, gate_id)`, `manual_entries(show_id)`, `outbox_events(next_attempt_at) WHERE status = 'PENDING'`, `visit_referrals(show_id, artist_id)`.
+- 인덱스: `check_ins(show_id)`, `manual_entries(show_id)`, `outbox_events(next_attempt_at) WHERE status = 'PENDING'`, `visit_referrals(show_id, artist_id)`.
 
 ## 열거형
 
@@ -719,7 +710,6 @@ erDiagram
 | `show_artists` | 복사한다 | 같은 아티스트와 순서 |
 | `inventories`, `ticket_allocations` | 복사한다 | 정원과 배정량만. `valid_count`는 0, `booking_opens_at`은 비운다 |
 | `invite_quotas` | 복사한다 | 그대로 |
-| `gates` (정리 대상) | 복사하지 않는다 | 입구를 두지 않는다(D47) |
 | `show_participants` | 복사하지 않는다 | 복제한 대표가 공연 대표를 정한다(UC-04) |
 | `tickets`, `idempotency_keys` | 복사하지 않는다 | 관객 명단과 예매 기록 |
 | `invite_links` | 복사하지 않는다 | — |

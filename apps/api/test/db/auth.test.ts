@@ -409,24 +409,26 @@ test('/studio/me lists clubs by name, the shows where the account has a role and
       {
         showId: spring.id, clubId: drama.id, clubSlug: `drama-${tag}`, slug: 'spring', name: '봄 정기공연',
         status: 'DRAFT', startsAt: '2027-04-01T10:00:00.000Z', endsAt: '2027-04-01T12:00:00.000Z', phase: null,
-        ticketingMode: 'FREE_GENERAL_ADMISSION', venueName: '학생회관 소극장', accentColor: '#FFB5D6', roles: ['LEAD', 'ARTIST'],
+        ticketingMode: 'FREE_GENERAL_ADMISSION', venueName: '학생회관 소극장', accentColor: '#FFB5D6',
+        // R55: an officer is staff in every show of its club, with no stored row.
+        roles: ['LEAD', 'STAFF', 'ARTIST'],
       },
       {
         showId: winter.id, clubId: band.id, clubSlug: `band-${tag}`, slug: 'winter', name: '겨울 공연',
         status: 'DRAFT', startsAt: null, endsAt: null, phase: null, ticketingMode: 'NONE', venueName: null, accentColor: null,
         roles: ['STAFF'],
       },
-      // An officer opens every show of its club, so a show without a show role is listed with none.
+      // Every show of an officer's club is listed, with the staff role at least (D48).
       {
         showId: other.id, clubId: drama.id, clubSlug: `drama-${tag}`, slug: 'other', name: '역할 없는 공연',
         status: 'DRAFT', startsAt: null, endsAt: null, phase: null, ticketingMode: 'NONE', venueName: null, accentColor: null,
-        roles: [],
+        roles: ['STAFF'],
       },
       // Ended: after every show not ended, though its date is the earliest. Its status stays PUBLISHED.
       {
         showId: past.id, clubId: drama.id, clubSlug: `drama-${tag}`, slug: 'past', name: '가을 공연',
         status: 'PUBLISHED', startsAt: pastStart.toISOString(), endsAt: pastEnd.toISOString(), phase: 'ENDED',
-        ticketingMode: 'NONE', venueName: '강당', accentColor: null, roles: [],
+        ticketingMode: 'NONE', venueName: '강당', accentColor: null, roles: ['STAFF'],
       },
     ]);
     // In a club where it is a member, a show without a show role is not its show.

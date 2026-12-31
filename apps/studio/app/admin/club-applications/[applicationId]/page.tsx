@@ -61,9 +61,15 @@ export default async function ApplicationPage({ params }: { params: Promise<{ ap
             <dd className="email">{application.schoolEmail}</dd>
           </div>
           <div className="fact-wide">
-            <dt>공식 SNS</dt>
+            <dt>홈페이지</dt>
             <dd className="email">
-              <a href={application.officialLink} target="_blank" rel="noopener noreferrer">{application.officialLink}</a>
+              <ExternalLink href={application.homepageUrl} />
+            </dd>
+          </div>
+          <div className="fact-wide">
+            <dt>인스타그램</dt>
+            <dd className="email">
+              <ExternalLink href={application.instagramUrl} />
             </dd>
           </div>
           <div className="fact-wide">
@@ -122,4 +128,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ ap
       )}
     </Shell>
   );
+}
+
+// An application filed before migration 0014 had one official link, so one of the two may be empty (D51).
+function ExternalLink({ href }: { href: string | null }) {
+  return href ? <a href={href} target="_blank" rel="noopener noreferrer">{href}</a> : <>없음</>;
 }

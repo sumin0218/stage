@@ -16,6 +16,19 @@ export function reapplyRefusal(
   return status === 'PENDING' ? 'APPLICATION_PENDING' : 'APPLICATION_NOT_REJECTED';
 }
 
+// D51: the Instagram address of a club is its profile page, https://instagram.com/{account}, so the
+// screens can show the account as @{account}. A query such as a share code is allowed.
+const instagramHosts = new Set(['instagram.com', 'www.instagram.com']);
+export function isInstagramProfile(address: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return false;
+  }
+  return url.protocol === 'https:' && instagramHosts.has(url.hostname) && /^\/[A-Za-z0-9._]{1,30}\/?$/.test(url.pathname);
+}
+
 const names = new Intl.Collator('ko');
 
 // The admin club list, by name and then by slug so equal names keep one order.
