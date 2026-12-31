@@ -27,7 +27,6 @@ export interface StudioProblemFields extends PublicProblemFields {
   showIds?: string[];
   missingFields?: ('startsAt' | 'venueName')[];
   checkedInAt?: string;
-  gateName?: string;
   cueSheet?: object;
   live?: object;
 }
@@ -38,7 +37,7 @@ export const publicProblemFields = [
 ] as const satisfies readonly (keyof PublicProblemFields)[];
 
 export const studioOnlyProblemFields = [
-  'ticketType', 'remaining', 'minimum', 'artistId', 'showIds', 'missingFields', 'checkedInAt', 'gateName',
+  'ticketType', 'remaining', 'minimum', 'artistId', 'showIds', 'missingFields', 'checkedInAt',
   'cueSheet', 'live',
 ] as const satisfies readonly Exclude<keyof StudioProblemFields, keyof PublicProblemFields>[];
 

@@ -1038,7 +1038,7 @@ export interface paths {
         /**
          * 공연 아티스트 목록(라인업)
          * @description 공연에 배정한 아티스트 프로필을 이름 가나다 순으로 담는다. 같은 이름이면 주소 이름 순이다. 라인업은 따로 순서를
-         *     두지 않는다(정할 것 28, D33). 외부 게스트도 담는다(D27, R50). 연결된 부원 계정은 이 공연의 아티스트 역할을
+         *     두지 않는다(정할 것 28, D33). 외부 아티스트도 담는다(D27, R50). 연결된 부원 계정은 이 공연의 아티스트 역할을
          *     가진다(정할 것 18). 공연 페이지의 performers와 같은 순서다. 나눠 받지 않고 라인업 전체를 한 번에 담는다.
          */
         get: operations["listShowArtists"];
@@ -1060,7 +1060,7 @@ export interface paths {
         get?: never;
         /**
          * 공연 아티스트 배정
-         * @description 공연을 연 동아리의 아티스트 프로필을 라인업에 넣는다. 외부 게스트도 동아리 가입 없이 넣는다(D27).
+         * @description 공연을 연 동아리의 아티스트 프로필을 라인업에 넣는다. 외부 아티스트도 동아리 가입 없이 넣는다(D27).
          *     이미 라인업에 있으면 그대로 둔다. 다른 동아리의 아티스트와 없는 아티스트는 404다(R50).
          *     연결된 부원은 다음 요청부터 이 공연의 아티스트 역할을 가진다(정할 것 18). 공연이 끝나면 409
          *     INVALID_SHOW_STATUS다(정할 것 16).
@@ -1381,7 +1381,7 @@ export interface paths {
         };
         /**
          * 예매 명단
-         * @description 발급 순서로 나눠 준다. 인증 이메일은 이 응답에만 담는다(UC-11).
+         * @description 발급 순서로 나눠 준다. 인증 이메일은 이 응답에만 담는다(UC-11). 공연 대표와 스태프(임원진 포함)가 본다(D50). 표 화면에 맞춘 응답은
          */
         get: operations["listTickets"];
         put?: never;
@@ -1419,12 +1419,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 입구 목록 */
+        /**
+         * 입구 목록
+         * @deprecated
+         */
         get: operations["listGates"];
         put?: never;
         /**
          * 입구 만들기
-         * @description 공연 대표가 공연 전에 입구를 나눠 둔다. 스태프는 입구를 고르기만 한다.
+         * @deprecated
+         * @description 입구를 두지 않기로 해 만들지 않는다(D47, ADR 0012).
          */
         post: operations["createGate"];
         delete?: never;
@@ -1465,7 +1469,7 @@ export interface paths {
         put?: never;
         /**
          * 현장 발급
-         * @description 현장 입장 티켓 한 장을 입장 완료로 발급하고 그 입구의 입장 기록을 남긴다. 관객 이메일은 받지 않는다(UC-18, D4).
+         * @description 현장 입장 티켓 한 장을 입장 완료로 발급하고 입장 기록을 남긴다. 관객 이메일은 받지 않는다(UC-18, D4).
          *     같은 요청 키로 다시 보내면 처음 발급한 티켓을 200으로 돌려준다(R31).
          */
         post: operations["issueWalkIn"];
@@ -1608,8 +1612,6 @@ export interface components {
              * @description ALREADY_CHECKED_IN. 첫 입장 시각
              */
             checkedInAt?: string;
-            /** @description ALREADY_CHECKED_IN. 첫 입장 입구 */
-            gateName?: string;
             /** @description CUE_SHEET_VERSION_CONFLICT(큐시트 저장). 최신 큐시트 */
             cueSheet?: components["schemas"]["StudioCueSheet"];
             /** @description 진행 명령의 충돌. 최신 진행 상태 */
@@ -2188,7 +2190,7 @@ export interface components {
             club: components["schemas"]["Club"];
             role: components["schemas"]["ClubRole"];
         };
-        /** @description 공연 아티스트(라인업의 한 자리). 외부 게스트는 account가 null이다 */
+        /** @description 공연 아티스트(라인업의 한 자리). 외부 아티스트는 account가 null이다 */
         ShowArtist: {
             /** Format: uuid */
             artistId: string;
@@ -2218,7 +2220,7 @@ export interface components {
             tagline?: string;
             /**
              * Format: uuid
-             * @description 연결할 부원 계정. 외부 게스트의 프로필이면 보내지 않는다
+             * @description 연결할 부원 계정. 외부 아티스트의 프로필이면 보내지 않는다
              */
             accountId?: string;
             bio?: string;
@@ -2250,7 +2252,7 @@ export interface components {
             name: string;
             /** @description 한 줄 소개(예 보컬, 재즈 밴드). 라인업과 출연자 페이지에서 이름 옆에 보인다(정할 것 19) */
             tagline: string | null;
-            /** @description 프로필에 연결한 부원 계정. 외부 게스트의 프로필은 null이다(D12) */
+            /** @description 프로필에 연결한 부원 계정. 외부 아티스트의 프로필은 null이다(D12) */
             account: components["schemas"]["ArtistAccount"] | null;
             /**
              * Format: uri
@@ -2618,8 +2620,6 @@ export interface components {
         };
         CheckInRequest: {
             qrToken: components["schemas"]["SecretToken"];
-            /** Format: uuid */
-            gateId: string;
         };
         CheckInResult: {
             /** Format: uuid */
@@ -2627,30 +2627,19 @@ export interface components {
             ticketType: components["schemas"]["TicketType"];
             /** Format: date-time */
             checkedInAt: string;
-            /** Format: uuid */
-            gateId: string;
         };
-        WalkInRequest: {
-            /** Format: uuid */
-            gateId: string;
-        };
+        /** @description 받는 값이 없다. 입구를 두지 않는다(D47) */
+        WalkInRequest: Record<string, never>;
         WalkInResult: {
             /** Format: uuid */
             ticketId: string;
             /** Format: date-time */
             checkedInAt: string;
-            /** Format: uuid */
-            gateId: string;
             /** @description 응답을 만들 때의 현장 입장 잔량 */
             remaining: number;
         };
         ManualEntryRequest: {
             qrToken: components["schemas"]["SecretToken"];
-            /**
-             * Format: uuid
-             * @description 책임자가 있던 입구
-             */
-            gateId: string;
             /**
              * Format: date-time
              * @description 들여보낸 시각. 대조로 입장 완료가 되면 첫 입장 시각이 된다
@@ -2663,8 +2652,6 @@ export interface components {
             /** Format: uuid */
             ticketId: string;
             ticketType: components["schemas"]["TicketType"];
-            /** Format: uuid */
-            gateId: string;
             /** Format: date-time */
             enteredAt: string;
             result: components["schemas"]["ManualEntryResult"];
@@ -2716,14 +2703,12 @@ export interface components {
             /** Format: date-time */
             generatedAt: string;
         };
-        GateEntryStatus: {
-            /** Format: uuid */
-            gateId: string;
-            name: string;
+        /** @description 티켓 유형 하나의 입장 수(D47) */
+        TicketTypeEntryStatus: {
+            ticketType: components["schemas"]["TicketType"];
             checkedInCount: number;
-            qrCount: number;
-            walkInCount: number;
-            manualCount: number;
+            /** @description 그 유형의 유효 티켓 수 */
+            validCount: number;
         };
         EntryStatus: {
             /** Format: uuid */
@@ -2734,7 +2719,8 @@ export interface components {
             validCount: number;
             /** @description 현장 입장 잔량 */
             walkInRemaining: number;
-            gates: components["schemas"]["GateEntryStatus"][];
+            /** @description 티켓 유형별 입장 수. 입구별로 나누지 않는다(D47) */
+            byTicketType: components["schemas"]["TicketTypeEntryStatus"][];
             /** Format: date-time */
             generatedAt: string;
         };
@@ -5814,7 +5800,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["WalkInRequest"];
             };
