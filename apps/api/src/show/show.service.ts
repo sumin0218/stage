@@ -31,8 +31,8 @@ export class ShowService {
     @Inject(BookingReadinessPort) private readonly booking: BookingReadinessPort,
   ) {}
 
-  // PRESIDENT: only the president makes a show (D9). The show, its empty cue sheet and its lead are
-  // made in one transaction, so a show never exists without a lead (R3). The lead is the member the
+  // PRESIDENT: only the president makes a show (D9). The show and its lead are made in
+  // one transaction, so a show never exists without a lead (R3). The lead is the member the
   // president named, or the president (UC-04 step 3); it is checked under the member lock, so a
   // member expelled meanwhile is refused (R4).
   create(clubId: string, accountId: string, values: NewShow, leadAccountId: string | null): Promise<ShowRow> {
@@ -44,7 +44,6 @@ export class ShowService {
       if (leadId !== accountId) await this.auth.requireClubMember(clubId, leadId);
       const show = await this.shows.create(clubId, values);
       if (!show) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
-      await this.shows.createCueSheet(show.showId);
       await this.auth.addFirstLead(show.showId, clubId, leadId);
       return show;
     });

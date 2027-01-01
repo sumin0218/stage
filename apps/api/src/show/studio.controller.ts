@@ -4,7 +4,6 @@ import { CurrentAccount, type SignedInAccount } from '../common/current-account.
 import { slugField, ZodPipe } from '../common/validation.js';
 import { uploadedImage } from '../storage/image-body.js';
 import { ImageStorage } from '../storage/image-storage.js';
-import { CueSheetService } from './cue-sheet.service.js';
 import type { Readiness } from './domain/publish.js';
 import { scheduleIsValid, scheduleMessage, showPhase } from './domain/show-phase.js';
 import { MeService } from './me.service.js';
@@ -63,46 +62,6 @@ const showUpdateRequest = z
   .refine((patch) => Object.values(patch).some((value) => value !== undefined), '바꿀 값을 하나 이상 보내 주세요.')
   .superRefine(endsAfterStart);
 const uuid = new ZodPipe(z.uuid());
-
-// SegmentInput and CueSheetSaveRequest. A stage plan field left out is cleared, as the save sends the
-// whole cue sheet.
-const optionalText = (max: number) =>
-  z.string().max(max).trim().nullable().optional().transform((value) => value || null);
-const optionalInt = (min: number, max: number) =>
-  z.int().min(min).max(max).nullable().optional().transform((value) => value ?? null);
-const segmentInput = z.object({
-  segmentId: z.uuid().optional(),
-  title: z.string().trim().min(1).max(100),
-  artistIds: z
-    .array(z.uuid())
-    .max(30)
-    .refine((ids) => new Set(ids).size === ids.length, '같은 아티스트를 한 번만 넣어 주세요.'),
-  expectedDuration: z.int().min(1).max(86400),
-  changeoverDuration: z.int().min(0).max(86400),
-  micCount: optionalInt(0, 100),
-  soundFileName: optionalText(200),
-  lightingRequest: optionalText(1000),
-  changeoverNote: optionalText(1000),
-  staffNote: optionalText(1000),
-  rehearsalPosition: optionalInt(1, 200),
-  performerReady: z.boolean(),
-});
-const cueSheetSaveRequest = z.object({
-  cueSheetVersion: z.int().min(0),
-  segments: z
-    .array(segmentInput)
-    .max(200)
-    .superRefine((segments, context) => {
-      const seen = new Set<string>();
-      segments.forEach(({ segmentId }, index) => {
-        if (segmentId === undefined) return;
-        if (seen.has(segmentId)) {
-          context.addIssue({ code: 'custom', path: [index, 'segmentId'], message: '같은 무대를 한 번만 보내 주세요.' });
-        }
-        seen.add(segmentId);
-      });
-    }),
-});
 
 // GET /studio/me (UC-01), shows (UC-04) and the show page (UC-07). Roles: PRESIDENT for making a show,
 // SHOW_PARTICIPANT or OFFICER for reading it and its page, LEAD or OFFICER for changing and publishing
@@ -259,26 +218,6 @@ export class ShowArtistStudioController {
   }
 }
 
-// UC-06. Roles: OFFICER or STAFF (openapi.yaml x-stage-roles); the service tells them apart.
-@Controller('studio/shows/:showId/cue-sheet')
-export class CueSheetStudioController {
-  constructor(@Inject(CueSheetService) private readonly cueSheets: CueSheetService) {}
-
-  @Get()
-  getCueSheet(@CurrentAccount() account: SignedInAccount, @Param('showId', uuid) showId: string) {
-    return this.cueSheets.get(showId, account.accountId);
-  }
-
-  @Put()
-  saveCueSheet(
-    @CurrentAccount() account: SignedInAccount,
-    @Param('showId', uuid) showId: string,
-    @Body(new ZodPipe(cueSheetSaveRequest)) body: z.output<typeof cueSheetSaveRequest>,
-  ) {
-    return this.cueSheets.save(showId, account.accountId, body);
-  }
-}
-
 // StudioShow, field by field. posterUrl is the signed address of poster_key, and photos the show photos
 // in order (R60). The phase is read with this server's clock as the response is made (R49), and the
 // readiness from the show and its booking (D41).
@@ -309,7 +248,6 @@ function showResponse(
     description: show.description,
     notice: show.notice,
     publishedAt: iso(show.publishedAt),
-    endedAt: iso(show.endedAt),
     createdAt: show.createdAt.toISOString(),
     updatedAt: show.updatedAt.toISOString(),
     readiness,

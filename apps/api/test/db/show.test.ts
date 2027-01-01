@@ -11,7 +11,7 @@ import { createApp } from '../../src/app.js';
 import { AuthFacade } from '../../src/auth/auth.facade.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
-import { accounts, accountSessions, clubMembers, clubs, cueSheets, shows, showParticipants } from '../../src/database/schema.js';
+import { accounts, accountSessions, artists, clubMembers, clubs, showArtists, shows, showParticipants } from '../../src/database/schema.js';
 import { DatabaseService } from '../../src/database/database.service.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { ShowRepository } from '../../src/show/show.repository.js';
@@ -113,7 +113,6 @@ interface StudioShow {
   description: string | null;
   notice: string | null;
   publishedAt: string | null;
-  endedAt: string | null;
   createdAt: string;
   updatedAt: string;
   readiness: { items: { key: string; done: boolean; missingFields: string[] }[]; remaining: number; next: string | null };
@@ -138,8 +137,17 @@ async function staffOf(showId: string) {
   return rows.map((row) => `${row.accountId}:${row.role}`).sort();
 }
 
-async function grant(showId: string, clubId: string, who: Staff, role: 'LEAD' | 'STAFF' | 'ARTIST') {
+async function grant(showId: string, clubId: string, who: Staff, role: 'LEAD' | 'STAFF') {
   await db().insert(showParticipants).values({ showId, clubId, accountId: who.accountId, role });
+}
+
+// The artist role is not stored: the member's linked profile goes in the lineup (decision 18).
+async function inLineup(showId: string, clubId: string, who: Staff) {
+  const [profile] = await db()
+    .insert(artists)
+    .values({ clubId, accountId: who.accountId, slug: `artist-${who.accountId.slice(-12)}`, name: who.name })
+    .returning({ id: artists.id });
+  await db().insert(showArtists).values({ showId, clubId, artistId: profile.id });
 }
 
 // Sets the state publishing leaves without the route, so a race can hold it in an open transaction:
@@ -167,7 +175,7 @@ function expectProblem(response: { statusCode: number; json: () => unknown; body
   return response.json() as Record<string, unknown>;
 }
 
-test('UC-04: the president makes a draft show with an empty cue sheet and becomes its only lead', async () => {
+test('UC-04: the president makes a draft show and becomes its only lead', async () => {
   await rolledBack(async () => {
     const maker = await staff('동아리 대표');
     const officer = await staff('임원진');
@@ -209,7 +217,6 @@ test('UC-04: the president makes a draft show with an empty cue sheet and become
         description: null,
         notice: null,
         publishedAt: null,
-        endedAt: null,
         createdAt: '',
         updatedAt: '',
         // D41: the name and the address are done; the end, the page texts and the booking are not.
@@ -227,8 +234,6 @@ test('UC-04: the president makes a draft show with an empty cue sheet and become
       },
     );
 
-    const [cueSheet] = await db().select().from(cueSheets).where(eq(cueSheets.showId, show.showId));
-    assert.equal(cueSheet.version, 0);
     assert.deepEqual(await staffOf(show.showId), [`${maker.accountId}:LEAD`]);
 
     // The date and venue may wait; a draft needs neither.
@@ -360,7 +365,7 @@ test('a show is read by its participants and the officers of its club, and roles
     const show = await createShow(clubId, lead);
     const other = await createShow(clubId, lead);
     await grant(show.showId, clubId, door, 'STAFF');
-    await grant(show.showId, clubId, artist, 'ARTIST');
+    await inLineup(show.showId, clubId, artist);
     await grant(other.showId, clubId, member, 'STAFF');
     const theirs = await createShow(strangerClub, stranger);
 
@@ -590,9 +595,7 @@ async function committedClub(owner: Staff, ...members: Staff[]) {
 async function removeCommitted() {
   const clubIds = made.clubs.splice(0);
   if (clubIds.length > 0) {
-    const showIds = (await db().select({ id: shows.id }).from(shows).where(inArray(shows.clubId, clubIds))).map((row) => row.id);
     await db().delete(showParticipants).where(inArray(showParticipants.clubId, clubIds));
-    if (showIds.length > 0) await db().delete(cueSheets).where(inArray(cueSheets.showId, showIds));
     await db().delete(shows).where(inArray(shows.clubId, clubIds));
     await db().delete(clubMembers).where(inArray(clubMembers.clubId, clubIds));
     await db().delete(clubs).where(inArray(clubs.id, clubIds));
@@ -607,15 +610,13 @@ async function removeCommitted() {
 const statuses = (responses: { statusCode: number }[]) =>
   responses.map((response) => response.statusCode).sort((a, b) => a - b);
 
-// R3 from the consistency queries in docs/architecture/erd.md, and the cue sheet root every show is
-// made with, for the clubs this file made.
-async function showsMissingLeadOrCueSheet(clubIds: string[]) {
+// R3 from the consistency queries in docs/architecture/erd.md, for the clubs this file made.
+async function showsMissingLead(clubIds: string[]) {
   const result = await db().execute<{ id: string }>(sql`
     SELECT s.id
     FROM shows AS s
     WHERE s.club_id IN ${clubIds}
-      AND (NOT EXISTS (SELECT 1 FROM show_participants AS p WHERE p.show_id = s.id AND p.role = 'LEAD')
-        OR NOT EXISTS (SELECT 1 FROM cue_sheets AS c WHERE c.show_id = s.id))`);
+      AND NOT EXISTS (SELECT 1 FROM show_participants AS p WHERE p.show_id = s.id AND p.role = 'LEAD')`);
   return result.rows;
 }
 
@@ -651,7 +652,7 @@ async function hold(work: () => Promise<void>) {
   };
 }
 
-test('R8: two shows asking for one slug in a club at once make one show, with one cue sheet and one lead', async (t) => {
+test('R8: two shows asking for one slug in a club at once make one show, with one lead', async (t) => {
   t.after(removeCommitted);
   const president = await committedStaff('가람');
   const clubId = await committedClub(president);
@@ -664,7 +665,7 @@ test('R8: two shows asking for one slug in a club at once make one show, with on
   const rows = await db().select({ id: shows.id }).from(shows).where(and(eq(shows.clubId, clubId), eq(shows.slug, slug)));
   assert.equal(rows.length, 1);
   assert.equal((await staffOf(rows[0].id)).length, 1);
-  assert.deepEqual(await showsMissingLeadOrCueSheet([clubId]), []);
+  assert.deepEqual(await showsMissingLead([clubId]), []);
 });
 
 test('R10: a mode change waiting behind a publish sees the show published and is refused', async (t) => {
@@ -815,5 +816,5 @@ test('making a show and handing over at once: the show is made before the hand-o
     const roles = await db().select().from(showParticipants).where(eq(showParticipants.accountId, owner.accountId));
     assert.equal(roles.length, create.statusCode === 201 ? 1 : 0, `round ${round}`);
   }
-  assert.deepEqual(await showsMissingLeadOrCueSheet(made.clubs), []);
+  assert.deepEqual(await showsMissingLead(made.clubs), []);
 });

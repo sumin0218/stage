@@ -1,14 +1,14 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.17.0
+  version: 0.18.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 공연 일정과 상태의 규칙은 docs/architecture/api.md에 있다.
     운영 경로와 관리자 경로의 `x-stage-roles`는 그 가운데 하나만 있으면 되는 역할이다.
-    경로마다 `x-stage-status`로 구현 상태를 적는다. `implemented`는 서버가 받는 경로, `retiring`은 범위에서
-    뺀 기능의 경로(`deprecated: true`, docs/adr/0010-scope-without-live-progress.md), `planned`는 기능
-    이슈에서 만들 경로다. 필드에 붙은 `x-stage-status: planned`는 서버가 아직 받거나 돌려주지 않는 값이다.
+    경로마다 `x-stage-status`로 구현 상태를 적는다. `implemented`는 서버가 받는 경로, `planned`는 기능
+    이슈에서 만들 경로다. 범위에서 뺀 기능의 경로는 지우기 전까지 `retiring`과 `deprecated: true`로 적는다
+    (docs/adr/0010-scope-without-live-progress.md). 필드에 붙은 `x-stage-status: planned`는 서버가 아직 받거나 돌려주지 않는 값이다.
 servers:
   - url: http://127.0.0.1:8080
     description: 로컬 API
@@ -20,9 +20,7 @@ tags:
   - name: club
     description: 동아리, 구성원, 아티스트
   - name: show
-    description: 공연, 공연 일정, 공연 아티스트(라인업), 공연 페이지, 출연자 페이지. 큐시트는 정리 대상이다
-  - name: live
-    description: (정리 대상) 실시간 진행. 진행 명령, 진행 이력, 실시간 진행 화면. ADR 0010으로 범위에서 뺐다
+    description: 공연, 공연 일정, 공연 아티스트(라인업), 공연 페이지, 출연자 페이지
   - name: booking
     description: 예매·티켓의 재고와 일반 예매
   - name: ticket
@@ -98,7 +96,6 @@ paths:
       description: |
         공연 아티스트(라인업, D27) 한 명의 페이지다. 공연은 공연 페이지와 같은 규칙으로 먼저 찾는다.
         라인업에 없는 아티스트와 아무도 가리키지 않는 주소 이름은 PERFORMER_NOT_FOUND로 답하고, 화면은 공연 페이지로 안내한다(UC-20).
-        segments는 정리 대상이다(#153). 큐시트의 무대 가운데 그 출연자가 있는 무대이고, 출연자인지와는 상관없다.
       parameters:
         - $ref: '#/components/parameters/ClubSlug'
         - $ref: '#/components/parameters/ShowSlug'
@@ -116,52 +113,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-  /public/shows/{showId}/live:
-    get:
-      tags: [live]
-      operationId: getLiveView
-      x-stage-status: retiring
-      deprecated: true
-      security: []
-      summary: 진행 상태 한 번 받기
-      description: 실시간 진행 화면 스트림의 snapshot과 같은 내용이다. 첫 화면을 그리거나 폴링과 비교할 때 쓴다(UC-27).
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-      responses:
-        '200':
-          description: 지금 진행 상태
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LiveView'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /public/shows/{showId}/live/stream:
-    get:
-      tags: [live]
-      operationId: streamLiveView
-      x-stage-status: retiring
-      deprecated: true
-      security: []
-      summary: 실시간 진행 화면 SSE
-      description: |
-        `snapshot` 이벤트의 데이터는 LiveView, `ended` 이벤트의 데이터는 LiveEnded다.
-        snapshot은 연결 직후, 진행 명령과 큐시트 저장이 커밋된 뒤, 그리고 30초마다 보낸다.
-        다시 연결하면 처음 받는 snapshot이 재동기화다. `retry`는 연결마다 2–8초 사이의 임의 값이다.
-        45초 동안 이벤트가 없으면 화면은 연결이 끊긴 것으로 보고 다시 연결한다(UC-21, UC-27).
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-      responses:
-        '200':
-          description: 이벤트 스트림
-          content:
-            text/event-stream:
-              schema:
-                $ref: '#/components/schemas/LiveStreamEvent'
-        '204':
-          description: 종료된 공연이다. EventSource가 다시 연결하지 않는다
-        '404':
-          $ref: '#/components/responses/NotFound'
   /public/shows/{showId}/visit-referrals:
     post:
       tags: [stats]
@@ -195,74 +146,6 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '429':
           $ref: '#/components/responses/RateLimited'
-  /public/email-verifications:
-    post:
-      tags: [auth]
-      operationId: requestAttendeeVerification
-      x-stage-status: retiring
-      deprecated: true
-      security: []
-      summary: 관객 인증 코드 보내기
-      description: |
-        인증 메일로 여섯 자리 인증 코드를 보낸다. 그 이메일에 티켓이 있는지와 관계없이 202로 답한다.
-        같은 이메일은 60초에 한 번, 24시간에 열 번까지 받고, 새 코드를 보내면 확인 전 코드는 만료된다.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EmailVerificationRequest'
-      responses:
-        '202':
-          description: 인증 메일을 보낼 발송 대기 이벤트를 기록했다
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EmailVerificationStarted'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-  /public/email-verifications/{verificationId}/confirm:
-    post:
-      tags: [auth]
-      operationId: confirmAttendeeVerification
-      x-stage-status: retiring
-      deprecated: true
-      security: []
-      summary: 관객 인증 코드 확인
-      description: 인증 코드가 맞으면 30분 동안 쓰는 인증 토큰을 준다(R5).
-      parameters:
-        - $ref: '#/components/parameters/VerificationId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EmailVerificationConfirmRequest'
-      responses:
-        '200':
-          description: 인증 토큰
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VerificationToken'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '410':
-          description: VERIFICATION_EXPIRED
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '422':
-          description: VERIFICATION_CODE_MISMATCH
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
   /public/shows/{showId}/bookings:
     post:
       tags: [booking]
@@ -745,10 +628,10 @@ paths:
       x-stage-status: implemented
       summary: 공연 참여자 목록
       description: |
-        공연 대표를 먼저, 그다음 본명 순으로 담는다. 한 계정의 공연 역할은 LEAD, STAFF, ARTIST 순이다(UC-05).
+        공연 대표를 먼저, 그다음 본명 순으로 담는다. 한 계정의 공연 역할은 LEAD, STAFF 순이다(UC-05).
         그 동아리 임원진은 저장된 역할이 없어도 STAFF로 담는다(D48, R55). clubRole로 임원진과 스태프로 더한 부원을 나눈다.
-        여기의 ARTIST는 저장한 아티스트 역할(정리 대상, #153)만이다. 라인업에서 계산하는 아티스트 역할은
-        공연 아티스트 목록(GET /studio/shows/{showId}/artists)의 연결된 계정으로 본다(정할 것 18).
+        아티스트 역할은 저장하지 않고 라인업에서 계산하므로 여기에 없다. 공연 아티스트 목록(GET /studio/shows/{showId}/artists)의
+        연결된 계정으로 본다(정할 것 18, ADR 0011).
       security:
         - staffSession: []
       x-stage-roles: [OFFICER]
@@ -821,8 +704,7 @@ paths:
       description: |
         그 동아리 구성원에게만 준다. 이미 있는 역할이면 그대로 둔다(UC-05, R4, D10). 임원진은 모든 공연의 스태프라
         STAFF를 주면 저장하지 않고 204다(D48, R55).
-        role이 ARTIST인 요청은 정리 대상이다(#153). 아티스트 역할은 공연 아티스트 배정에서 계산하므로(정할 것 18)
-        화면은 이 경로로 아티스트 역할을 주지 않는다. 지금은 받은 ARTIST 행도 아티스트 역할로 센다.
+        role은 STAFF만 받는다. 아티스트 역할은 공연 아티스트 배정에서 계산한다(정할 것 18, ADR 0011).
       security:
         - staffSession: []
       x-stage-roles: [OFFICER]
@@ -1811,7 +1693,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
-  # 운영 API: 공연과 큐시트
+  # 운영 API: 공연
   /studio/clubs/{clubId}/shows:
     post:
       tags: [show]
@@ -1819,7 +1701,7 @@ paths:
       x-stage-status: implemented
       summary: 공연 만들기
       description: |
-        대표만 만든다. 작성 중인 공연과 빈 큐시트를 만들고 leadAccountId의 구성원을 공연 대표로 둔다.
+        대표만 만든다. 작성 중인 공연을 만들고 leadAccountId의 구성원을 공연 대표로 둔다.
         leadAccountId를 보내지 않으면 만든 대표가 공연 대표다(UC-04, D9).
       security:
         - staffSession: []
@@ -2271,327 +2153,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
-  /studio/shows/{showId}/end:
-    post:
-      tags: [show]
-      operationId: endShow
-      x-stage-status: retiring
-      deprecated: true
-      summary: 공연 종료
-      description: 시작하지 않은 무대를 생략으로 바꾸고 예매, 검표, 진행을 닫는다. 실시간 진행 화면에 ended를 보낸다(UC-13, R16).
-      security:
-        - staffSession: []
-      x-stage-roles: [LEAD, OFFICER]
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-      responses:
-        '200':
-          description: 종료한 공연
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudioShow'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: LIVE_SEGMENT_EXISTS, INVALID_SHOW_STATUS
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
-  /studio/shows/{showId}/cue-sheet:
-    get:
-      tags: [show]
-      operationId: getCueSheet
-      x-stage-status: retiring
-      deprecated: true
-      summary: 큐시트 조회
-      security:
-        - staffSession: []
-      x-stage-roles: [OFFICER, STAFF]
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-      responses:
-        '200':
-          description: 큐시트와 큐시트 버전
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudioCueSheet'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    put:
-      tags: [show]
-      operationId: saveCueSheet
-      x-stage-status: retiring
-      deprecated: true
-      summary: 큐시트 저장
-      description: |
-        요청자가 본 큐시트 버전과 무대 전체를 보낸다. 배열 순서가 순번이고, segmentId가 없는 무대는 새 무대,
-        보내지 않은 기존 무대는 삭제다. 버전이 최신이면 반영하고 하나 올린다(UC-06, R13, R14).
-        시작했거나 생략한 무대가 있으면 무대의 앞뒤를 바꾸지 못한다(SEGMENT_ORDER_LOCKED, D11).
-        스태프는 운영 전용 정보만 바꾼다. 무대를 더하거나 지우거나 순서, 제목, 출연, 예상 길이, 전환 시간을 바꾸면 FORBIDDEN이다.
-      security:
-        - staffSession: []
-      x-stage-roles: [OFFICER, STAFF]
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CueSheetSaveRequest'
-      responses:
-        '200':
-          description: 저장한 큐시트
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudioCueSheet'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: CUE_SHEET_VERSION_CONFLICT(cueSheet), SEGMENT_ORDER_LOCKED, INVALID_SHOW_STATUS
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
-        '422':
-          description: REFERENCE_NOT_FOUND(동아리에 없는 아티스트, 공연에 없는 무대 ID)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
-
   # 운영 API: 실시간 진행
-  /studio/shows/{showId}/live:
-    get:
-      tags: [live]
-      operationId: getLiveStatus
-      x-stage-status: retiring
-      deprecated: true
-      summary: 운영 진행 상태
-      description: 실시간 진행 화면의 스냅숏에 마지막 진행 이력 번호를 더했다. 진행 명령과 정정 요청에 담을 값이 있다.
-      security:
-        - staffSession: []
-      x-stage-roles: [LEAD, STAFF]
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-      responses:
-        '200':
-          description: 진행 상태
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudioLiveStatus'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /studio/shows/{showId}/segments/{segmentId}/start:
-    post:
-      tags: [live]
-      operationId: startSegment
-      x-stage-status: retiring
-      deprecated: true
-      summary: 무대 시작
-      description: |
-        다음 무대를 시작한다. 공연 중이던 무대는 완료가 된다. 이미 공연 중이면 기록을 더하지 않고 지금 상태를 돌려준다.
-        요청자가 본 현재 무대가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-14, R12, R15).
-      security:
-        - staffSession: []
-      x-stage-roles: [LEAD, STAFF]
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-        - $ref: '#/components/parameters/SegmentId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SegmentStartRequest'
-      responses:
-        '200':
-          description: 최신 진행 상태
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudioLiveStatus'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: LIVE_STATE_CONFLICT(live), NOT_NEXT_SEGMENT(live), INVALID_SHOW_STATUS
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
-  /studio/shows/{showId}/segments/{segmentId}/end:
-    post:
-      tags: [live]
-      operationId: endSegment
-      x-stage-status: retiring
-      deprecated: true
-      summary: 무대 종료
-      description: 공연 중인 무대를 완료로 바꾼다. 이미 완료면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14).
-      security:
-        - staffSession: []
-      x-stage-roles: [LEAD, STAFF]
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-        - $ref: '#/components/parameters/SegmentId'
-      responses:
-        '200':
-          description: 최신 진행 상태
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudioLiveStatus'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: SEGMENT_NOT_LIVE(live), INVALID_SHOW_STATUS
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
-  /studio/shows/{showId}/segments/{segmentId}/skip:
-    post:
-      tags: [live]
-      operationId: skipSegment
-      x-stage-status: retiring
-      deprecated: true
-      summary: 생략
-      description: 다음 무대를 생략으로 바꾼다. 이미 생략이면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14, D7, R15).
-      security:
-        - staffSession: []
-      x-stage-roles: [LEAD, STAFF]
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-        - $ref: '#/components/parameters/SegmentId'
-      responses:
-        '200':
-          description: 최신 진행 상태
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudioLiveStatus'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: NOT_NEXT_SEGMENT(live), INVALID_SHOW_STATUS
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
-  /studio/shows/{showId}/live-logs:
-    get:
-      tags: [live]
-      operationId: listLiveLogs
-      x-stage-status: retiring
-      deprecated: true
-      summary: 진행 이력
-      description: 진행 이력 번호 순이다(UC-16).
-      security:
-        - staffSession: []
-      x-stage-roles: [LEAD, STAFF]
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-      responses:
-        '200':
-          description: 진행 이력
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/LiveLog'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /studio/shows/{showId}/live-logs/{logId}/correct:
-    post:
-      tags: [live]
-      operationId: correctLiveLog
-      x-stage-status: retiring
-      deprecated: true
-      summary: 정정
-      description: |
-        effectiveAt이 없으면 그 기록의 상태를 되돌리고(R20), 있으면 시각만 고친다(R21).
-        요청자가 본 마지막 진행 이력 번호가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-16).
-      security:
-        - staffSession: []
-      x-stage-roles: [LEAD, STAFF]
-      parameters:
-        - $ref: '#/components/parameters/ShowId'
-        - $ref: '#/components/parameters/LogId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LiveCorrectionRequest'
-      responses:
-        '200':
-          description: 최신 진행 상태
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudioLiveStatus'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: LIVE_STATE_CONFLICT(live), CORRECTION_NOT_ALLOWED(live), INVALID_SHOW_STATUS
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
-        '422':
-          description: CORRECTION_TIME_INVALID
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/StudioProblem'
-
   # 운영 API: 예매·티켓
   /studio/shows/{showId}/inventory:
     get:
@@ -3185,20 +2747,6 @@ components:
       schema:
         type: string
         format: uuid
-    SegmentId:
-      name: segmentId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-    LogId:
-      name: logId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
     InviteLinkId:
       name: inviteLinkId
       in: path
@@ -3400,19 +2948,11 @@ components:
         - PUBLISH_REQUIREMENTS_MISSING
         - TICKETING_MODE_LOCKED
         - TICKETING_DISABLED
-        - CUE_SHEET_VERSION_CONFLICT
-        - SEGMENT_ORDER_LOCKED
         - PERFORMER_NOT_FOUND
         - IMAGE_TOO_LARGE
         - IMAGE_TYPE_UNSUPPORTED
         - IMAGE_INVALID
         - SHOW_PHOTO_LIMIT_REACHED
-        - NOT_NEXT_SEGMENT
-        - LIVE_STATE_CONFLICT
-        - SEGMENT_NOT_LIVE
-        - LIVE_SEGMENT_EXISTS
-        - CORRECTION_NOT_ALLOWED
-        - CORRECTION_TIME_INVALID
         - INVENTORY_NOT_CONFIGURED
         - CAPACITY_EXCEEDED
         - INVITE_QUOTA_OVER_ALLOCATION
@@ -3433,7 +2973,7 @@ components:
       properties:
         field:
           type: string
-          description: 맞지 않는 필드의 경로. 예 segments[2].title
+          description: 맞지 않는 필드의 경로. 예 allocations[2].allocation
         message:
           type: string
     Problem:
@@ -3520,20 +3060,12 @@ components:
               type: string
               format: date-time
               description: ALREADY_CHECKED_IN. 첫 입장 시각
-            cueSheet:
-              description: CUE_SHEET_VERSION_CONFLICT(큐시트 저장). 최신 큐시트
-              allOf:
-                - $ref: '#/components/schemas/StudioCueSheet'
-            live:
-              description: 진행 명령의 충돌. 최신 진행 상태
-              allOf:
-                - $ref: '#/components/schemas/StudioLiveStatus'
 
     # 열거형
     ShowStatus:
       type: string
-      description: '저장하는 공연 상태. `ENDED`는 정리 대상이다(#153에서 지운다). 공연이 끝났는지는 `ShowPhase`로 본다'
-      enum: [DRAFT, PUBLISHED, ENDED]
+      description: '저장하는 공연 상태. 작성 중 DRAFT와 공개 PUBLISHED 둘이다. 공연이 끝났는지는 `ShowPhase`로 본다(ADR 0010)'
+      enum: [DRAFT, PUBLISHED]
     ShowPhase:
       type: string
       description: |
@@ -3547,14 +3079,6 @@ components:
     ShowTheme:
       type: string
       enum: [UNDERGROUND]
-    SegmentStatus:
-      deprecated: true
-      type: string
-      enum: [SCHEDULED, LIVE, DONE, SKIPPED]
-    LiveLogKind:
-      deprecated: true
-      type: string
-      enum: [START, END, SKIP, CORRECTION]
     TicketType:
       type: string
       enum: [GENERAL, PERFORMER_INVITE, GUEST_INVITE, WALK_IN]
@@ -3584,8 +3108,8 @@ components:
       enum: [LEAD, STAFF, ARTIST]
     ParticipantRole:
       type: string
-      description: 임원진이 주고 해제하는 공연 역할. 공연 대표는 공연 대표 바꾸기로만 바뀐다. ARTIST는 정리 대상이다(#153, 정할 것 18)
-      enum: [STAFF, ARTIST]
+      description: 임원진이 주고 해제하는 공연 역할. 공연 대표는 공연 대표 바꾸기로만 바뀐다. 아티스트 역할은 라인업에서 계산하므로 주고 해제하지 않는다(정할 것 18, ADR 0011)
+      enum: [STAFF]
     ClubGenre:
       type: string
       description: |
@@ -3625,7 +3149,7 @@ components:
     # 관객 API 응답
     PublicArtistRef:
       type: object
-      description: 무대에 출연하는 아티스트
+      description: 공연에 출연하는 아티스트의 이름과 주소 이름
       required: [artistId, slug, name]
       properties:
         artistId:
@@ -3736,37 +3260,12 @@ components:
           nullable: true
           allOf:
             - $ref: '#/components/schemas/BookingInfo'
-    SetlistSegment:
-      type: object
-      deprecated: true
-      description: '(정리 대상, #153) 셋리스트의 무대. 무대는 범위에서 뺐다(ADR 0010)'
-      required: [segmentId, position, title, artists, status, plannedStartAt]
-      properties:
-        segmentId:
-          type: string
-          format: uuid
-        position:
-          type: integer
-          minimum: 1
-        title:
-          type: string
-        artists:
-          type: array
-          items:
-            $ref: '#/components/schemas/PublicArtistRef'
-        status:
-          $ref: '#/components/schemas/SegmentStatus'
-        plannedStartAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: 예정 시각. 생략한 무대는 null
     ShowPage:
       description: 공연 페이지. 운영진 미리보기도 이 스키마를 쓴다
       allOf:
         - $ref: '#/components/schemas/ShowSummary'
         - type: object
-          required: [venueGuide, description, notice, photoUrls, performers, setlist]
+          required: [venueGuide, description, notice, photoUrls, performers]
           properties:
             venueGuide:
               type: string
@@ -3796,125 +3295,14 @@ components:
                 나눠 받지 않는다. 한 출연자는 많아야 약 4KB(소개 1,000자와 서명한 사진 주소)다
               items:
                 $ref: '#/components/schemas/PublicArtist'
-            setlist:
-              type: array
-              deprecated: true
-              description: '(정리 대상, #153) 순번 순. 라인업은 performers가 대신한다'
-              items:
-                $ref: '#/components/schemas/SetlistSegment'
     PerformerPage:
       type: object
-      required: [show, performer, segments]
+      required: [show, performer]
       properties:
         show:
           $ref: '#/components/schemas/ShowSummary'
         performer:
           $ref: '#/components/schemas/PublicArtist'
-        segments:
-          type: array
-          deprecated: true
-          description: '(정리 대상, #153) 그 출연자의 무대. 순번 순'
-          items:
-            $ref: '#/components/schemas/SetlistSegment'
-    LiveSegment:
-      deprecated: true
-      type: object
-      description: 실시간 진행 화면의 무대
-      required: [segmentId, position, title, artists, status, plannedStartAt, estimatedStartAt]
-      properties:
-        segmentId:
-          type: string
-          format: uuid
-        position:
-          type: integer
-          minimum: 1
-        title:
-          type: string
-        artists:
-          type: array
-          items:
-            $ref: '#/components/schemas/PublicArtistRef'
-        status:
-          $ref: '#/components/schemas/SegmentStatus'
-        plannedStartAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: 예정 시각. 생략한 무대는 null
-        estimatedStartAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: 예상 시각. 시작한 무대는 실제 시작 기록이고 생략한 무대는 null
-    LiveView:
-      deprecated: true
-      type: object
-      description: 실시간 진행 화면의 스냅숏. 지금 진행 상태 전체다
-      required: [showId, showStatus, cueSheetVersion, currentSegmentId, nextSegmentId, delay, generatedAt, segments]
-      properties:
-        showId:
-          type: string
-          format: uuid
-        showStatus:
-          $ref: '#/components/schemas/ShowStatus'
-        cueSheetVersion:
-          type: integer
-          minimum: 0
-        currentSegmentId:
-          type: string
-          format: uuid
-          nullable: true
-          description: 현재 무대. 공연 중인 무대가 없으면 null
-        nextSegmentId:
-          type: string
-          format: uuid
-          nullable: true
-          description: 다음 무대(무대 대기). 남은 무대가 없으면 null
-        delay:
-          type: integer
-          minimum: 0
-          description: 다음 무대의 지연(초). 늦지 않았거나 다음 무대가 없으면 0
-        generatedAt:
-          type: string
-          format: date-time
-          description: 서버가 이 스냅숏을 만든 시각. 화면은 마지막 갱신 시각으로 보여 준다
-        segments:
-          type: array
-          description: 순번 순
-          items:
-            $ref: '#/components/schemas/LiveSegment'
-    LiveStreamEvent:
-      deprecated: true
-      description: 실시간 진행 화면 스트림의 이벤트 하나. event 줄이 이름이고 data 줄이 JSON이다
-      oneOf:
-        - type: object
-          required: [event, data]
-          properties:
-            event:
-              type: string
-              enum: [snapshot]
-            data:
-              $ref: '#/components/schemas/LiveView'
-        - type: object
-          required: [event, data]
-          properties:
-            event:
-              type: string
-              enum: [ended]
-            data:
-              $ref: '#/components/schemas/LiveEnded'
-    LiveEnded:
-      deprecated: true
-      type: object
-      description: 실시간 진행 화면 스트림의 ended 이벤트
-      required: [showId, endedAt]
-      properties:
-        showId:
-          type: string
-          format: uuid
-        endedAt:
-          type: string
-          format: date-time
     VisitReferralRequest:
       type: object
       required: [artistId]
@@ -4654,7 +4042,7 @@ components:
           $ref: '#/components/schemas/Slug'
         name:
           type: string
-          description: 아티스트 이름. 무대에서 쓰는 이름이다
+          description: 아티스트 이름. 공연에서 쓰는 이름이다
         tagline:
           type: string
           nullable: true
@@ -4694,7 +4082,7 @@ components:
           type: string
           format: date-time
 
-    # 운영 API: 공연과 큐시트
+    # 운영 API: 공연
     ShowCreateRequest:
       type: object
       required: [slug, name, ticketingMode]
@@ -4778,7 +4166,7 @@ components:
           nullable: true
     StudioShow:
       type: object
-      required: [showId, clubId, slug, name, status, ticketingMode, startsAt, endsAt, phase, venueName, venueLocation, venueGuide, posterUrl, posterColor, photos, theme, accentColor, description, notice, publishedAt, endedAt, createdAt, updatedAt, readiness]
+      required: [showId, clubId, slug, name, status, ticketingMode, startsAt, endsAt, phase, venueName, venueLocation, venueGuide, posterUrl, posterColor, photos, theme, accentColor, description, notice, publishedAt, createdAt, updatedAt, readiness]
       properties:
         showId:
           type: string
@@ -4853,12 +4241,6 @@ components:
           type: string
           format: date-time
           nullable: true
-        endedAt:
-          type: string
-          format: date-time
-          nullable: true
-          deprecated: true
-          description: '(정리 대상) 공연 종료 명령의 시각. 종료 명령은 만들지 않았고 #153에서 지운다'
         createdAt:
           type: string
           format: date-time
@@ -4927,248 +4309,7 @@ components:
           description: 첫 빠진 항목. 다음 할 일이다. 모두 완료면 null
           allOf:
             - $ref: '#/components/schemas/ReadinessItemKey'
-    StudioArtistRef:
-      type: object
-      required: [artistId, name]
-      properties:
-        artistId:
-          type: string
-          format: uuid
-        name:
-          type: string
-    StudioSegment:
-      deprecated: true
-      type: object
-      description: 큐시트의 무대. 운영 전용 정보를 담는다
-      required: [segmentId, position, title, artists, expectedDuration, changeoverDuration, status, plannedStartAt, startedAt, endedAt, micCount, soundFileName, lightingRequest, changeoverNote, staffNote, rehearsalPosition, performerReady]
-      properties:
-        segmentId:
-          type: string
-          format: uuid
-        position:
-          type: integer
-          minimum: 1
-        title:
-          type: string
-        artists:
-          type: array
-          items:
-            $ref: '#/components/schemas/StudioArtistRef'
-        expectedDuration:
-          type: integer
-          minimum: 1
-          description: 예상 길이(초)
-        changeoverDuration:
-          type: integer
-          minimum: 0
-          description: 전환 시간(초)
-        status:
-          $ref: '#/components/schemas/SegmentStatus'
-        plannedStartAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: 예정 시각. 공연 시작 시각이 없거나 생략한 무대는 null
-        startedAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: 실제 시작 기록
-        endedAt:
-          type: string
-          format: date-time
-          nullable: true
-        micCount:
-          type: integer
-          minimum: 0
-          nullable: true
-        soundFileName:
-          type: string
-          nullable: true
-        lightingRequest:
-          type: string
-          nullable: true
-        changeoverNote:
-          type: string
-          nullable: true
-        staffNote:
-          type: string
-          nullable: true
-        rehearsalPosition:
-          type: integer
-          minimum: 1
-          nullable: true
-        performerReady:
-          type: boolean
-    StudioCueSheet:
-      deprecated: true
-      type: object
-      required: [showId, cueSheetVersion, updatedAt, segments]
-      properties:
-        showId:
-          type: string
-          format: uuid
-        cueSheetVersion:
-          type: integer
-          minimum: 0
-        updatedAt:
-          type: string
-          format: date-time
-        segments:
-          type: array
-          description: 순번 순
-          items:
-            $ref: '#/components/schemas/StudioSegment'
-    SegmentInput:
-      deprecated: true
-      type: object
-      description: 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다. 운영 전용 정보는 빼면 비운다
-      required: [title, artistIds, expectedDuration, changeoverDuration, performerReady]
-      properties:
-        segmentId:
-          type: string
-          format: uuid
-          description: 기존 무대의 무대 ID. 빼면 새 무대다
-        title:
-          type: string
-          minLength: 1
-          maxLength: 100
-        artistIds:
-          type: array
-          description: 출연하는 아티스트. 출연이 없는 무대는 빈 배열이다(D2)
-          maxItems: 30
-          uniqueItems: true
-          items:
-            type: string
-            format: uuid
-        expectedDuration:
-          type: integer
-          minimum: 1
-          maximum: 86400
-        changeoverDuration:
-          type: integer
-          minimum: 0
-          maximum: 86400
-        micCount:
-          type: integer
-          minimum: 0
-          maximum: 100
-          nullable: true
-        soundFileName:
-          type: string
-          maxLength: 200
-          nullable: true
-        lightingRequest:
-          type: string
-          maxLength: 1000
-          nullable: true
-        changeoverNote:
-          type: string
-          maxLength: 1000
-          nullable: true
-        staffNote:
-          type: string
-          maxLength: 1000
-          nullable: true
-        rehearsalPosition:
-          type: integer
-          minimum: 1
-          maximum: 200
-          nullable: true
-        performerReady:
-          type: boolean
-    CueSheetSaveRequest:
-      deprecated: true
-      type: object
-      required: [cueSheetVersion, segments]
-      properties:
-        cueSheetVersion:
-          type: integer
-          minimum: 0
-          description: 요청자가 본 큐시트 버전
-        segments:
-          type: array
-          description: 배열 순서가 순번이다. 무대 ID는 한 번씩만 쓴다
-          maxItems: 200
-          items:
-            $ref: '#/components/schemas/SegmentInput'
-
     # 운영 API: 실시간 진행
-    StudioLiveStatus:
-      deprecated: true
-      description: 운영 화면의 진행 상태. 관객 스냅숏에 마지막 진행 이력 번호를 더했다
-      allOf:
-        - $ref: '#/components/schemas/LiveView'
-        - type: object
-          required: [lastSequence]
-          properties:
-            lastSequence:
-              type: integer
-              minimum: 0
-              description: 마지막 진행 이력 번호. 진행 이력이 없으면 0
-    SegmentStartRequest:
-      deprecated: true
-      type: object
-      required: [currentSegmentId]
-      properties:
-        currentSegmentId:
-          type: string
-          format: uuid
-          nullable: true
-          description: 요청자가 본 현재 무대. 없었으면 null
-    LiveLog:
-      deprecated: true
-      type: object
-      required: [logId, sequence, kind, segmentId, completedSegmentId, effectiveAt, correctsLogId, actor, recordedAt, reverted]
-      properties:
-        logId:
-          type: string
-          format: uuid
-        sequence:
-          type: integer
-          minimum: 1
-        kind:
-          $ref: '#/components/schemas/LiveLogKind'
-        segmentId:
-          type: string
-          format: uuid
-          nullable: true
-        completedSegmentId:
-          type: string
-          format: uuid
-          nullable: true
-          description: START가 완료로 바꾼 무대
-        effectiveAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: 실제 시각이나 고친 시각
-        correctsLogId:
-          type: string
-          format: uuid
-          nullable: true
-        actor:
-          $ref: '#/components/schemas/StaffRef'
-        recordedAt:
-          type: string
-          format: date-time
-        reverted:
-          type: boolean
-          description: 상태를 되돌리는 정정이 이 기록을 가리킨다
-    LiveCorrectionRequest:
-      deprecated: true
-      type: object
-      required: [lastSequence]
-      properties:
-        lastSequence:
-          type: integer
-          minimum: 0
-          description: 요청자가 본 마지막 진행 이력 번호
-        effectiveAt:
-          type: string
-          format: date-time
-          description: 넣으면 시각만 고친다. 빼면 상태를 되돌린다
-
     # 운영 API: 예매·티켓
     AllocationInput:
       type: object

@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { createApp } from '../../src/app.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
-import { accounts, accountSessions, artists, clubMembers, clubs, cueSheets, showArtists, showParticipants, shows } from '../../src/database/schema.js';
+import { accounts, accountSessions, artists, clubMembers, clubs, showArtists, showParticipants, shows } from '../../src/database/schema.js';
 import { violation } from '../../src/database/constraint.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
@@ -397,10 +397,8 @@ async function committedStage() {
 async function removeCommitted() {
   const clubIds = made.clubs.splice(0);
   if (clubIds.length > 0) {
-    const showIds = (await db().select({ id: shows.id }).from(shows).where(inArray(shows.clubId, clubIds))).map((row) => row.id);
     await db().delete(showArtists).where(inArray(showArtists.clubId, clubIds));
     await db().delete(showParticipants).where(inArray(showParticipants.clubId, clubIds));
-    if (showIds.length > 0) await db().delete(cueSheets).where(inArray(cueSheets.showId, showIds));
     await db().delete(shows).where(inArray(shows.clubId, clubIds));
     await db().delete(artists).where(inArray(artists.clubId, clubIds));
     await db().delete(clubMembers).where(inArray(clubMembers.clubId, clubIds));

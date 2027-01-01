@@ -14,11 +14,10 @@ export interface Scheduled {
 }
 
 // Half-open [startsAt, endsAt), compared as instants (UTC), so the start second is in progress and the
-// end second is ended. A draft has no phase. A stored ENDED (retiring, #153) stays ended. A published
+// end second is ended. A draft has no phase. A published
 // show always has a start; one without an end (published before ends were asked for) never ends.
 export function showPhase(show: Scheduled, now: Date): ShowPhaseName | null {
   if (show.status === 'DRAFT') return null;
-  if (show.status === 'ENDED') return 'ENDED';
   const at = now.getTime();
   if (show.endsAt && at >= show.endsAt.getTime()) return 'ENDED';
   if (show.startsAt && at >= show.startsAt.getTime()) return 'IN_PROGRESS';

@@ -1,0 +1,2860 @@
+{
+  "id": "3868a46b-eb8d-4875-9707-2486530b47ed",
+  "prevId": "d87ca5b0-e087-488e-9029-2304c591c3d6",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.account_sessions": {
+      "name": "account_sessions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "account_sessions_account_id_idx": {
+          "name": "account_sessions_account_id_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "account_sessions_account_id_fkey": {
+          "name": "account_sessions_account_id_fkey",
+          "tableFrom": "account_sessions",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "account_sessions_token_hash_key": {
+          "name": "account_sessions_token_hash_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "account_sessions_expires_at_check": {
+          "name": "account_sessions_expires_at_check",
+          "value": "\"account_sessions\".\"expires_at\" > \"account_sessions\".\"created_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.accounts": {
+      "name": "accounts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "photo_key": {
+          "name": "photo_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "accounts_email_key": {
+          "name": "accounts_email_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "accounts_email_check": {
+          "name": "accounts_email_check",
+          "value": "\"accounts\".\"email\" = lower(\"accounts\".\"email\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.club_join_links": {
+      "name": "club_join_links",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by_account_id": {
+          "name": "created_by_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "disabled_at": {
+          "name": "disabled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "club_join_links_club_id_key": {
+          "name": "club_join_links_club_id_key",
+          "columns": [
+            {
+              "expression": "club_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"club_join_links\".\"disabled_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "club_join_links_club_id_fkey": {
+          "name": "club_join_links_club_id_fkey",
+          "tableFrom": "club_join_links",
+          "tableTo": "clubs",
+          "columnsFrom": [
+            "club_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "club_join_links_created_by_account_id_fkey": {
+          "name": "club_join_links_created_by_account_id_fkey",
+          "tableFrom": "club_join_links",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "created_by_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "club_join_links_token_hash_key": {
+          "name": "club_join_links_token_hash_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.club_members": {
+      "name": "club_members",
+      "schema": "",
+      "columns": {
+        "club_id": {
+          "name": "club_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "club_role",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "club_members_account_id_idx": {
+          "name": "club_members_account_id_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "club_members_club_id_key": {
+          "name": "club_members_club_id_key",
+          "columns": [
+            {
+              "expression": "club_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"club_members\".\"role\" = 'PRESIDENT'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "club_members_club_id_fkey": {
+          "name": "club_members_club_id_fkey",
+          "tableFrom": "club_members",
+          "tableTo": "clubs",
+          "columnsFrom": [
+            "club_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "club_members_account_id_fkey": {
+          "name": "club_members_account_id_fkey",
+          "tableFrom": "club_members",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "club_members_pkey": {
+          "name": "club_members_pkey",
+          "columns": [
+            "club_id",
+            "account_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.email_verifications": {
+      "name": "email_verifications",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "verification_purpose",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "secret_hash": {
+          "name": "secret_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempt_count": {
+          "name": "attempt_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verified_at": {
+          "name": "verified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "email_verifications_email_idx": {
+          "name": "email_verifications_email_idx",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "email_verifications_attempt_count_check": {
+          "name": "email_verifications_attempt_count_check",
+          "value": "\"email_verifications\".\"attempt_count\" >= 0"
+        },
+        "email_verifications_email_check": {
+          "name": "email_verifications_email_check",
+          "value": "\"email_verifications\".\"email\" = lower(\"email_verifications\".\"email\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.show_participants": {
+      "name": "show_participants",
+      "schema": "",
+      "columns": {
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "show_role",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "show_participants_account_id_idx": {
+          "name": "show_participants_account_id_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "show_participants_club_id_account_id_idx": {
+          "name": "show_participants_club_id_account_id_idx",
+          "columns": [
+            {
+              "expression": "club_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "show_participants_show_id_key": {
+          "name": "show_participants_show_id_key",
+          "columns": [
+            {
+              "expression": "show_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"show_participants\".\"role\" = 'LEAD'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "show_participants_club_id_account_id_fkey": {
+          "name": "show_participants_club_id_account_id_fkey",
+          "tableFrom": "show_participants",
+          "tableTo": "club_members",
+          "columnsFrom": [
+            "club_id",
+            "account_id"
+          ],
+          "columnsTo": [
+            "club_id",
+            "account_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "show_participants_show_id_club_id_fkey": {
+          "name": "show_participants_show_id_club_id_fkey",
+          "tableFrom": "show_participants",
+          "tableTo": "shows",
+          "columnsFrom": [
+            "show_id",
+            "club_id"
+          ],
+          "columnsTo": [
+            "id",
+            "club_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "show_participants_pkey": {
+          "name": "show_participants_pkey",
+          "columns": [
+            "show_id",
+            "account_id",
+            "role"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.stage_admins": {
+      "name": "stage_admins",
+      "schema": "",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "granted_at": {
+          "name": "granted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "stage_admins_account_id_fkey": {
+          "name": "stage_admins_account_id_fkey",
+          "tableFrom": "stage_admins",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.artists": {
+      "name": "artists",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guest_type": {
+          "name": "guest_type",
+          "type": "guest_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "school_name": {
+          "name": "school_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "photo_key": {
+          "name": "photo_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "photo_public_consent": {
+          "name": "photo_public_consent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "bio": {
+          "name": "bio",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bio_public_consent": {
+          "name": "bio_public_consent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "tagline": {
+          "name": "tagline",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "artists_club_id_fkey": {
+          "name": "artists_club_id_fkey",
+          "tableFrom": "artists",
+          "tableTo": "clubs",
+          "columnsFrom": [
+            "club_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "artists_club_id_slug_key": {
+          "name": "artists_club_id_slug_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "club_id",
+            "slug"
+          ]
+        },
+        "artists_id_club_id_key": {
+          "name": "artists_id_club_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "club_id"
+          ]
+        },
+        "artists_club_id_account_id_key": {
+          "name": "artists_club_id_account_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "club_id",
+            "account_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "artists_slug_check": {
+          "name": "artists_slug_check",
+          "value": "\"artists\".\"slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(\"artists\".\"slug\") <= 60"
+        },
+        "artists_guest_type_check": {
+          "name": "artists_guest_type_check",
+          "value": "\"artists\".\"account_id\" IS NULL OR (\"artists\".\"guest_type\" IS NULL AND \"artists\".\"school_name\" IS NULL)"
+        },
+        "artists_school_name_check": {
+          "name": "artists_school_name_check",
+          "value": "coalesce(\"artists\".\"guest_type\" = 'OTHER_SCHOOL', false) = (\"artists\".\"school_name\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.club_applications": {
+      "name": "club_applications",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "school_name": {
+          "name": "school_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "school_email": {
+          "name": "school_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "genre": {
+          "name": "genre",
+          "type": "club_genre",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "homepage_url": {
+          "name": "homepage_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "instagram_url": {
+          "name": "instagram_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "president_post_link": {
+          "name": "president_post_link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "previous_application_id": {
+          "name": "previous_application_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "club_application_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PENDING'"
+        },
+        "reject_reason": {
+          "name": "reject_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_by_account_id": {
+          "name": "decided_by_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "club_applications_account_id_key": {
+          "name": "club_applications_account_id_key",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"club_applications\".\"status\" = 'PENDING'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "club_applications_slug_key": {
+          "name": "club_applications_slug_key",
+          "columns": [
+            {
+              "expression": "slug",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"club_applications\".\"status\" = 'PENDING'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "club_applications_status_created_at_idx": {
+          "name": "club_applications_status_created_at_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "club_applications_account_id_idx": {
+          "name": "club_applications_account_id_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "club_applications_account_id_fkey": {
+          "name": "club_applications_account_id_fkey",
+          "tableFrom": "club_applications",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "club_applications_decided_by_account_id_fkey": {
+          "name": "club_applications_decided_by_account_id_fkey",
+          "tableFrom": "club_applications",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "decided_by_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "club_applications_club_id_fkey": {
+          "name": "club_applications_club_id_fkey",
+          "tableFrom": "club_applications",
+          "tableTo": "clubs",
+          "columnsFrom": [
+            "club_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "club_applications_previous_application_id_fkey": {
+          "name": "club_applications_previous_application_id_fkey",
+          "tableFrom": "club_applications",
+          "tableTo": "club_applications",
+          "columnsFrom": [
+            "previous_application_id",
+            "account_id"
+          ],
+          "columnsTo": [
+            "id",
+            "account_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "club_applications_id_account_id_key": {
+          "name": "club_applications_id_account_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "account_id"
+          ]
+        },
+        "club_applications_club_id_key": {
+          "name": "club_applications_club_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "club_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "club_applications_slug_check": {
+          "name": "club_applications_slug_check",
+          "value": "\"club_applications\".\"slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(\"club_applications\".\"slug\") <= 60"
+        },
+        "club_applications_status_check": {
+          "name": "club_applications_status_check",
+          "value": "(\"club_applications\".\"status\" = 'PENDING' AND \"club_applications\".\"decided_by_account_id\" IS NULL AND \"club_applications\".\"decided_at\" IS NULL AND \"club_applications\".\"club_id\" IS NULL)\n        OR (\"club_applications\".\"status\" = 'APPROVED' AND \"club_applications\".\"decided_by_account_id\" IS NOT NULL AND \"club_applications\".\"decided_at\" IS NOT NULL AND \"club_applications\".\"club_id\" IS NOT NULL)\n        OR (\"club_applications\".\"status\" = 'REJECTED' AND \"club_applications\".\"decided_by_account_id\" IS NOT NULL AND \"club_applications\".\"decided_at\" IS NOT NULL AND \"club_applications\".\"club_id\" IS NULL)"
+        },
+        "club_applications_reject_reason_check": {
+          "name": "club_applications_reject_reason_check",
+          "value": "(\"club_applications\".\"status\" = 'REJECTED') = (\"club_applications\".\"reject_reason\" IS NOT NULL)"
+        },
+        "club_applications_school_email_check": {
+          "name": "club_applications_school_email_check",
+          "value": "\"club_applications\".\"school_email\" = lower(\"club_applications\".\"school_email\") AND \"club_applications\".\"school_email\" LIKE '%_@%_.ac.kr'"
+        },
+        "club_applications_homepage_url_check": {
+          "name": "club_applications_homepage_url_check",
+          "value": "\"club_applications\".\"homepage_url\" LIKE 'https://%'"
+        },
+        "club_applications_instagram_url_check": {
+          "name": "club_applications_instagram_url_check",
+          "value": "\"club_applications\".\"instagram_url\" LIKE 'https://%'"
+        },
+        "club_applications_president_post_link_check": {
+          "name": "club_applications_president_post_link_check",
+          "value": "\"club_applications\".\"president_post_link\" LIKE 'https://%'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.clubs": {
+      "name": "clubs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "genre": {
+          "name": "genre",
+          "type": "club_genre",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "homepage_url": {
+          "name": "homepage_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "instagram_url": {
+          "name": "instagram_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "clubs_slug_key": {
+          "name": "clubs_slug_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "clubs_slug_check": {
+          "name": "clubs_slug_check",
+          "value": "\"clubs\".\"slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(\"clubs\".\"slug\") <= 60"
+        },
+        "clubs_homepage_url_check": {
+          "name": "clubs_homepage_url_check",
+          "value": "\"clubs\".\"homepage_url\" LIKE 'https://%'"
+        },
+        "clubs_instagram_url_check": {
+          "name": "clubs_instagram_url_check",
+          "value": "\"clubs\".\"instagram_url\" LIKE 'https://%'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.show_artists": {
+      "name": "show_artists",
+      "schema": "",
+      "columns": {
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "artist_id": {
+          "name": "artist_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "show_artists_artist_id_idx": {
+          "name": "show_artists_artist_id_idx",
+          "columns": [
+            {
+              "expression": "artist_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "show_artists_show_id_club_id_fkey": {
+          "name": "show_artists_show_id_club_id_fkey",
+          "tableFrom": "show_artists",
+          "tableTo": "shows",
+          "columnsFrom": [
+            "show_id",
+            "club_id"
+          ],
+          "columnsTo": [
+            "id",
+            "club_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "show_artists_artist_id_club_id_fkey": {
+          "name": "show_artists_artist_id_club_id_fkey",
+          "tableFrom": "show_artists",
+          "tableTo": "artists",
+          "columnsFrom": [
+            "artist_id",
+            "club_id"
+          ],
+          "columnsTo": [
+            "id",
+            "club_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "show_artists_pkey": {
+          "name": "show_artists_pkey",
+          "columns": [
+            "show_id",
+            "artist_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.show_photos": {
+      "name": "show_photos",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "show_photos_show_id_fkey": {
+          "name": "show_photos_show_id_fkey",
+          "tableFrom": "show_photos",
+          "tableTo": "shows",
+          "columnsFrom": [
+            "show_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "show_photos_show_id_position_key": {
+          "name": "show_photos_show_id_position_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "show_id",
+            "position"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "show_photos_position_check": {
+          "name": "show_photos_position_check",
+          "value": "\"show_photos\".\"position\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.shows": {
+      "name": "shows",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "show_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'DRAFT'"
+        },
+        "ticketing_mode": {
+          "name": "ticketing_mode",
+          "type": "ticketing_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "venue_name": {
+          "name": "venue_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "venue_location": {
+          "name": "venue_location",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "venue_guide": {
+          "name": "venue_guide",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "poster_key": {
+          "name": "poster_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "poster_color": {
+          "name": "poster_color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "theme": {
+          "name": "theme",
+          "type": "show_theme",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'UNDERGROUND'"
+        },
+        "accent_color": {
+          "name": "accent_color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notice": {
+          "name": "notice",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "shows_club_id_fkey": {
+          "name": "shows_club_id_fkey",
+          "tableFrom": "shows",
+          "tableTo": "clubs",
+          "columnsFrom": [
+            "club_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "shows_club_id_slug_key": {
+          "name": "shows_club_id_slug_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "club_id",
+            "slug"
+          ]
+        },
+        "shows_id_club_id_key": {
+          "name": "shows_id_club_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "club_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "shows_slug_check": {
+          "name": "shows_slug_check",
+          "value": "\"shows\".\"slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(\"shows\".\"slug\") <= 60"
+        },
+        "shows_status_publish_requirements_check": {
+          "name": "shows_status_publish_requirements_check",
+          "value": "\"shows\".\"status\" = 'DRAFT' OR (\"shows\".\"starts_at\" IS NOT NULL AND \"shows\".\"ends_at\" IS NOT NULL AND \"shows\".\"venue_name\" IS NOT NULL AND \"shows\".\"description\" IS NOT NULL AND \"shows\".\"venue_guide\" IS NOT NULL AND \"shows\".\"notice\" IS NOT NULL)"
+        },
+        "shows_ends_at_check": {
+          "name": "shows_ends_at_check",
+          "value": "\"shows\".\"ends_at\" IS NULL OR \"shows\".\"ends_at\" > \"shows\".\"starts_at\""
+        },
+        "shows_status_published_at_check": {
+          "name": "shows_status_published_at_check",
+          "value": "(\"shows\".\"status\" = 'DRAFT') = (\"shows\".\"published_at\" IS NULL)"
+        },
+        "shows_accent_color_check": {
+          "name": "shows_accent_color_check",
+          "value": "\"shows\".\"accent_color\" ~ '^#[0-9A-F]{6}$'"
+        },
+        "shows_poster_color_check": {
+          "name": "shows_poster_color_check",
+          "value": "\"shows\".\"poster_color\" ~ '^#[0-9A-F]{6}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.booking_referrals": {
+      "name": "booking_referrals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "artist_id": {
+          "name": "artist_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "booking_referrals_show_id_artist_id_idx": {
+          "name": "booking_referrals_show_id_artist_id_idx",
+          "columns": [
+            {
+              "expression": "show_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "artist_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "booking_referrals_show_id_fkey": {
+          "name": "booking_referrals_show_id_fkey",
+          "tableFrom": "booking_referrals",
+          "tableTo": "inventories",
+          "columnsFrom": [
+            "show_id"
+          ],
+          "columnsTo": [
+            "show_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "booking_referrals_artist_id_fkey": {
+          "name": "booking_referrals_artist_id_fkey",
+          "tableFrom": "booking_referrals",
+          "tableTo": "artists",
+          "columnsFrom": [
+            "artist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.idempotency_keys": {
+      "name": "idempotency_keys",
+      "schema": "",
+      "columns": {
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "idempotency_keys_show_id_fkey": {
+          "name": "idempotency_keys_show_id_fkey",
+          "tableFrom": "idempotency_keys",
+          "tableTo": "inventories",
+          "columnsFrom": [
+            "show_id"
+          ],
+          "columnsTo": [
+            "show_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "idempotency_keys_ticket_id_show_id_fkey": {
+          "name": "idempotency_keys_ticket_id_show_id_fkey",
+          "tableFrom": "idempotency_keys",
+          "tableTo": "tickets",
+          "columnsFrom": [
+            "ticket_id",
+            "show_id"
+          ],
+          "columnsTo": [
+            "id",
+            "show_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "idempotency_keys_pkey": {
+          "name": "idempotency_keys_pkey",
+          "columns": [
+            "show_id",
+            "key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.inventories": {
+      "name": "inventories",
+      "schema": "",
+      "columns": {
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "capacity": {
+          "name": "capacity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_opens_at": {
+          "name": "booking_opens_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "inventories_show_id_fkey": {
+          "name": "inventories_show_id_fkey",
+          "tableFrom": "inventories",
+          "tableTo": "shows",
+          "columnsFrom": [
+            "show_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "inventories_capacity_check": {
+          "name": "inventories_capacity_check",
+          "value": "\"inventories\".\"capacity\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.invite_links": {
+      "name": "invite_links",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_type": {
+          "name": "ticket_type",
+          "type": "ticket_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "artist_id": {
+          "name": "artist_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "invite_link_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ACTIVE'"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_account_id": {
+          "name": "created_by_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "invite_links_show_id_ticket_type_status_idx": {
+          "name": "invite_links_show_id_ticket_type_status_idx",
+          "columns": [
+            {
+              "expression": "show_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ticket_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "invite_links_show_id_artist_id_idx": {
+          "name": "invite_links_show_id_artist_id_idx",
+          "columns": [
+            {
+              "expression": "show_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "artist_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invite_links_show_id_ticket_type_fkey": {
+          "name": "invite_links_show_id_ticket_type_fkey",
+          "tableFrom": "invite_links",
+          "tableTo": "ticket_allocations",
+          "columnsFrom": [
+            "show_id",
+            "ticket_type"
+          ],
+          "columnsTo": [
+            "show_id",
+            "ticket_type"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invite_links_show_id_artist_id_fkey": {
+          "name": "invite_links_show_id_artist_id_fkey",
+          "tableFrom": "invite_links",
+          "tableTo": "invite_quotas",
+          "columnsFrom": [
+            "show_id",
+            "artist_id"
+          ],
+          "columnsTo": [
+            "show_id",
+            "artist_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invite_links_created_by_account_id_fkey": {
+          "name": "invite_links_created_by_account_id_fkey",
+          "tableFrom": "invite_links",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "created_by_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "invite_links_token_key": {
+          "name": "invite_links_token_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token"
+          ]
+        },
+        "invite_links_id_show_id_ticket_type_key": {
+          "name": "invite_links_id_show_id_ticket_type_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "show_id",
+            "ticket_type"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "invite_links_ticket_type_check": {
+          "name": "invite_links_ticket_type_check",
+          "value": "\"invite_links\".\"ticket_type\" IN ('PERFORMER_INVITE', 'GUEST_INVITE')"
+        },
+        "invite_links_ticket_type_artist_id_check": {
+          "name": "invite_links_ticket_type_artist_id_check",
+          "value": "(\"invite_links\".\"ticket_type\" = 'PERFORMER_INVITE') = (\"invite_links\".\"artist_id\" IS NOT NULL)"
+        },
+        "invite_links_status_used_at_check": {
+          "name": "invite_links_status_used_at_check",
+          "value": "(\"invite_links\".\"status\" = 'USED') = (\"invite_links\".\"used_at\" IS NOT NULL)"
+        },
+        "invite_links_status_revoked_at_check": {
+          "name": "invite_links_status_revoked_at_check",
+          "value": "(\"invite_links\".\"status\" = 'REVOKED') = (\"invite_links\".\"revoked_at\" IS NOT NULL)"
+        },
+        "invite_links_expires_at_created_at_check": {
+          "name": "invite_links_expires_at_created_at_check",
+          "value": "\"invite_links\".\"expires_at\" > \"invite_links\".\"created_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.invite_quotas": {
+      "name": "invite_quotas",
+      "schema": "",
+      "columns": {
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "artist_id": {
+          "name": "artist_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quota": {
+          "name": "quota",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "invite_quotas_show_id_fkey": {
+          "name": "invite_quotas_show_id_fkey",
+          "tableFrom": "invite_quotas",
+          "tableTo": "inventories",
+          "columnsFrom": [
+            "show_id"
+          ],
+          "columnsTo": [
+            "show_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invite_quotas_artist_id_fkey": {
+          "name": "invite_quotas_artist_id_fkey",
+          "tableFrom": "invite_quotas",
+          "tableTo": "artists",
+          "columnsFrom": [
+            "artist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "invite_quotas_pkey": {
+          "name": "invite_quotas_pkey",
+          "columns": [
+            "show_id",
+            "artist_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "invite_quotas_quota_check": {
+          "name": "invite_quotas_quota_check",
+          "value": "\"invite_quotas\".\"quota\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ticket_allocations": {
+      "name": "ticket_allocations",
+      "schema": "",
+      "columns": {
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_type": {
+          "name": "ticket_type",
+          "type": "ticket_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "allocation": {
+          "name": "allocation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "valid_count": {
+          "name": "valid_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "ticket_allocations_show_id_fkey": {
+          "name": "ticket_allocations_show_id_fkey",
+          "tableFrom": "ticket_allocations",
+          "tableTo": "inventories",
+          "columnsFrom": [
+            "show_id"
+          ],
+          "columnsTo": [
+            "show_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "ticket_allocations_pkey": {
+          "name": "ticket_allocations_pkey",
+          "columns": [
+            "show_id",
+            "ticket_type"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ticket_allocations_allocation_check": {
+          "name": "ticket_allocations_allocation_check",
+          "value": "\"ticket_allocations\".\"allocation\" >= 0"
+        },
+        "ticket_allocations_valid_count_check": {
+          "name": "ticket_allocations_valid_count_check",
+          "value": "\"ticket_allocations\".\"valid_count\" >= 0"
+        },
+        "ticket_allocations_valid_count_allocation_check": {
+          "name": "ticket_allocations_valid_count_allocation_check",
+          "value": "\"ticket_allocations\".\"valid_count\" <= \"ticket_allocations\".\"allocation\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.tickets": {
+      "name": "tickets",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_type": {
+          "name": "ticket_type",
+          "type": "ticket_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "ticket_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ISSUED'"
+        },
+        "verified_email": {
+          "name": "verified_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "qr_token": {
+          "name": "qr_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "invite_link_id": {
+          "name": "invite_link_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "canceled_at": {
+          "name": "canceled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "tickets_show_id_verified_email_key": {
+          "name": "tickets_show_id_verified_email_key",
+          "columns": [
+            {
+              "expression": "show_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "verified_email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"tickets\".\"status\" <> 'CANCELED'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tickets_show_id_ticket_type_status_idx": {
+          "name": "tickets_show_id_ticket_type_status_idx",
+          "columns": [
+            {
+              "expression": "show_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ticket_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "tickets_show_id_ticket_type_fkey": {
+          "name": "tickets_show_id_ticket_type_fkey",
+          "tableFrom": "tickets",
+          "tableTo": "ticket_allocations",
+          "columnsFrom": [
+            "show_id",
+            "ticket_type"
+          ],
+          "columnsTo": [
+            "show_id",
+            "ticket_type"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tickets_invite_link_id_show_id_ticket_type_fkey": {
+          "name": "tickets_invite_link_id_show_id_ticket_type_fkey",
+          "tableFrom": "tickets",
+          "tableTo": "invite_links",
+          "columnsFrom": [
+            "invite_link_id",
+            "show_id",
+            "ticket_type"
+          ],
+          "columnsTo": [
+            "id",
+            "show_id",
+            "ticket_type"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "tickets_qr_token_key": {
+          "name": "tickets_qr_token_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "qr_token"
+          ]
+        },
+        "tickets_invite_link_id_key": {
+          "name": "tickets_invite_link_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "invite_link_id"
+          ]
+        },
+        "tickets_id_show_id_key": {
+          "name": "tickets_id_show_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "show_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "tickets_verified_email_check": {
+          "name": "tickets_verified_email_check",
+          "value": "\"tickets\".\"verified_email\" = lower(\"tickets\".\"verified_email\")"
+        },
+        "tickets_ticket_type_verified_email_check": {
+          "name": "tickets_ticket_type_verified_email_check",
+          "value": "(\"tickets\".\"ticket_type\" = 'WALK_IN') = (\"tickets\".\"verified_email\" IS NULL)"
+        },
+        "tickets_ticket_type_qr_token_check": {
+          "name": "tickets_ticket_type_qr_token_check",
+          "value": "(\"tickets\".\"ticket_type\" = 'WALK_IN') = (\"tickets\".\"qr_token\" IS NULL)"
+        },
+        "tickets_ticket_type_status_check": {
+          "name": "tickets_ticket_type_status_check",
+          "value": "\"tickets\".\"ticket_type\" <> 'WALK_IN' OR \"tickets\".\"status\" = 'CHECKED_IN'"
+        },
+        "tickets_ticket_type_invite_link_id_check": {
+          "name": "tickets_ticket_type_invite_link_id_check",
+          "value": "(\"tickets\".\"ticket_type\" IN ('PERFORMER_INVITE', 'GUEST_INVITE')) = (\"tickets\".\"invite_link_id\" IS NOT NULL)"
+        },
+        "tickets_status_canceled_at_check": {
+          "name": "tickets_status_canceled_at_check",
+          "value": "(\"tickets\".\"status\" = 'CANCELED') = (\"tickets\".\"canceled_at\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.check_ins": {
+      "name": "check_ins",
+      "schema": "",
+      "columns": {
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "method": {
+          "name": "method",
+          "type": "check_in_method",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "checked_in_at": {
+          "name": "checked_in_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "checked_in_by_account_id": {
+          "name": "checked_in_by_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "check_ins_show_id_idx": {
+          "name": "check_ins_show_id_idx",
+          "columns": [
+            {
+              "expression": "show_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "check_ins_ticket_id_show_id_fkey": {
+          "name": "check_ins_ticket_id_show_id_fkey",
+          "tableFrom": "check_ins",
+          "tableTo": "tickets",
+          "columnsFrom": [
+            "ticket_id",
+            "show_id"
+          ],
+          "columnsTo": [
+            "id",
+            "show_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "check_ins_checked_in_by_account_id_fkey": {
+          "name": "check_ins_checked_in_by_account_id_fkey",
+          "tableFrom": "check_ins",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "checked_in_by_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.manual_entries": {
+      "name": "manual_entries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entered_at": {
+          "name": "entered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result": {
+          "name": "result",
+          "type": "manual_entry_result",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_by_account_id": {
+          "name": "recorded_by_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "manual_entries_show_id_idx": {
+          "name": "manual_entries_show_id_idx",
+          "columns": [
+            {
+              "expression": "show_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "manual_entries_ticket_id_show_id_fkey": {
+          "name": "manual_entries_ticket_id_show_id_fkey",
+          "tableFrom": "manual_entries",
+          "tableTo": "tickets",
+          "columnsFrom": [
+            "ticket_id",
+            "show_id"
+          ],
+          "columnsTo": [
+            "id",
+            "show_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "manual_entries_recorded_by_account_id_fkey": {
+          "name": "manual_entries_recorded_by_account_id_fkey",
+          "tableFrom": "manual_entries",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "recorded_by_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.outbox_events": {
+      "name": "outbox_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "outbox_event_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "outbox_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PENDING'"
+        },
+        "attempt_count": {
+          "name": "attempt_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_error_code": {
+          "name": "last_error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "processed_at": {
+          "name": "processed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "outbox_events_next_attempt_at_idx": {
+          "name": "outbox_events_next_attempt_at_idx",
+          "columns": [
+            {
+              "expression": "next_attempt_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"outbox_events\".\"status\" = 'PENDING'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "outbox_events_status_payload_check": {
+          "name": "outbox_events_status_payload_check",
+          "value": "(\"outbox_events\".\"status\" = 'PENDING') = (\"outbox_events\".\"payload\" IS NOT NULL)"
+        },
+        "outbox_events_status_processed_at_check": {
+          "name": "outbox_events_status_processed_at_check",
+          "value": "(\"outbox_events\".\"status\" = 'PENDING') = (\"outbox_events\".\"processed_at\" IS NULL)"
+        },
+        "outbox_events_attempt_count_check": {
+          "name": "outbox_events_attempt_count_check",
+          "value": "\"outbox_events\".\"attempt_count\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.visit_referrals": {
+      "name": "visit_referrals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "show_id": {
+          "name": "show_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "artist_id": {
+          "name": "artist_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "visit_referrals_show_id_artist_id_idx": {
+          "name": "visit_referrals_show_id_artist_id_idx",
+          "columns": [
+            {
+              "expression": "show_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "artist_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "visit_referrals_show_id_fkey": {
+          "name": "visit_referrals_show_id_fkey",
+          "tableFrom": "visit_referrals",
+          "tableTo": "shows",
+          "columnsFrom": [
+            "show_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "visit_referrals_artist_id_fkey": {
+          "name": "visit_referrals_artist_id_fkey",
+          "tableFrom": "visit_referrals",
+          "tableTo": "artists",
+          "columnsFrom": [
+            "artist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.club_role": {
+      "name": "club_role",
+      "schema": "public",
+      "values": [
+        "PRESIDENT",
+        "OFFICER",
+        "MEMBER"
+      ]
+    },
+    "public.show_role": {
+      "name": "show_role",
+      "schema": "public",
+      "values": [
+        "LEAD",
+        "STAFF"
+      ]
+    },
+    "public.verification_purpose": {
+      "name": "verification_purpose",
+      "schema": "public",
+      "values": [
+        "ACCOUNT",
+        "SCHOOL",
+        "ATTENDEE"
+      ]
+    },
+    "public.club_application_status": {
+      "name": "club_application_status",
+      "schema": "public",
+      "values": [
+        "PENDING",
+        "APPROVED",
+        "REJECTED"
+      ]
+    },
+    "public.club_genre": {
+      "name": "club_genre",
+      "schema": "public",
+      "values": [
+        "HIP_HOP",
+        "BAND",
+        "DANCE",
+        "CLASSICAL",
+        "THEATER",
+        "MUSICAL",
+        "VOCAL_CHOIR",
+        "TRADITIONAL"
+      ]
+    },
+    "public.guest_type": {
+      "name": "guest_type",
+      "schema": "public",
+      "values": [
+        "OTHER_SCHOOL",
+        "EXTERNAL"
+      ]
+    },
+    "public.show_status": {
+      "name": "show_status",
+      "schema": "public",
+      "values": [
+        "DRAFT",
+        "PUBLISHED"
+      ]
+    },
+    "public.show_theme": {
+      "name": "show_theme",
+      "schema": "public",
+      "values": [
+        "UNDERGROUND"
+      ]
+    },
+    "public.ticketing_mode": {
+      "name": "ticketing_mode",
+      "schema": "public",
+      "values": [
+        "FREE_GENERAL_ADMISSION",
+        "NONE"
+      ]
+    },
+    "public.invite_link_status": {
+      "name": "invite_link_status",
+      "schema": "public",
+      "values": [
+        "ACTIVE",
+        "USED",
+        "REVOKED"
+      ]
+    },
+    "public.ticket_status": {
+      "name": "ticket_status",
+      "schema": "public",
+      "values": [
+        "ISSUED",
+        "CANCELED",
+        "CHECKED_IN"
+      ]
+    },
+    "public.ticket_type": {
+      "name": "ticket_type",
+      "schema": "public",
+      "values": [
+        "GENERAL",
+        "PERFORMER_INVITE",
+        "GUEST_INVITE",
+        "WALK_IN"
+      ]
+    },
+    "public.check_in_method": {
+      "name": "check_in_method",
+      "schema": "public",
+      "values": [
+        "QR",
+        "WALK_IN",
+        "MANUAL"
+      ]
+    },
+    "public.manual_entry_result": {
+      "name": "manual_entry_result",
+      "schema": "public",
+      "values": [
+        "CHECKED_IN",
+        "ALREADY_CHECKED_IN",
+        "CANCELED"
+      ]
+    },
+    "public.outbox_event_kind": {
+      "name": "outbox_event_kind",
+      "schema": "public",
+      "values": [
+        "TICKET_ISSUED",
+        "EMAIL_VERIFICATION",
+        "CLUB_APPLICATION_DECIDED"
+      ]
+    },
+    "public.outbox_status": {
+      "name": "outbox_status",
+      "schema": "public",
+      "values": [
+        "PENDING",
+        "SENT",
+        "FAILED"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

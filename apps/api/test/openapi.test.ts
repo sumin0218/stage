@@ -42,14 +42,10 @@ const publicOperations = operations.filter(({ path }) => path.startsWith('/publi
 const studioOperations = operations.filter(({ path }) => path.startsWith('/studio/'));
 const adminOperations = operations.filter(({ path }) => path.startsWith('/admin/'));
 
-// 관객 응답에 나오면 안 되는 필드 이름. 운영 전용 정보, 예상 길이와 전환 시간, 실제 기록,
-// 이메일과 계정, 재고 수량, 진행 이력, 통계, 공개 동의 여부와 저장 키다.
+// 관객 응답에 나오면 안 되는 필드 이름. 이메일과 계정, 재고 수량, 통계, 공개 동의 여부와 저장 키다.
 const fieldsHiddenFromAttendees = [
-  'micCount', 'soundFileName', 'lightingRequest', 'changeoverNote', 'staffNote', 'rehearsalPosition', 'performerReady',
-  'expectedDuration', 'changeoverDuration', 'startedAt',
   'email', 'verifiedEmail', 'accountId', 'actor', 'createdBy', 'recordedBy', 'roles',
   'capacity', 'allocation', 'allocations', 'validCount', 'held', 'remaining', 'quota', 'inviteQuotas',
-  'sequence', 'lastSequence', 'logId',
   'issuedCount', 'canceledCount', 'checkedInCount', 'noShowRate', 'visitCount', 'bookingCount',
   'photoPublicConsent', 'bioPublicConsent', 'photoKey', 'posterKey', 'checkedInAt', 'gateName',
 ];
@@ -111,7 +107,7 @@ function errorCodeTable(): Map<string, number> {
   return new Map([...rows].map(([, code, status]) => [code, Number(status)]));
 }
 
-test('attendee responses leave out operations-only fields, contacts, inventory and live logs', () => {
+test('attendee responses leave out operations-only fields, contacts and inventory', () => {
   for (const { key, op } of publicOperations) {
     const { fields } = responseShape(op);
     const leaked = fieldsHiddenFromAttendees.filter((field) => fields.has(field));
@@ -166,20 +162,21 @@ test('admin operations require a session and the STAGE admin role only', () => {
   for (const { key, op } of studioOperations) assert.ok(!op['x-stage-roles']?.includes('STAGE_ADMIN'), key);
 });
 
-// D10: live commands, corrections and the door are for the show lead and staff only. An officer takes
-// the staff role to do them, and an artist role does not open them.
-test('live commands and the door take the lead or staff role and nothing else', () => {
-  const dayOf = ['startSegment', 'endSegment', 'skipSegment', 'correctLiveLog', 'checkInTicket', 'issueWalkIn', 'recordManualEntry'];
+// D10: the door is for the show lead and staff only. An officer is staff (R55), and an artist role does
+// not open it.
+test('the door takes the lead or staff role and nothing else', () => {
+  const dayOf = ['checkInTicket', 'issueWalkIn', 'recordManualEntry'];
   const found = studioOperations.filter(({ op }) => dayOf.includes(op.operationId));
   assert.deepEqual(found.map(({ op }) => op.operationId).sort(), [...dayOf].sort());
   for (const { key, op } of found) assert.deepEqual([...(op['x-stage-roles'] ?? [])].sort(), ['LEAD', 'STAFF'], key);
 });
 
-// R3: the lead is changed by the president and never given or taken back as a participant role.
-test('participant role paths take STAFF or ARTIST and the lead has its own route', () => {
+// R3: the lead is changed by the president and never given or taken back as a participant role. The
+// artist role comes from the lineup (ADR 0011), so STAFF is the one role given here.
+test('participant role paths take STAFF only and the lead has its own route', () => {
   const path = spec.paths['/studio/shows/{showId}/participants/{accountId}/roles/{role}'];
   assert.ok(path?.put && path.delete);
-  assert.deepEqual(spec.components.schemas.ParticipantRole?.enum, ['STAFF', 'ARTIST']);
+  assert.deepEqual(spec.components.schemas.ParticipantRole?.enum, ['STAFF']);
   assert.deepEqual(spec.paths['/studio/shows/{showId}/lead']?.put?.['x-stage-roles'], ['PRESIDENT']);
 });
 

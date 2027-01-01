@@ -6,7 +6,7 @@
 // Inside ticketing, booking/ and ticket/ do not import each other; they share ticketing/domain.
 import path from 'node:path';
 
-const contexts = new Set(['auth', 'club', 'show', 'live', 'ticketing', 'checkin', 'notification', 'stats']);
+const contexts = new Set(['auth', 'club', 'show', 'ticketing', 'checkin', 'notification', 'stats']);
 const ticketingParts = new Set(['booking', 'ticket']);
 const src = path.resolve(import.meta.dirname, '../src');
 

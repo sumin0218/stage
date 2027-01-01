@@ -20,9 +20,7 @@ import {
   artists,
   clubMembers,
   clubs,
-  cueSheets,
   inventories,
-  segments,
   showArtists,
   showParticipants,
   showPhotos,
@@ -88,8 +86,6 @@ async function removeMade() {
   if (clubIds.length > 0) {
     const showIds = (await db().select({ id: shows.id }).from(shows).where(inArray(shows.clubId, clubIds))).map((row) => row.id);
     if (showIds.length > 0) {
-      await db().delete(segments).where(inArray(segments.showId, showIds));
-      await db().delete(cueSheets).where(inArray(cueSheets.showId, showIds));
       await db().delete(ticketAllocations).where(inArray(ticketAllocations.showId, showIds));
       await db().delete(inventories).where(inArray(inventories.showId, showIds));
       await db().delete(showPhotos).where(inArray(showPhotos.showId, showIds));

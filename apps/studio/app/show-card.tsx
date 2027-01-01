@@ -1,19 +1,21 @@
 import Link from "next/link";
 import { Fragment } from "react";
-import type { Me, ShowStatus } from "../lib/api";
+import type { Me, ShowPhase, ShowStatus } from "../lib/api";
 import { formatShowTime, shortShowTime } from "../lib/datetime";
 import { clubRoles, rolesToName, showRoles, showStatuses, ticketingModes } from "../lib/labels";
 
 type MyShow = Me["shows"][number];
 
-const stickerClass: Record<ShowStatus, string> = {
+const stickerClass: Record<ShowStatus | "ENDED", string> = {
   DRAFT: "sticker",
   PUBLISHED: "sticker sticker-published",
   ENDED: "sticker sticker-ended",
 };
 
-export function StatusSticker({ status }: { status: ShowStatus }) {
-  return <span className={stickerClass[status]}>{showStatuses[status]}</span>;
+// A published show past its end reads 종료; the status stays PUBLISHED (R49).
+export function StatusSticker({ status, phase }: { status: ShowStatus; phase: ShowPhase | null }) {
+  const shown = phase === "ENDED" ? "ENDED" : status;
+  return <span className={stickerClass[shown]}>{showStatuses[shown]}</span>;
 }
 
 // A show the account holds a role in, or a show of a club where it is an officer, as a collectible
@@ -34,7 +36,7 @@ export function ShowCards({ shows, clubs }: { shows: MyShow[]; clubs: Me["clubs"
               <h3>
                 <Link href={`/shows/${encodeURIComponent(show.showId)}`} className="show-card-title">{show.name}</Link>
               </h3>
-              <StatusSticker status={show.status} />
+              <StatusSticker status={show.status} phase={show.phase} />
             </div>
             <div className="show-card-body">
 

@@ -49,7 +49,7 @@ export const loadShow = cache(async (showId: string): Promise<ShowLoad> => {
       roles,
       officer,
       canEdit: officer || roles.includes("LEAD"),
-      ended: data.status === "ENDED" || data.phase === "ENDED",
+      ended: data.phase === "ENDED",
       published: data.status !== "DRAFT",
       free: data.ticketingMode === "FREE_GENERAL_ADMISSION",
       href: `/shows/${encodeURIComponent(data.showId)}`,

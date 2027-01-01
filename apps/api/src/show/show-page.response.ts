@@ -1,5 +1,5 @@
 import type { ImageStorage } from '../storage/image-storage.js';
-import type { ArtistProfile, PageSegment } from './domain/show-page.js';
+import type { ArtistProfile } from './domain/show-page.js';
 import type { PerformerPage, ShowPage } from './show-page.service.js';
 
 export interface PageImages {
@@ -24,11 +24,11 @@ export async function showPageImages(storage: ImageStorage, { show, performers, 
   };
 }
 
-// ShowPage, field by field, so that nothing staff-only reaches it by accident: no private memo, staff
-// note, contact, length or actual time (docs/architecture/contexts.md, 관객 응답에서 빼는 필드). The poster
-// color is staff-only too: the page has its accent.
+// ShowPage, field by field, so that nothing staff-only reaches it by accident: no private memo or
+// contact (docs/architecture/contexts.md, 관객 응답에서 빼는 필드). The poster color is staff-only too:
+// the page has its accent.
 export function showPageResponse(page: ShowPage, images: PageImages) {
-  const { show, performers, setlist } = page;
+  const { show, performers } = page;
   return {
     ...showSummaryResponse(page, images),
     venueGuide: show.venueGuide,
@@ -37,19 +37,14 @@ export function showPageResponse(page: ShowPage, images: PageImages) {
     // Never in the poster's place (D35).
     photoUrls: images.showPhotoUrls,
     performers: performers.map((artist) => publicArtist(artist, images)),
-    setlist: setlist.map(setlistSegment),
   };
 }
 
-// PerformerPage: the show as its summary, the performer, and the performer's segments in cue sheet
-// order (UC-21 step 1). Built from the same parts as the show page, so the two never disagree.
+// PerformerPage: the show as its summary and the performer (UC-20). Built from the same parts as the show page, so the two never disagree.
 export function performerPageResponse({ page, performer }: PerformerPage, images: PageImages) {
   return {
     show: showSummaryResponse(page, images),
     performer: publicArtist(performer, images),
-    segments: page.setlist
-      .filter((segment) => segment.artists.some(({ artistId }) => artistId === performer.artistId))
-      .map(setlistSegment),
   };
 }
 
@@ -85,17 +80,6 @@ function publicArtist(artist: ArtistProfile, images: PageImages) {
     tagline: artist.tagline,
     photoUrl: images.photoUrls.get(artist.artistId) ?? null,
     bio: artist.bio,
-  };
-}
-
-function setlistSegment(segment: PageSegment) {
-  return {
-    segmentId: segment.segmentId,
-    position: segment.position,
-    title: segment.title,
-    artists: segment.artists.map(({ artistId, slug, name }) => ({ artistId, slug, name })),
-    status: segment.status,
-    plannedStartAt: iso(segment.plannedStartAt),
   };
 }
 

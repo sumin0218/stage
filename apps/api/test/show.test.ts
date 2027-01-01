@@ -1,7 +1,7 @@
 // UC-04–UC-07 without a database: who may use a show route, how participants are listed, why a show
-// update or a publish is refused (R9, R10, R58), the publish readiness (D41), what a cue sheet save changes (R13, D9–D11) and how the show
-// page and the cue sheet are put together. test/db/show.test.ts, show-participant.test.ts,
-// show-page.test.ts and cue-sheet.test.ts cover the routes against PostgreSQL, races included.
+// update or a publish is refused (R9, R10, R58), the publish readiness (D41) and how the show page is put
+// together. test/db/show.test.ts, show-participant.test.ts and show-page.test.ts cover the routes against
+// PostgreSQL, races included.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -13,17 +13,10 @@ import {
   withLineupRole,
   withOfficerStaff,
 } from '../src/auth/domain/show-roles.js';
-import {
-  planSave,
-  studioCueSheet,
-  type SavePlan,
-  type SegmentInput,
-  type StoredSegment,
-} from '../src/show/domain/cue-sheet.js';
 import { scheduleIsValid, showPhase } from '../src/show/domain/show-phase.js';
 import { hasPhotoRoom, maxShowPhotos, nextPhotoPosition } from '../src/show/domain/show-photos.js';
 import { byPerformerName } from '../src/show/domain/show-artists.js';
-import { bookingInfo, lineupProfiles, pageSetlist, plannedStarts } from '../src/show/domain/show-page.js';
+import { bookingInfo, lineupProfiles } from '../src/show/domain/show-page.js';
 import { missingBooking, publishRefusal, readiness, type PublishValues } from '../src/show/domain/publish.js';
 import { refusal, updateGuard } from '../src/show/domain/show-update.js';
 
@@ -79,8 +72,8 @@ test('R55: an officer of the club that runs the show is its staff without a stor
   assert.equal(staffChangeFor('MEMBER', 'REMOVE'), 'STORE');
 });
 
-test('participants list the lead first, then by Korean name; each account has roles in the order LEAD, STAFF, ARTIST', () => {
-  const row = (name: string, role: 'LEAD' | 'STAFF' | 'ARTIST') => ({ accountId: name, role });
+test('participants list the lead first, then by Korean name; each account has roles in the order LEAD, STAFF', () => {
+  const row = (name: string, role: 'LEAD' | 'STAFF') => ({ accountId: name, role });
   const member = (name: string, role: 'PRESIDENT' | 'OFFICER' | 'MEMBER' = 'MEMBER') => ({
     accountId: name,
     email: `${name}@example.com`,
@@ -89,16 +82,16 @@ test('participants list the lead first, then by Korean name; each account has ro
   });
   const members = [member('하늘'), member('가람'), member('나래'), member('다온'), member('마루', 'OFFICER'), member('바다', 'PRESIDENT')];
   assert.deepEqual(
-    participantsOf([row('하늘', 'ARTIST'), row('가람', 'STAFF'), row('하늘', 'STAFF'), row('나래', 'ARTIST'), row('나래', 'LEAD')], members).map(
+    participantsOf([row('하늘', 'STAFF'), row('가람', 'STAFF'), row('나래', 'STAFF'), row('나래', 'LEAD')], members).map(
       ({ name, clubRole, roles }) => [name, clubRole, roles],
     ),
     [
-      ['나래', 'MEMBER', ['LEAD', 'ARTIST']],
+      ['나래', 'MEMBER', ['LEAD', 'STAFF']],
       ['가람', 'MEMBER', ['STAFF']],
       // R55: officers are staff with no stored row. A member with no role is left out.
       ['마루', 'OFFICER', ['STAFF']],
       ['바다', 'PRESIDENT', ['STAFF']],
-      ['하늘', 'MEMBER', ['STAFF', 'ARTIST']],
+      ['하늘', 'MEMBER', ['STAFF']],
     ],
   );
   assert.deepEqual(participantsOf([], [member('다온')]), []);
@@ -120,12 +113,11 @@ test('R49: the phase is the half-open [startsAt, endsAt): the start second is in
   assert.equal(showPhase(show, second(3600, showEnd)), 'ENDED');
   // One millisecond before the start is still before it.
   assert.equal(showPhase(show, new Date(showStart.getTime() - 1)), 'SCHEDULED');
-  // A draft has no phase, whatever its dates; a stored ENDED (retiring, #153) reads as ended. A published
-  // show without an end is in progress from its start on.
+  // A draft has no phase, whatever its dates. A published show without an end is in progress from its
+  // start on.
   assert.equal(showPhase({ ...show, status: 'DRAFT' }, showStart), null);
   assert.equal(showPhase({ ...show, endsAt: null }, second(-1, showStart)), 'SCHEDULED');
   assert.equal(showPhase({ ...show, endsAt: null }, second(86400, showEnd)), 'IN_PROGRESS');
-  assert.equal(showPhase({ ...show, status: 'ENDED' }, second(-1, showStart)), 'ENDED');
 });
 
 test('R49: instants are compared, not local dates: the same moment in +09:00 and Z is one phase, across midnight too', () => {
@@ -213,8 +205,6 @@ test('R10, R48, R58, decision 16: a published show keeps its mode and publish va
   // A draft has no phase: its past dates are still changed. A published show without an end never ends.
   assert.equal(refusal({ ...draft, startsAt: showStart, endsAt: showEnd }, { name: '새 이름' }, second(3600, showEnd)), undefined);
   assert.equal(refusal({ ...published, endsAt: null }, { name: '새 이름' }, second(86400, showEnd)), undefined);
-  // The stored ENDED (retiring, #153).
-  assert.deepEqual(refusal({ ...published, status: 'ENDED' }, { name: '새 이름' }, before), { ...ended, showStatus: 'ENDED' });
 });
 
 // A show that meets every condition but its booking (D41).
@@ -254,9 +244,7 @@ test('R58: a draft is published with the schedule, venue, description, guide and
   // A show without tickets needs no booking, even one that is set (left from before a mode change).
   assert.equal(publishRefusal({ ...ready, status: 'DRAFT' }, { capacity: 0, bookingOpensAt: null }), undefined);
   // The status comes first: a published show is not published again, whatever it lacks.
-  for (const status of ['PUBLISHED', 'ENDED'] as const) {
-    assert.deepEqual(publishRefusal({ ...empty, status }, undefined), { code: 'INVALID_SHOW_STATUS', showStatus: status });
-  }
+  assert.deepEqual(publishRefusal({ ...empty, status: 'PUBLISHED' }, undefined), { code: 'INVALID_SHOW_STATUS', showStatus: 'PUBLISHED' });
 });
 
 test('R58: a free show needs a capacity of one or more and a booking opening', () => {
@@ -304,66 +292,6 @@ test('booking stays closed until tickets are allocated (UC-08) and closes when t
   assert.deepEqual(bookingInfo(free, 'ENDED'), { status: 'CLOSED', opensAt: null });
 });
 
-test('planned starts add each length and changeover in order; a skipped segment has none and takes no time', () => {
-  const startsAt = new Date('2027-03-01T10:00:00Z');
-  const segment = (segmentId: string, expectedDuration: number, changeoverDuration: number, status = 'SCHEDULED' as const) => ({
-    segmentId,
-    status,
-    expectedDuration,
-    changeoverDuration,
-  });
-  const planned = plannedStarts(startsAt, [
-    segment('a', 600, 120),
-    { ...segment('b', 900, 300), status: 'SKIPPED' as const },
-    segment('c', 300, 0),
-    segment('d', 60, 0),
-  ]);
-  assert.deepEqual(
-    [...planned].map(([id, at]) => [id, at?.toISOString() ?? null]),
-    [
-      ['a', '2027-03-01T10:00:00.000Z'],
-      ['b', null],
-      ['c', '2027-03-01T10:12:00.000Z'],
-      ['d', '2027-03-01T10:17:00.000Z'],
-    ],
-  );
-  assert.deepEqual([...plannedStarts(null, [segment('a', 600, 0)]).values()], [null]);
-});
-
-test('the setlist follows positions and names the artists of a segment by name, until #153', () => {
-  const startsAt = new Date('2027-03-01T10:00:00Z');
-  const row = (segmentId: string, position: number, title: string) => ({
-    segmentId,
-    position,
-    title,
-    status: 'SCHEDULED' as const,
-    expectedDuration: 600,
-    changeoverDuration: 0,
-  });
-  const artist = (artistId: string, name: string) => ({ artistId, slug: artistId, name, tagline: null, photoKey: null, bio: '소개' });
-  const setlist = pageSetlist(
-    startsAt,
-    [row('s2', 2, '두 번째'), row('s1', 1, '첫 무대'), row('s3', 3, '인터미션')],
-    [
-      { segmentId: 's2', artistId: 'sky' },
-      { segmentId: 's2', artistId: 'nare' },
-      { segmentId: 's1', artistId: 'sky' },
-      // An artist with no profile among the club's is left out rather than shown without a name.
-      { segmentId: 's1', artistId: 'gone' },
-    ],
-    [artist('sky', '하늘'), artist('nare', '나래')],
-  );
-  assert.deepEqual(
-    setlist.map(({ position, title, artists, plannedStartAt }) => [position, title, artists.map((a) => a.name), plannedStartAt?.toISOString()]),
-    [
-      [1, '첫 무대', ['하늘'], '2027-03-01T10:00:00.000Z'],
-      [2, '두 번째', ['나래', '하늘'], '2027-03-01T10:10:00.000Z'],
-      [3, '인터미션', [], '2027-03-01T10:20:00.000Z'],
-    ],
-  );
-  assert.deepEqual(Object.keys(setlist[0]!.artists[0]!).sort(), ['artistId', 'name', 'slug']);
-});
-
 test('D27, D33: the performers are the whole lineup by name; a profile the club no longer has is left out', () => {
   const artist = (artistId: string, name: string) => ({ artistId, slug: artistId, name, tagline: '보컬', photoKey: null, bio: null });
   assert.deepEqual(
@@ -407,8 +335,6 @@ test('decision 18: a linked profile in the lineup gives the artist role, sorted 
   assert.deepEqual(withLineupRole(['STAFF', 'LEAD'], true), ['LEAD', 'STAFF', 'ARTIST']);
   assert.deepEqual(withLineupRole(['ARTIST'], true), ['ARTIST']);
   assert.deepEqual(withLineupRole(['STAFF'], false), ['STAFF']);
-  // A stored artist role still counts until #153.
-  assert.deepEqual(withLineupRole(['ARTIST'], false), ['ARTIST']);
   assert.equal(allowsShow(withLineupRole([], true), 'MEMBER', ['SHOW_PARTICIPANT']), true);
   assert.equal(allowsShow(withLineupRole([], true), 'MEMBER', ['LEAD', 'OFFICER']), false);
 });
@@ -417,151 +343,4 @@ test('a route open to several roles learns which ones the account holds, in the 
   assert.deepEqual(heldAccess(['STAFF'], 'OFFICER', ['OFFICER', 'STAFF']), ['OFFICER', 'STAFF']);
   assert.deepEqual(heldAccess(['STAFF', 'ARTIST'], 'MEMBER', ['OFFICER', 'STAFF']), ['STAFF']);
   assert.deepEqual(heldAccess(['ARTIST'], 'MEMBER', ['OFFICER', 'STAFF']), []);
-});
-
-// A stored segment that has not started, with an empty stage plan.
-const stored = (segmentId: string, position: number, status: StoredSegment['status'] = 'SCHEDULED'): StoredSegment => ({
-  segmentId,
-  position,
-  title: `무대 ${segmentId}`,
-  expectedDuration: 300,
-  changeoverDuration: 60,
-  status,
-  startedAt: status === 'SCHEDULED' || status === 'SKIPPED' ? null : new Date('2027-03-01T10:00:00Z'),
-  endedAt: status === 'DONE' ? new Date('2027-03-01T10:05:00Z') : null,
-  micCount: null,
-  soundFileName: null,
-  lightingRequest: null,
-  changeoverNote: null,
-  staffNote: null,
-  rehearsalPosition: null,
-  performerReady: false,
-});
-
-// The segment as the studio sends it back unchanged, with its cast.
-const sent = (segment: StoredSegment, artistIds: string[] = []): SegmentInput => ({
-  segmentId: segment.segmentId,
-  title: segment.title,
-  artistIds,
-  expectedDuration: segment.expectedDuration,
-  changeoverDuration: segment.changeoverDuration,
-  micCount: segment.micCount,
-  soundFileName: segment.soundFileName,
-  lightingRequest: segment.lightingRequest,
-  changeoverNote: segment.changeoverNote,
-  staffNote: segment.staffNote,
-  rehearsalPosition: segment.rehearsalPosition,
-  performerReady: segment.performerReady,
-});
-
-const fresh = (title: string): SegmentInput => ({ ...sent(stored('new', 1)), segmentId: undefined, title });
-
-const asPlan = (result: ReturnType<typeof planSave>): SavePlan => {
-  assert.ok(!('code' in result), JSON.stringify(result));
-  return result as SavePlan;
-};
-
-test('UC-06: an officer reorders, adds, deletes and recasts in one save; the request order is the positions (R11)', () => {
-  const [a, b, c] = [stored('a', 1), stored('b', 2), stored('c', 3)];
-  const cast = [
-    { segmentId: 'a', artistId: 'sky' },
-    { segmentId: 'b', artistId: 'nare' },
-  ];
-  const plan = asPlan(
-    planSave([a, b, c], cast, [sent(b, ['nare', 'garam']), fresh('인터미션'), sent(a, [])], 'OFFICER'),
-  );
-  assert.deepEqual(plan.deleted, ['c']);
-  assert.deepEqual(
-    plan.changed.map(({ segmentId, position }) => [segmentId, position]),
-    [
-      ['b', 1],
-      ['a', 3],
-    ],
-  );
-  assert.deepEqual(
-    plan.added.map(({ position, values, artistIds }) => [position, values.title, artistIds]),
-    [[2, '인터미션', []]],
-  );
-  assert.deepEqual(plan.castAdded, [{ segmentId: 'b', artistId: 'garam' }]);
-  assert.deepEqual(plan.castRemoved, [{ segmentId: 'a', artistId: 'sky' }]);
-  assert.deepEqual(plan.artistIds.sort(), ['garam', 'nare']);
-  // A segment sent back as it is stored is not written again.
-  assert.deepEqual(asPlan(planSave([a, b], [], [sent(a), sent(b)], 'OFFICER')).changed, []);
-});
-
-test('UC-06: a segment id that is not in this cue sheet is refused', () => {
-  const a = stored('a', 1);
-  assert.deepEqual(planSave([a], [], [sent(a), sent(stored('other-show', 2))], 'OFFICER'), {
-    code: 'REFERENCE_NOT_FOUND',
-    field: 'segmentId',
-  });
-});
-
-test('D9, D10: staff change the stage plan; adding, deleting, moving, renaming, recasting or retiming is refused', () => {
-  const [a, b] = [stored('a', 1), stored('b', 2)];
-  const cast = [{ segmentId: 'a', artistId: 'sky' }];
-  const save = (request: SegmentInput[]) => planSave([a, b], cast, request, 'STAFF');
-  const plan = asPlan(save([{ ...sent(a, ['sky']), micCount: 4, staffNote: '무선 마이크', performerReady: true }, sent(b)]));
-  assert.deepEqual(plan.changed.map(({ segmentId, values }) => [segmentId, values.micCount, values.performerReady]), [['a', 4, true]]);
-  const forbidden = { code: 'FORBIDDEN' };
-  assert.deepEqual(save([sent(a, ['sky']), sent(b), fresh('앵콜')]), forbidden);
-  assert.deepEqual(save([sent(a, ['sky'])]), forbidden);
-  assert.deepEqual(save([sent(b), sent(a, ['sky'])]), forbidden);
-  assert.deepEqual(save([{ ...sent(a, ['sky']), title: '새 제목' }, sent(b)]), forbidden);
-  assert.deepEqual(save([sent(a, []), sent(b)]), forbidden);
-  assert.deepEqual(save([{ ...sent(a, ['sky']), expectedDuration: 301 }, sent(b)]), forbidden);
-  assert.deepEqual(save([sent(a, ['sky']), { ...sent(b), changeoverDuration: 0 }]), forbidden);
-  // An officer may do all of it.
-  assert.ok(!('code' in planSave([a, b], cast, [sent(b), fresh('앵콜')], 'OFFICER')));
-});
-
-test('R13, D11: once a segment has started, the order is fixed; later segments may be added, deleted or edited', () => {
-  const [done, skipped, c, d] = [stored('done', 1, 'DONE'), stored('skipped', 2, 'SKIPPED'), stored('c', 3), stored('d', 4)];
-  const save = (request: SegmentInput[]) => planSave([done, skipped, c, d], [], request, 'OFFICER');
-  const locked = { code: 'SEGMENT_ORDER_LOCKED' };
-  assert.deepEqual(save([sent(done), sent(skipped), sent(d), sent(c)]), locked);
-  assert.deepEqual(save([sent(skipped), sent(done), sent(c), sent(d)]), locked);
-  assert.deepEqual(save([fresh('오프닝'), sent(done), sent(skipped), sent(c), sent(d)]), locked);
-  assert.deepEqual(save([sent(done), fresh('사이'), sent(skipped), sent(c), sent(d)]), locked);
-  assert.deepEqual(save([sent(done), sent(c), sent(d)]), locked);
-  // A request shorter than the started segments leaves the later ones out: still a delete (#130 review).
-  assert.deepEqual(save([]), locked);
-  assert.deepEqual(save([sent(done)]), locked);
-  // After the started ones: a new segment anywhere, deleting one that has not started, editing any.
-  const plan = asPlan(save([{ ...sent(done), title: '오프닝 (고침)' }, sent(skipped), fresh('앵콜 전'), sent(d)]));
-  assert.deepEqual(plan.deleted, ['c']);
-  assert.deepEqual(plan.added.map(({ position }) => position), [3]);
-  // d keeps position 4: c leaves it and the new segment takes 3, so only the edited title is written.
-  assert.deepEqual(plan.changed.map(({ segmentId, position }) => [segmentId, position]), [['done', 1]]);
-  // A live segment counts as started.
-  const live = stored('live', 1, 'LIVE');
-  assert.deepEqual(planSave([live, stored('x', 2)], [], [sent(stored('x', 2)), sent(live)], 'OFFICER'), locked);
-});
-
-test('the cue sheet lists segments by position with planned starts, artists by name and the stage plan', () => {
-  const startsAt = new Date('2027-03-01T10:00:00Z');
-  const view = studioCueSheet(
-    { showId: 'show', startsAt },
-    { version: 3, updatedAt: new Date('2027-02-01T00:00:00Z') },
-    [stored('b', 2), { ...stored('a', 1, 'SKIPPED'), staffNote: '취소' }, stored('c', 3)],
-    [
-      { segmentId: 'b', artistId: 'sky' },
-      { segmentId: 'b', artistId: 'nare' },
-    ],
-    [
-      { artistId: 'sky', name: '하늘' },
-      { artistId: 'nare', name: '나래' },
-    ],
-  );
-  assert.equal(view.cueSheetVersion, 3);
-  assert.equal(view.updatedAt, '2027-02-01T00:00:00.000Z');
-  assert.deepEqual(
-    view.segments.map(({ segmentId, position, plannedStartAt, artists }) => [segmentId, position, plannedStartAt, artists.map((a) => a.name)]),
-    [
-      ['a', 1, null, []],
-      ['b', 2, '2027-03-01T10:00:00.000Z', ['나래', '하늘']],
-      ['c', 3, '2027-03-01T10:06:00.000Z', []],
-    ],
-  );
-  assert.equal(view.segments[0]!.staffNote, '취소');
 });

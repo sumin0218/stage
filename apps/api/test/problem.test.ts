@@ -39,9 +39,9 @@ test('problem field lists match Problem and StudioProblem', () => {
   assert.deepEqual([...studioOnlyProblemFields].sort(), studio.sort());
 });
 
-const segments = z.object({ segments: z.array(z.object({ title: z.string().min(1) })) });
+const items = z.object({ items: z.array(z.object({ title: z.string().min(1) })) });
 const studioConflict = () =>
-  new AppError('CUE_SHEET_VERSION_CONFLICT', { detail: '다시 불러온 뒤 저장해 주세요.', cueSheet: { version: 3 } });
+  new AppError('ALLOCATION_BELOW_USAGE', { detail: '발급한 수를 확인해 주세요.', ticketType: 'GENERAL', minimum: 3 });
 
 @Controller()
 class ProbeController {
@@ -94,9 +94,9 @@ class ProbeController {
     throw new DrizzleQueryError(sqlText, [secret], cause);
   }
 
-  @Post('studio/probe/segments/:showId')
-  validate(@Param('showId', new ZodPipe(z.uuid())) showId: string, @Body(new ZodPipe(segments)) body: z.output<typeof segments>) {
-    return { showId, count: body.segments.length };
+  @Post('studio/probe/items/:showId')
+  validate(@Param('showId', new ZodPipe(z.uuid())) showId: string, @Body(new ZodPipe(items)) body: z.output<typeof items>) {
+    return { showId, count: body.items.length };
   }
 
   @Get('public/probe/database')
@@ -141,20 +141,21 @@ test('a studio problem keeps studio fields and an attendee problem drops them', 
   assert.equal(studio.statusCode, 409);
   assert.equal(studio.headers['content-type'], problemType);
   assert.deepEqual(studio.json(), {
-    code: 'CUE_SHEET_VERSION_CONFLICT',
-    title: errorCatalog.CUE_SHEET_VERSION_CONFLICT.title,
+    code: 'ALLOCATION_BELOW_USAGE',
+    title: errorCatalog.ALLOCATION_BELOW_USAGE.title,
     status: 409,
-    detail: '다시 불러온 뒤 저장해 주세요.',
-    cueSheet: { version: 3 },
+    detail: '발급한 수를 확인해 주세요.',
+    ticketType: 'GENERAL',
+    minimum: 3,
   });
 
   const attendee = await app.inject({ method: 'GET', url: '/public/probe/conflict' });
   assert.equal(attendee.statusCode, 409);
   assert.deepEqual(attendee.json(), {
-    code: 'CUE_SHEET_VERSION_CONFLICT',
-    title: errorCatalog.CUE_SHEET_VERSION_CONFLICT.title,
+    code: 'ALLOCATION_BELOW_USAGE',
+    title: errorCatalog.ALLOCATION_BELOW_USAGE.title,
     status: 409,
-    detail: '다시 불러온 뒤 저장해 주세요.',
+    detail: '발급한 수를 확인해 주세요.',
   });
 });
 
@@ -182,12 +183,12 @@ test('an unexpected error is 500 INTERNAL_ERROR and its message stays out of the
 
 test('Fastify rejections are 400 VALIDATION_FAILED, other errors with a status stay 500', async (t) => {
   const { app } = await probe(t);
-  const url = '/studio/probe/segments/00000000-0000-4000-8000-000000000000';
+  const url = '/studio/probe/items/00000000-0000-4000-8000-000000000000';
   const rejected = [
     // Over Fastify's 1 MiB body limit (413).
-    { headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ segments: [{ title: 'x'.repeat(1_100_000) }] }) },
+    { headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ items: [{ title: 'x'.repeat(1_100_000) }] }) },
     // No parser for the content type (415).
-    { headers: { 'content-type': 'text/xml' }, payload: '<segments/>' },
+    { headers: { 'content-type': 'text/xml' }, payload: '<items/>' },
     // An empty JSON body.
     { headers: { 'content-type': 'application/json' }, payload: '' },
   ];
@@ -211,26 +212,26 @@ test('Fastify rejections are 400 VALIDATION_FAILED, other errors with a status s
 
 test('malformed JSON, schema failures and unknown routes become problems', async (t) => {
   const { app } = await probe(t);
-  const url = '/studio/probe/segments/00000000-0000-4000-8000-000000000000';
+  const url = '/studio/probe/items/00000000-0000-4000-8000-000000000000';
   const malformed = await app.inject({
-    method: 'POST', url, headers: { 'content-type': 'application/json' }, payload: '{"segments":',
+    method: 'POST', url, headers: { 'content-type': 'application/json' }, payload: '{"items":',
   });
   assert.equal(malformed.statusCode, 400);
   assert.equal(malformed.headers['content-type'], problemType);
   assert.equal(malformed.json().code, 'VALIDATION_FAILED');
 
-  const invalid = await app.inject({ method: 'POST', url, payload: { segments: [{ title: '오프닝' }, { title: '' }] } });
+  const invalid = await app.inject({ method: 'POST', url, payload: { items: [{ title: '오프닝' }, { title: '' }] } });
   assert.equal(invalid.statusCode, 400);
   const body = invalid.json();
   assert.equal(body.code, 'VALIDATION_FAILED');
-  assert.deepEqual(body.errors.map((error: { field: string }) => error.field), ['segments[1].title']);
+  assert.deepEqual(body.errors.map((error: { field: string }) => error.field), ['items[1].title']);
   assert.equal(typeof body.errors[0].message, 'string');
 
-  const badId = await app.inject({ method: 'POST', url: '/studio/probe/segments/7', payload: { segments: [] } });
+  const badId = await app.inject({ method: 'POST', url: '/studio/probe/items/7', payload: { items: [] } });
   assert.equal(badId.statusCode, 400);
   assert.deepEqual(badId.json().errors.map((error: { field: string }) => error.field), ['showId']);
 
-  const valid = await app.inject({ method: 'POST', url, payload: { segments: [{ title: '오프닝' }] } });
+  const valid = await app.inject({ method: 'POST', url, payload: { items: [{ title: '오프닝' }] } });
   assert.equal(valid.statusCode, 201);
   assert.deepEqual(valid.json(), { showId: '00000000-0000-4000-8000-000000000000', count: 1 });
 

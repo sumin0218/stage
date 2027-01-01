@@ -13,7 +13,7 @@ export const slugField = z.string().max(60).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 
 // Validates a body, query or path value with a Zod schema and returns the parsed value.
 // A failure becomes 400 VALIDATION_FAILED with one entry per field.
-//   @Body(new ZodPipe(cueSheetSaveRequest)) body: z.output<typeof cueSheetSaveRequest>
+//   @Body(new ZodPipe(inventorySaveRequest)) body: z.output<typeof inventorySaveRequest>
 //   @Param('showId', new ZodPipe(z.uuid())) showId: string
 export class ZodPipe<T extends z.ZodType> implements PipeTransform<unknown, z.output<T>> {
   constructor(private readonly schema: T) {}
@@ -29,7 +29,7 @@ export function fieldErrors(error: z.ZodError, metadata: Pick<ArgumentMetadata, 
   return error.issues.map((issue) => ({ field: fieldPath(metadata, issue.path), message: issue.message }));
 }
 
-// segments[2].title for a body, showId for a path value. A whole-value failure names the location.
+// allocations[2].allocation for a body, showId for a path value. A whole-value failure names the location.
 export function fieldPath(metadata: Pick<ArgumentMetadata, 'type' | 'data'>, path: readonly PropertyKey[]): string {
   let field = metadata.data ?? '';
   for (const key of path) {

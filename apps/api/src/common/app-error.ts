@@ -28,8 +28,6 @@ export interface StudioProblemFields extends PublicProblemFields {
   // PublishField in openapi.yaml: show/domain/publish.ts names them (R58).
   missingFields?: string[];
   checkedInAt?: string;
-  cueSheet?: object;
-  live?: object;
 }
 
 export const publicProblemFields = [
@@ -39,7 +37,6 @@ export const publicProblemFields = [
 
 export const studioOnlyProblemFields = [
   'ticketType', 'remaining', 'minimum', 'artistId', 'showIds', 'missingFields', 'checkedInAt',
-  'cueSheet', 'live',
 ] as const satisfies readonly Exclude<keyof StudioProblemFields, keyof PublicProblemFields>[];
 
 export interface AppErrorOptions {

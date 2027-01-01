@@ -6,8 +6,9 @@ import { shows } from '../show/show.schema.js';
 
 // PRESIDENT 대표, OFFICER 임원진, MEMBER 부원 (D8, ADR 0007).
 export const clubRole = pgEnum('club_role', ['PRESIDENT', 'OFFICER', 'MEMBER']);
-// LEAD 공연 대표, STAFF 스태프, ARTIST 아티스트 (D10, ADR 0007).
-export const showRole = pgEnum('show_role', ['LEAD', 'STAFF', 'ARTIST']);
+// LEAD 공연 대표, STAFF 스태프 (D10, ADR 0007). The artist role is never stored: it comes from the lineup
+// (decision 18, ADR 0011).
+export const showRole = pgEnum('show_role', ['LEAD', 'STAFF']);
 // ACCOUNT makes an account (UC-01), SCHOOL proves a school email for a club application (UC-30),
 // ATTENDEE books and opens tickets (UC-24–UC-26).
 export const verificationPurpose = pgEnum('verification_purpose', ['ACCOUNT', 'SCHOOL', 'ATTENDEE']);

@@ -97,7 +97,7 @@ async function show(clubId: string, slug = `show-${hex()}`) {
   return row.id;
 }
 
-async function grant(showId: string, clubId: string, who: Staff, ...roles: ('LEAD' | 'STAFF' | 'ARTIST')[]) {
+async function grant(showId: string, clubId: string, who: Staff, ...roles: ('LEAD' | 'STAFF')[]) {
   await db().insert(showParticipants).values(roles.map((role) => ({ showId, clubId, accountId: who.accountId, role })));
 }
 
@@ -367,7 +367,7 @@ test('R4: expelling a member takes back its roles in this club\'s shows only and
     const winter = await show(club.clubId);
     const elsewhere = await show(otherClub.clubId);
     await grant(spring, club.clubId, owner, 'LEAD');
-    await grant(spring, club.clubId, member, 'STAFF', 'ARTIST');
+    await grant(spring, club.clubId, member, 'STAFF');
     await grant(winter, club.clubId, owner, 'LEAD', 'STAFF');
     await grant(winter, club.clubId, member, 'STAFF');
     await grant(elsewhere, otherClub.clubId, member, 'LEAD');
@@ -401,7 +401,7 @@ test('R3: a show lead is not expelled; TARGET_IS_LEAD names those shows and noth
     await grant(first, club.clubId, member, 'LEAD', 'STAFF');
     await grant(second, club.clubId, member, 'LEAD');
     await grant(third, club.clubId, owner, 'LEAD');
-    await grant(third, club.clubId, member, 'ARTIST');
+    await grant(third, club.clubId, member, 'STAFF');
     const before = await rolesOf(member);
 
     const refused = await call('DELETE', memberUrl(club.clubId, member.accountId), owner);
@@ -417,7 +417,7 @@ test('R3: a show lead is not expelled; TARGET_IS_LEAD names those shows and noth
     assert.deepEqual(still.showIds, [second]);
     assert.equal((await call('PUT', `/studio/shows/${second}/lead`, owner, { accountId: owner.accountId })).statusCode, 200);
     assert.equal((await call('DELETE', memberUrl(club.clubId, member.accountId), owner)).statusCode, 204);
-    // The staff and artist roles the lead change left went with the expel (R4).
+    // The staff roles the lead change left went with the expel (R4).
     assert.deepEqual(await rolesOf(member), []);
   });
 });
@@ -435,8 +435,8 @@ test('D43, R4, R41: a member and an officer leave on their own; roles in this cl
     const spring = await show(club.clubId);
     const elsewhere = await show(otherClub.clubId);
     await grant(spring, club.clubId, owner, 'LEAD');
-    await grant(spring, club.clubId, member, 'STAFF', 'ARTIST');
-    await grant(spring, club.clubId, officer, 'ARTIST');
+    await grant(spring, club.clubId, member, 'STAFF');
+    await grant(spring, club.clubId, officer, 'STAFF');
     await grant(elsewhere, otherClub.clubId, member, 'LEAD');
     const [profile] = await db()
       .insert(artists)

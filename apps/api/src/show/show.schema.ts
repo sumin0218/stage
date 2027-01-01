@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm';
 import {
-  boolean,
   check,
   foreignKey,
   index,
@@ -10,16 +9,16 @@ import {
   primaryKey,
   text,
   unique,
-  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { artists, clubs } from '../club/club.schema.js';
 import { createdAt, id, slugCheck, timestamptz, updatedAt } from '../database/columns.js';
 
-export const showStatus = pgEnum('show_status', ['DRAFT', 'PUBLISHED', 'ENDED']);
+// Stored show status: a draft or published. Whether a show is over is its phase, computed from the
+// schedule (R49, ADR 0010).
+export const showStatus = pgEnum('show_status', ['DRAFT', 'PUBLISHED']);
 export const ticketingMode = pgEnum('ticketing_mode', ['FREE_GENERAL_ADMISSION', 'NONE']);
 export const showTheme = pgEnum('show_theme', ['UNDERGROUND']);
-export const segmentStatus = pgEnum('segment_status', ['SCHEDULED', 'LIVE', 'DONE', 'SKIPPED']);
 
 export const shows = pgTable(
   'shows',
@@ -45,7 +44,6 @@ export const shows = pgTable(
     description: text(),
     notice: text(),
     publishedAt: timestamptz(),
-    endedAt: timestamptz(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -64,7 +62,6 @@ export const shows = pgTable(
     // R48: the end comes after the start. The same instant is refused.
     check('shows_ends_at_check', sql`${t.endsAt} IS NULL OR ${t.endsAt} > ${t.startsAt}`),
     check('shows_status_published_at_check', sql`(${t.status} = 'DRAFT') = (${t.publishedAt} IS NULL)`),
-    check('shows_status_ended_at_check', sql`(${t.status} = 'ENDED') = (${t.endedAt} IS NOT NULL)`),
     check('shows_accent_color_check', sql`${t.accentColor} ~ '^#[0-9A-F]{6}$'`),
     check('shows_poster_color_check', sql`${t.posterColor} ~ '^#[0-9A-F]{6}$'`),
   ],
@@ -115,78 +112,5 @@ export const showPhotos = pgTable(
     foreignKey({ name: 'show_photos_show_id_fkey', columns: [t.showId], foreignColumns: [shows.id] }),
     unique('show_photos_show_id_position_key').on(t.showId, t.position),
     check('show_photos_position_check', sql`${t.position} > 0`),
-  ],
-);
-
-// Cue sheet root: one row per show, locked by cue sheet saves, live commands and show end.
-export const cueSheets = pgTable(
-  'cue_sheets',
-  {
-    showId: uuid().primaryKey(),
-    version: integer().notNull().default(0),
-    updatedAt: updatedAt(),
-  },
-  (t) => [
-    foreignKey({ name: 'cue_sheets_show_id_fkey', columns: [t.showId], foreignColumns: [shows.id] }),
-    check('cue_sheets_version_check', sql`${t.version} >= 0`),
-  ],
-);
-
-// UNIQUE (show_id, position) DEFERRABLE INITIALLY DEFERRED lives in the hand-written
-// migration 0001 because Drizzle cannot declare deferrable constraints (R11).
-export const segments = pgTable(
-  'segments',
-  {
-    id: id(),
-    showId: uuid().notNull(),
-    position: integer().notNull(),
-    title: text().notNull(),
-    expectedDuration: integer().notNull(),
-    changeoverDuration: integer().notNull().default(0),
-    status: segmentStatus().notNull().default('SCHEDULED'),
-    startedAt: timestamptz(),
-    endedAt: timestamptz(),
-    micCount: integer(),
-    soundFileName: text(),
-    lightingRequest: text(),
-    changeoverNote: text(),
-    staffNote: text(),
-    rehearsalPosition: integer(),
-    performerReady: boolean().notNull().default(false),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [
-    foreignKey({ name: 'segments_show_id_fkey', columns: [t.showId], foreignColumns: [cueSheets.showId] }),
-    uniqueIndex('segments_show_id_key')
-      .on(t.showId)
-      .where(sql`${t.status} = 'LIVE'`),
-    check('segments_position_check', sql`${t.position} > 0`),
-    check(
-      'segments_status_started_at_ended_at_check',
-      sql`(${t.status} IN ('SCHEDULED', 'SKIPPED') AND ${t.startedAt} IS NULL AND ${t.endedAt} IS NULL)
-        OR (${t.status} = 'LIVE' AND ${t.startedAt} IS NOT NULL AND ${t.endedAt} IS NULL)
-        OR (${t.status} = 'DONE' AND ${t.startedAt} IS NOT NULL AND ${t.endedAt} IS NOT NULL AND ${t.endedAt} >= ${t.startedAt})`,
-    ),
-    check('segments_expected_duration_check', sql`${t.expectedDuration} > 0`),
-    check('segments_changeover_duration_check', sql`${t.changeoverDuration} >= 0`),
-    check('segments_mic_count_check', sql`${t.micCount} >= 0`),
-    check('segments_rehearsal_position_check', sql`${t.rehearsalPosition} > 0`),
-  ],
-);
-
-export const appearances = pgTable(
-  'appearances',
-  {
-    segmentId: uuid().notNull(),
-    artistId: uuid().notNull(),
-  },
-  (t) => [
-    primaryKey({ name: 'appearances_pkey', columns: [t.segmentId, t.artistId] }),
-    foreignKey({ name: 'appearances_segment_id_fkey', columns: [t.segmentId], foreignColumns: [segments.id] }).onDelete(
-      'cascade',
-    ),
-    foreignKey({ name: 'appearances_artist_id_fkey', columns: [t.artistId], foreignColumns: [artists.id] }),
-    index('appearances_artist_id_idx').on(t.artistId),
   ],
 );

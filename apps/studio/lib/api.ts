@@ -21,6 +21,7 @@ export type ShowRole = Schemas["ShowRole"];
 export type ParticipantRole = Schemas["ParticipantRole"];
 export type ShowParticipant = Schemas["ShowParticipant"];
 export type ShowStatus = Schemas["ShowStatus"];
+export type ShowPhase = Schemas["ShowPhase"];
 export type TicketingMode = Schemas["TicketingMode"];
 export type MyClubApplication = Schemas["MyClubApplication"];
 export type AdminClubApplication = Schemas["AdminClubApplication"];
