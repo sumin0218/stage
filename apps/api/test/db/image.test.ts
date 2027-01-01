@@ -135,7 +135,7 @@ interface Club {
 async function club(): Promise<Club> {
   const [president, officer, member] = [await staff('손수민'), await staff('가람'), await staff('나래')];
   const clubSlug = `img-${hex()}`;
-  const [row] = await db().insert(clubs).values({ slug: clubSlug, name: '랩인' }).returning({ id: clubs.id });
+  const [row] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: clubSlug, name: '랩인' }).returning({ id: clubs.id });
   made.clubs.push(row!.id);
   await db().insert(clubMembers).values([
     { clubId: row!.id, accountId: president.accountId, role: 'PRESIDENT' },

@@ -27,7 +27,7 @@ async function transactionId() {
 }
 
 async function addClub(slug: string) {
-  await transactions.executor().insert(clubs).values({ slug, name: 'Club' });
+  await transactions.executor().insert(clubs).values({ genre: 'HIP_HOP', slug, name: 'Club' });
 }
 
 async function clubCount(slugPrefix: string) {

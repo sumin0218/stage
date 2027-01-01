@@ -133,6 +133,7 @@ async function confirmedToken(email: string, purpose: 'SCHOOL' | 'ACCOUNT' = 'SC
 const form = (slug: string, overrides: object = {}) => ({
   slug,
   name: '랩인',
+  genre: 'HIP_HOP',
   description: '경희대 힙합 동아리',
   schoolName: '경희대학교',
   homepageUrl: 'https://rapin.example.com',
@@ -183,7 +184,7 @@ test('UC-30: an account applies with a school email, an admin approves, the appl
     assert.equal(created.statusCode, 201, created.body);
     const application = created.json();
     assert.deepEqual(Object.keys(application).sort(), [
-      'applicationId', 'clubId', 'createdAt', 'decidedAt', 'description', 'homepageUrl', 'instagramUrl', 'name', 'note',
+      'applicationId', 'clubId', 'createdAt', 'decidedAt', 'description', 'genre', 'homepageUrl', 'instagramUrl', 'name', 'note',
       'presidentPostLink', 'previousApplicationId', 'rejectReason', 'schoolEmail', 'schoolName', 'slug', 'status',
     ]);
     assert.deepEqual(
@@ -192,6 +193,7 @@ test('UC-30: an account applies with a school email, an admin approves, the appl
         applicationId: undefined,
         slug,
         name: '랩인',
+        genre: 'HIP_HOP',
         description: '경희대 힙합 동아리',
         schoolName: '경희대학교',
         schoolEmail: school,
@@ -230,13 +232,15 @@ test('UC-30: an account applies with a school email, an admin approves, the appl
     const clubId = decision.clubId as string;
     assert.deepEqual(await presidents(clubId), [applicant.accountId]);
     const home = (await call('GET', '/studio/me', applicant)).json();
-    assert.deepEqual(home.clubs, [{ clubId, slug, name: '랩인', role: 'PRESIDENT' }]);
+    assert.deepEqual(home.clubs, [{ clubId, slug, name: '랩인', genre: 'HIP_HOP', role: 'PRESIDENT' }]);
     const club = await call('GET', `/studio/clubs/${clubId}`, applicant);
     assert.equal(club.statusCode, 200, club.body);
     assert.deepEqual({ ...(club.json() as object), createdAt: undefined }, {
       clubId,
       slug,
       name: '랩인',
+      // D34: approving copies the genre too, and the club keeps it (정할 것 26).
+      genre: 'HIP_HOP',
       description: '경희대 힙합 동아리',
       // D51: approving copies the two addresses to the club.
       homepageUrl: 'https://rapin.example.com',
@@ -254,7 +258,7 @@ test('UC-30: an account applies with a school email, an admin approves, the appl
 
     const listed = ((await call('GET', '/admin/clubs', admin)).json() as { clubId: string }[]).find((row) => row.clubId === clubId) as object;
     assert.deepEqual({ ...listed, createdAt: undefined }, {
-      clubId, slug, name: '랩인', createdAt: undefined, memberCount: 1,
+      clubId, slug, name: '랩인', genre: 'HIP_HOP', createdAt: undefined, memberCount: 1,
       president: { accountId: applicant.accountId, name: '손수민' },
     });
 
@@ -359,6 +363,11 @@ test('malformed applications are 400 and keep the token', async () => {
       [{ name: '가'.repeat(51) }, 'name'],
       [{ description: 'a'.repeat(1001) }, 'description'],
       [{ schoolName: '' }, 'schoolName'],
+      // D34: the genre is one of the eight, in the contract's spelling.
+      [{ genre: undefined }, 'genre'],
+      [{ genre: 'JAZZ' }, 'genre'],
+      [{ genre: 'hip_hop' }, 'genre'],
+      [{ genre: '힙합' }, 'genre'],
       [{ homepageUrl: undefined }, 'homepageUrl'],
       [{ homepageUrl: 'http://rapin.example.com' }, 'homepageUrl'],
       [{ homepageUrl: 'HTTPS://rapin.example.com' }, 'homepageUrl'],
@@ -423,7 +432,7 @@ test('R54: the applicant fixes a rejected application and files it again', async
     const first = await rejectedApplication(applicant, admin, slug, { presidentPostLink: 'https://instagram.com/p/old' });
 
     // Without a token the verified school email stays (정할 것 10); only the fields sent change.
-    const again = await reapply(applicant, first.applicationId, { name: '  랩인 크루 ', presidentPostLink: null });
+    const again = await reapply(applicant, first.applicationId, { name: '  랩인 크루 ', genre: 'DANCE', presidentPostLink: null });
     assert.equal(again.statusCode, 201, again.body);
     const second = again.json();
     assert.notEqual(second.applicationId, first.applicationId);
@@ -431,6 +440,7 @@ test('R54: the applicant fixes a rejected application and files it again', async
       applicationId: undefined,
       slug,
       name: '랩인 크루',
+      genre: 'DANCE',
       description: '경희대 힙합 동아리',
       schoolName: '경희대학교',
       schoolEmail: first.school,
@@ -477,12 +487,15 @@ test('R54: the applicant fixes a rejected application and files it again', async
       [third.json().schoolEmail, third.json().description, third.json().presidentPostLink, third.json().previousApplicationId, third.json().name],
       [newSchool, null, 'https://instagram.com/p/new', second.applicationId, '랩인 크루'],
     );
+    assert.equal(third.json().genre, 'DANCE');
 
     // An approval of the fixed application makes the club as usual (D13).
     const approved = await call('POST', `${applicationUrl(third.json().applicationId)}/approve`, admin);
     assert.equal(approved.statusCode, 200, approved.body);
     const clubId = approved.json().clubId as string;
     assert.deepEqual(await presidents(clubId), [applicant.accountId]);
+    // D34: the club gets the genre of the application that was approved, not of the first one.
+    assert.equal((await call('GET', `/studio/clubs/${clubId}`, applicant)).json().genre, 'DANCE');
     // Q10: the post link stays out of club responses, like the school email.
     for (const url of [`/studio/clubs/${clubId}`, `/studio/clubs/${clubId}/members`, '/studio/me']) {
       const body = (await call('GET', url, applicant)).body;
@@ -556,6 +569,8 @@ test('R54: only your own rejected application is filed again, and the refusals c
       [{ name: '  ' }, 'name'],
       [{ name: null }, 'name'],
       [{ schoolName: '' }, 'schoolName'],
+      [{ genre: null }, 'genre'],
+      [{ genre: 'JAZZ' }, 'genre'],
       [{ homepageUrl: null }, 'homepageUrl'],
       [{ homepageUrl: 'http://rapin.example.com' }, 'homepageUrl'],
       [{ instagramUrl: null }, 'instagramUrl'],
@@ -578,7 +593,7 @@ test('D14: the admin API is for STAGE admins only, and an admin gets no club rig
     const president = await staff('대표');
     const admin = await staff('운영자');
     await makeAdmin(admin);
-    const [club] = await db().insert(clubs).values({ slug: `uc30-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
+    const [club] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: `uc30-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
     await db().insert(clubMembers).values({ clubId: club.id, accountId: president.accountId, role: 'PRESIDENT' });
     const application = await filed(await staff('신청자'), `uc30-${hex()}`);
 
@@ -616,7 +631,7 @@ test('R43: approving a slug that a club took meanwhile changes nothing', async (
     const slug = `uc30-${hex()}`;
     const application = await filed(applicant, slug);
     // Clubs made before applications existed have no application row (D13).
-    await db().insert(clubs).values({ slug, name: '먼저 생긴 동아리' });
+    await db().insert(clubs).values({ genre: 'HIP_HOP', slug, name: '먼저 생긴 동아리' });
     const refused = expectProblem(await call('POST', `${applicationUrl(application.applicationId)}/approve`, admin), 409, 'ALREADY_EXISTS');
     assert.equal(refused.field, 'slug');
     const [row] = await db().select().from(clubApplications).where(eq(clubApplications.id, application.applicationId));
@@ -666,7 +681,7 @@ test('R5: a refused application rolls back and leaves the school token usable', 
   const owner = await committedStaff('기존 대표');
   const applicant = await committedStaff('손수민');
   const taken = `uc30-race-${hex()}`;
-  const [club] = await db().insert(clubs).values({ slug: taken, name: '기존 동아리' }).returning({ id: clubs.id });
+  const [club] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: taken, name: '기존 동아리' }).returning({ id: clubs.id });
   await db().insert(clubMembers).values({ clubId: club.id, accountId: owner.accountId, role: 'PRESIDENT' });
   const token = await committedToken();
   expectProblem(await apply(applicant, token, taken), 409, 'ALREADY_EXISTS');
@@ -786,7 +801,7 @@ test('R54, R5: a refused filing again rolls back, keeps the rejected application
   const rejectedId = await committedRejection(applicant, admin, slug);
   const [before] = await db().select().from(clubApplications).where(eq(clubApplications.id, rejectedId));
   // A club took the slug after the rejection: the insert goes in, then the slug check undoes it (R43).
-  await db().insert(clubs).values({ slug, name: '먼저 생긴 동아리' });
+  await db().insert(clubs).values({ genre: 'HIP_HOP', slug, name: '먼저 생긴 동아리' });
   const token = await committedToken();
   expectProblem(await reapply(applicant, rejectedId, { schoolVerificationToken: token }), 409, 'ALREADY_EXISTS');
   const rows = await db().select().from(clubApplications).where(eq(clubApplications.accountId, applicant.accountId));

@@ -80,7 +80,7 @@ function expectProblem(response: { statusCode: number; json: () => unknown; body
 // A club whose president is owner, with the other accounts as members, as an approved application
 // leaves it (D13). UC-02 has its own tests.
 async function club(owner: Staff, ...members: Staff[]) {
-  const [row] = await db().insert(clubs).values({ slug: `uc05-${hex()}`, name: '랩인' }).returning({ clubId: clubs.id });
+  const [row] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: `uc05-${hex()}`, name: '랩인' }).returning({ clubId: clubs.id });
   const clubId = row.clubId;
   await db().insert(clubMembers).values({ clubId, accountId: owner.accountId, role: 'PRESIDENT' });
   for (const member of members) {

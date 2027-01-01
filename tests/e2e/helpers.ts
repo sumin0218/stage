@@ -102,6 +102,8 @@ export async function stageAdmin(name = "STAGE 관리자"): Promise<{ account: A
 export interface ClubInput {
   name: string;
   slug: string;
+  // D34: ClubGenre in openapi.yaml. 힙합 unless a spec needs another.
+  genre?: string;
 }
 
 // UC-30 steps 1–2 through the API: the school email check and the application. The UC-30 spec
@@ -117,6 +119,7 @@ export async function fileApplication(token: string, club: ClubInput): Promise<s
   expect(confirmed.status).toBe(200);
   const { verificationToken } = (await confirmed.json()) as { verificationToken: string };
   const filed = await callApi("POST", "/studio/club-applications", token, {
+    genre: "HIP_HOP",
     ...club,
     schoolName: "스테이지대학교",
     homepageUrl: "https://stage-e2e.example.com",

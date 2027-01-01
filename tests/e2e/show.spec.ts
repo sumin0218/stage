@@ -13,7 +13,7 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   const owner = await signUp("공연 만든 대표", "show-owner");
   const clubSlug = `e2e-${randomBytes(4).toString("hex")}`;
   const showSlug = `spring-${randomBytes(4).toString("hex")}`;
-  const clubId = await registerClub(owner, admin.token, { name: "E2E 공연 동아리", slug: clubSlug });
+  const clubId = await registerClub(owner, admin.token, { name: "E2E 공연 동아리", slug: clubSlug, genre: "BAND" });
   const clubUrl = `${studio}/clubs/${clubId}`;
 
   await logIn(page, owner);
@@ -29,6 +29,9 @@ test("UC-04: make a show, open it from my show list and change its basic info", 
   await page.getByRole("link", { name: "공연 만들기" }).click();
   await expect(stepTitle("기본 정보")).toBeVisible();
   await expect(page.getByLabel("주최 동아리")).toHaveValue("E2E 공연 동아리");
+  // D34: the show takes the genre its club chose when it applied, and it cannot be changed here.
+  await expect(page.getByLabel("공연 장르")).toHaveValue("밴드");
+  await expect(page.getByLabel("공연 장르")).toHaveAttribute("readonly", "");
   await page.getByLabel("공연 이름").fill("봄 정기공연");
   await page.getByLabel("공연 주소").fill(showSlug.toUpperCase());
   await noSideScroll(page);

@@ -105,7 +105,7 @@ async function stage(ticketingMode: 'FREE_GENERAL_ADMISSION' | 'NONE' = 'FREE_GE
   const president = await staff('손수민');
   const officer = await staff('임원');
   const member = await staff('정다온');
-  const [club] = await db().insert(clubs).values({ slug: `uc08-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
+  const [club] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: `uc08-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
   const clubId = club!.id;
   await db().insert(clubMembers).values([
     { clubId, accountId: president.accountId, role: 'PRESIDENT' },

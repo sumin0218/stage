@@ -14,6 +14,7 @@ export type StudioArtist = Schemas["StudioArtist"];
 export type ArtistCreateRequest = Schemas["ArtistCreateRequest"];
 export type ArtistUpdateRequest = Schemas["ArtistUpdateRequest"];
 export type ClubRole = Schemas["ClubRole"];
+export type ClubGenre = Schemas["ClubGenre"];
 export type StudioShow = Schemas["StudioShow"];
 export type ShowPage = Schemas["ShowPage"];
 export type ShowRole = Schemas["ShowRole"];

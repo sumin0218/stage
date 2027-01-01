@@ -94,7 +94,7 @@ interface Stage {
 async function stage(): Promise<Stage> {
   const president = await staff('손수민');
   const clubSlug = `uc20-${hex()}`;
-  const [club] = await db().insert(clubs).values({ slug: clubSlug, name: '랩인' }).returning({ id: clubs.id });
+  const [club] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: clubSlug, name: '랩인' }).returning({ id: clubs.id });
   const clubId = club!.id;
   await db().insert(clubMembers).values({ clubId, accountId: president.accountId, role: 'PRESIDENT' });
   const showSlug = `show-${hex()}`;
@@ -166,6 +166,7 @@ interface PerformerPage {
 const summaryKeys = [
   'accentColor',
   'booking',
+  'clubGenre',
   'clubName',
   'clubSlug',
   'endsAt',

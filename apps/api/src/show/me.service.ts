@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AuthFacade, isOfficer, withLineupRole, withOfficerStaff, type ClubRole, type ShowRole } from '../auth/auth.facade.js';
-import { ClubFacade } from '../club/club.facade.js';
+import { ClubFacade, type ClubGenre } from '../club/club.facade.js';
 import type { SignedInAccount } from '../common/current-account.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { compareByName, compareMyShows } from './domain/my-shows.js';
@@ -13,7 +13,7 @@ export interface Me {
   // photoKey is turned into a signed address by the controller.
   account: { accountId: string; email: string; name: string; photoKey: string | null };
   isStageAdmin: boolean;
-  clubs: { clubId: string; slug: string; name: string; role: ClubRole }[];
+  clubs: { clubId: string; slug: string; name: string; genre: ClubGenre; role: ClubRole }[];
   shows: {
     showId: string;
     clubId: string;

@@ -83,7 +83,7 @@ const roleUrl = (showId: string, who: Staff, role: string) => `/studio/shows/${s
 // A club whose president is owner, with the other accounts as members, as an approved application
 // leaves it (D13).
 async function club(owner: Staff, ...members: Staff[]) {
-  const [row] = await db().insert(clubs).values({ slug: `uc07-${hex()}`, name: '랩인' }).returning({ clubId: clubs.id });
+  const [row] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: `uc07-${hex()}`, name: '랩인' }).returning({ clubId: clubs.id });
   await db().insert(clubMembers).values({ clubId: row.clubId, accountId: owner.accountId, role: 'PRESIDENT' });
   for (const member of members) {
     const added = await call('POST', `/studio/clubs/${row.clubId}/members`, owner, { email: member.email });
@@ -206,6 +206,7 @@ test('the lead and the club\'s officers publish; staff, artists and members are 
 const pageKeys = [
   'accentColor',
   'booking',
+  'clubGenre',
   'clubName',
   'clubSlug',
   'description',
@@ -323,6 +324,8 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
         showId,
         clubSlug: clubRow.slug,
         clubName: '랩인',
+        // D34: the show has no genre of its own and shows its club's.
+        clubGenre: 'HIP_HOP',
         slug: body.slug,
         name: '봄 정기공연',
         status: 'DRAFT',

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { clubGenreNames, clubGenres } from "@stage/ui";
 import { useActionState, useId, type InputHTMLAttributes } from "react";
 import type { MyClubApplication } from "../../../lib/api";
 import type { FormState } from "../../../lib/messages";
@@ -119,11 +120,9 @@ export function SchoolCodeStep({ email }: { email: string }) {
   );
 }
 
-const genres = ["힙합", "밴드", "댄스", "클래식", "연극", "뮤지컬", "보컬·합창", "전통예술"];
-
 // S094. The two halves of the mockup are one column with a line between them on the PC. The genre
-// (D34) comes with #177: until then it is drawn but cannot be chosen. 학교 메일 수정 submits a form outside
-// this one, since forms do not nest.
+// (D34) starts at 힙합 as the mockup's does, and the club keeps it once approved (정할 것 26). 학교 메일
+// 수정 submits a form outside this one, since forms do not nest.
 export function ApplicationStep({ email }: { email: string }) {
   const [state, action, pending] = useActionState(submitApplication, empty);
   const restart = useId();
@@ -139,11 +138,16 @@ export function ApplicationStep({ email }: { email: string }) {
             label="동아리 이름" name="name" required maxLength={50} autoComplete="organization"
             defaultValue={state.values?.name} error={state.fields?.name}
           />
-          <Labeled label="장르" hint="장르 선택은 준비 중입니다.">
+          {/* React resets the form after the action, and a select takes defaultValue only when it mounts: the key
+              mounts it again with the value sent, as the inputs keep theirs. */}
+          <Labeled label="장르" error={state.fields?.genre}>
             {(described) => (
-              <select className="s-input" disabled aria-describedby={described} defaultValue="">
-                <option value="" disabled>장르</option>
-                {genres.map((genre) => <option key={genre}>{genre}</option>)}
+              <select
+                key={state.values?.genre} className="s-input" name="genre" required
+                defaultValue={state.values?.genre ?? clubGenres[0]}
+                aria-invalid={state.fields?.genre ? true : undefined} aria-describedby={described}
+              >
+                {clubGenres.map((genre) => <option key={genre} value={genre}>{clubGenreNames[genre]}</option>)}
               </select>
             )}
           </Labeled>

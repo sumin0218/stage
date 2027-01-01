@@ -2,13 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
 import { clubApplications } from './club.schema.js';
-import type { ClubApplicationStatus } from './domain/club-application.js';
+import type { ClubApplicationStatus, ClubGenre } from './domain/club-application.js';
 
 export interface ClubApplicationRow {
   applicationId: string;
   accountId: string;
   slug: string;
   name: string;
+  genre: ClubGenre;
   description: string | null;
   schoolName: string;
   schoolEmail: string;
@@ -31,6 +32,7 @@ export interface ClubApplicationInput {
   accountId: string;
   slug: string;
   name: string;
+  genre: ClubGenre;
   description: string | null;
   schoolName: string;
   schoolEmail: string;
@@ -46,6 +48,7 @@ const columns = {
   accountId: clubApplications.accountId,
   slug: clubApplications.slug,
   name: clubApplications.name,
+  genre: clubApplications.genre,
   description: clubApplications.description,
   schoolName: clubApplications.schoolName,
   schoolEmail: clubApplications.schoolEmail,

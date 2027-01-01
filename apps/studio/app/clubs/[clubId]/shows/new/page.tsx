@@ -23,7 +23,7 @@ export default async function NewShowPage({ params, searchParams }: {
   const me = await callApi<Me>("GET", "/studio/me", { token });
   leaveIfSignedOut(me);
   const account = me.ok ? me.data : undefined;
-  const hosts = (account?.clubs ?? []).filter((club) => club.role === "PRESIDENT").map(({ clubId, name }) => ({ clubId, name }));
+  const hosts = (account?.clubs ?? []).filter((club) => club.role === "PRESIDENT").map(({ clubId, name, genre }) => ({ clubId, name, genre }));
   const current: Step = step === "3" ? 3 : step === "2" ? 2 : 1;
   const back = current === 1 ? "/" : `/clubs/${encodeURIComponent(clubId)}/shows/new?step=${current - 1}`;
 

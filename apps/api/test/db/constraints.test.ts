@@ -68,7 +68,7 @@ async function seedShow(tx: Tx, prefix: string) {
     .insert(accounts)
     .values({ email: `${prefix}-lead@example.com`, name: 'Lead', passwordHash: 'not-a-real-hash' })
     .returning();
-  const [club] = await tx.insert(clubs).values({ slug: `${prefix}-club`, name: 'Club' }).returning();
+  const [club] = await tx.insert(clubs).values({ genre: 'HIP_HOP', slug: `${prefix}-club`, name: 'Club' }).returning();
   await tx.insert(clubMembers).values({ clubId: club.id, accountId: lead.id, role: 'PRESIDENT' });
   const [show] = await tx
     .insert(shows)
@@ -102,7 +102,7 @@ describe('club members', () => {
       );
       // Officers are not limited, and another club has its own president.
       await tx.insert(clubMembers).values({ clubId, accountId: next.id, role: 'OFFICER' });
-      const [other] = await tx.insert(clubs).values({ slug: 'a-other-club', name: 'Other' }).returning();
+      const [other] = await tx.insert(clubs).values({ genre: 'HIP_HOP', slug: 'a-other-club', name: 'Other' }).returning();
       await tx.insert(clubMembers).values({ clubId: other.id, accountId: next.id, role: 'PRESIDENT' });
     }));
 
@@ -119,7 +119,7 @@ describe('club members', () => {
       // A link turned off frees the club for a new one, and stays as a record.
       await tx.update(clubJoinLinks).set({ disabledAt: sql`now()` }).where(eq(clubJoinLinks.id, first.id));
       await tx.insert(clubJoinLinks).values(link());
-      const [other] = await tx.insert(clubs).values({ slug: 'j-other-club', name: 'Other' }).returning();
+      const [other] = await tx.insert(clubs).values({ genre: 'HIP_HOP', slug: 'j-other-club', name: 'Other' }).returning();
       await rejects(tx, 'club_join_links_token_hash_key', (sp) =>
         sp.insert(clubJoinLinks).values({ ...link(first.tokenHash), clubId: other.id }),
       );
@@ -140,6 +140,7 @@ describe('club applications', () => {
       accountId: applicant.id,
       slug: `${prefix}-club`,
       name: 'Club',
+      genre: 'HIP_HOP' as const,
       schoolName: '경희대학교',
       schoolEmail: `${prefix}@khu.ac.kr`,
       homepageUrl: 'https://rapin.example.com',
@@ -172,7 +173,7 @@ describe('club applications', () => {
       const { adminId, values } = await seedApplicant(tx, 'ca2');
       const [row] = await tx.insert(clubApplications).values(values).returning();
       const decided = { decidedByAccountId: adminId, decidedAt: sql`now()` };
-      const [club] = await tx.insert(clubs).values({ slug: 'ca2-club', name: 'Club' }).returning();
+      const [club] = await tx.insert(clubs).values({ genre: 'HIP_HOP', slug: 'ca2-club', name: 'Club' }).returning();
       for (const [constraint, change] of [
         ['club_applications_status_check', { status: 'APPROVED' as const }],
         ['club_applications_status_check', { status: 'APPROVED' as const, decidedByAccountId: adminId }],
@@ -210,7 +211,7 @@ describe('club applications', () => {
         ['clubs_homepage_url_check', { homepageUrl: 'http://rapin.example.com' }],
         ['clubs_instagram_url_check', { instagramUrl: 'http://instagram.com/rapin' }],
       ] as const) {
-        await rejects(tx, constraint, (sp) => sp.insert(clubs).values({ slug: 'ca3-club', name: 'Club', ...link }));
+        await rejects(tx, constraint, (sp) => sp.insert(clubs).values({ genre: 'HIP_HOP', slug: 'ca3-club', name: 'Club', ...link }));
       }
       await rejects(tx, 'club_applications_slug_check', (sp) => sp.insert(clubApplications).values({ ...values, slug: 'Rap-In' }));
       await rejects(tx, 'club_applications_president_post_link_check', (sp) =>

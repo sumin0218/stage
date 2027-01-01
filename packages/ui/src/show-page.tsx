@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { clubGenreNames, type ClubGenre } from "./club-genre";
 import { ProgramBooking, ProgramPhaseBadge, ProgramPhaseProvider, type ProgramPhase } from "./program-phase";
 import { formatProgramSchedule } from "./program-time";
 import { ShowScene, showLook } from "./show-look";
@@ -10,6 +11,7 @@ type BookingStatus = "NOT_OPEN" | "OPEN" | "SOLD_OUT" | "CLOSED";
 export interface ShowPageData {
   showId: string;
   clubName: string;
+  clubGenre: ClubGenre;
   name: string;
   startsAt: string | null;
   endsAt?: string | null;
@@ -57,6 +59,7 @@ export function ShowPageView({ page, formatTime, tools }: {
             {page.venueLocation && <div><dt>위치</dt><dd>{page.venueLocation}</dd></div>}
             <div><dt>일시</dt><dd>{page.startsAt ? formatTime(page.startsAt) : "미정"}</dd></div>
             <div><dt>참여 동아리</dt><dd>{page.clubName}</dd></div>
+            <div><dt>장르</dt><dd>{clubGenreNames[page.clubGenre]}</dd></div>
           </dl>
           {page.performers.length > 0 && (
             <section className="page-section" aria-labelledby="show-page-performers">

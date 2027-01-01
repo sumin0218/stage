@@ -106,6 +106,13 @@
       "when": 1798703514175,
       "tag": "0014_v6_links_without_gates",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798790867923,
+      "tag": "0015_club_genre",
+      "breakpoints": true
     }
   ]
 }

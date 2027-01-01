@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import {
   callApi,
   type ApiResult,
+  type ClubGenre,
   type EmailVerificationStarted,
   type MyClubApplication,
   type VerificationToken,
@@ -101,6 +102,7 @@ export async function submitApplication(_previous: FormState, form: FormData): P
   if (!check?.verificationToken) redirect(applyPath);
   const values = {
     name: text(form, "name"),
+    genre: text(form, "genre"),
     slug: text(form, "slug"),
     description: text(form, "description"),
     schoolName: text(form, "schoolName"),
@@ -112,6 +114,8 @@ export async function submitApplication(_previous: FormState, form: FormData): P
     token,
     body: {
       ...values,
+      // The select offers only the eight; the API refuses anything else (VALIDATION_FAILED below).
+      genre: values.genre as ClubGenre,
       // Slugs are lowercase only; a slug typed with capitals or spaces around it means the same name.
       slug: values.slug.trim().toLowerCase(),
       schoolVerificationToken: check.verificationToken,
@@ -140,6 +144,7 @@ export async function submitApplication(_previous: FormState, form: FormData): P
   const state =
     commonFailure(result, {
       name: "동아리 이름을 50자까지 적어 주세요.",
+      genre: "장르를 골라 주세요.",
       slug: slugRule,
       description: "소개는 1000자까지 적을 수 있습니다.",
       schoolName: "학교 이름을 50자까지 적어 주세요.",
