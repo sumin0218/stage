@@ -3,12 +3,11 @@
 // PATCH /studio/shows/{showId} locks the show, then runs one conditional UPDATE. The guard below goes
 // into its WHERE and the request's clock with it. When no row changes, refusal() names the reason from
 // the same locked row and the same clock, so the two always agree.
+import { showPublishFields, type ShowPublishField } from './publish.js';
 import { scheduleIsValid, scheduleMessage, showPhase, type ShowPhaseName } from './show-phase.js';
 
 export type ShowStatusName = 'DRAFT' | 'PUBLISHED' | 'ENDED';
 export type TicketingModeName = 'FREE_GENERAL_ADMISSION' | 'NONE';
-// What publishing needs. The planned end joins them once the studio sends it (decision 15).
-export type PublishField = 'startsAt' | 'venueName';
 
 // The fields sent, and only those. null clears a value.
 export interface ShowPatch {
@@ -32,7 +31,7 @@ export interface UpdateGuard {
   now: Date;
   // Set when the mode is sent: the show must be a draft or already have this mode (R10).
   ticketingMode?: TicketingModeName;
-  // The show must be a draft: a published show keeps its schedule and venue (공개 조건).
+  // The show must be a draft: a published show keeps the values publishing needed (R58).
   draftOnly: boolean;
   // R48 against the stored half the patch leaves alone: the stored start must be before this end, or
   // the stored end after this start. Sending both is checked on the request itself.
@@ -44,7 +43,7 @@ export function updateGuard(patch: ShowPatch, now: Date): UpdateGuard {
   return {
     now,
     ticketingMode: patch.ticketingMode,
-    draftOnly: publishFields.some((field) => patch[field] === null),
+    draftOnly: showPublishFields.some((field) => patch[field] === null),
     startsBefore: patch.startsAt === undefined ? (patch.endsAt ?? undefined) : undefined,
     endsAfter: patch.endsAt === undefined ? (patch.startsAt ?? undefined) : undefined,
   };
@@ -54,10 +53,8 @@ export function updateGuard(patch: ShowPatch, now: Date): UpdateGuard {
 export type Refusal =
   | { code: 'INVALID_SHOW_STATUS'; showStatus: ShowStatusName; showPhase: ShowPhaseName | null }
   | { code: 'TICKETING_MODE_LOCKED' }
-  | { code: 'PUBLISH_REQUIREMENTS_MISSING'; missingFields: PublishField[] }
+  | { code: 'PUBLISH_REQUIREMENTS_MISSING'; missingFields: ShowPublishField[] }
   | { code: 'VALIDATION_FAILED'; errors: { field: 'endsAt'; message: string }[] };
-
-const publishFields = ['startsAt', 'venueName'] as const satisfies readonly PublishField[];
 
 // Why the guarded UPDATE changed nothing, judged on the locked show and the request's clock.
 export function refusal(
@@ -71,8 +68,8 @@ export function refusal(
     if (patch.ticketingMode !== undefined && patch.ticketingMode !== show.ticketingMode) {
       return { code: 'TICKETING_MODE_LOCKED' };
     }
-    // A published show has both, so the missing ones are those the patch clears.
-    const missingFields = publishFields.filter((field) => patch[field] === null);
+    // A published show has them all, so the missing ones are those the patch clears.
+    const missingFields = showPublishFields.filter((field) => patch[field] === null);
     if (missingFields.length > 0) return { code: 'PUBLISH_REQUIREMENTS_MISSING', missingFields };
   }
   const startsAt = patch.startsAt === undefined ? show.startsAt : patch.startsAt;

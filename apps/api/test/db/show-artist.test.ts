@@ -304,7 +304,14 @@ test('decision 16: once the show has ended by its schedule the lineup does not c
     // A draft has no phase; a published show ends by its schedule.
     await db()
       .update(shows)
-      .set({ status: 'PUBLISHED', venueName: '학생회관 대강당', publishedAt: sql`now() - interval '1 day'`, startsAt: sql`now() - interval '3 hours'`, endsAt: sql`now() - interval '1 hour'` })
+      .set({
+        status: 'PUBLISHED',
+        venueName: '학생회관 대강당',
+        publishedAt: sql`now() - interval '1 day'`,
+        startsAt: sql`now() - interval '3 hours'`,
+        endsAt: sql`now() - interval '1 hour'`,
+        description: '봄을 여는 무대', venueGuide: '정문에서 오른쪽', notice: '음식물 반입 금지',
+      })
       .where(eq(shows.id, s.showId));
     for (const [method, url, payload] of [
       ['PUT', artistUrl(s.showId, s.sky), undefined],

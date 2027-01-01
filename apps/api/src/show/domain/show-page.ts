@@ -1,7 +1,7 @@
 // The show page (UC-07, UC-22) and publishing (R9). No Nest, Drizzle or pg here.
 import { byPerformerName } from './show-artists.js';
 import type { ShowPhaseName } from './show-phase.js';
-import type { PublishField, ShowStatusName, TicketingModeName } from './show-update.js';
+import type { TicketingModeName } from './show-update.js';
 
 export type SegmentStatusName = 'SCHEDULED' | 'LIVE' | 'DONE' | 'SKIPPED';
 export type BookingStatusName = 'NOT_OPEN' | 'OPEN' | 'SOLD_OUT' | 'CLOSED';
@@ -37,30 +37,13 @@ export interface BookingInfo {
   opensAt: Date | null;
 }
 
-// What the show page says about booking. A show without booking says nothing. Ticket allocation and
-// the booking opening (UC-08) are not built yet, so a free general admission show is published with
-// booking not open (UC-07). OPEN, SOLD_OUT and the opening time come with UC-08. Booking closes when the
-// show ends (phase ENDED, R49).
+// What the show page says about booking. A show without booking says nothing. A free general admission
+// show is published with its tickets allocated and an opening set (R58), but booking does not open with
+// it: OPEN, SOLD_OUT and the opening time come with UC-24. Booking closes when the show ends (phase
+// ENDED, R49).
 export function bookingInfo(show: { ticketingMode: TicketingModeName }, phase: ShowPhaseName | null): BookingInfo | null {
   if (show.ticketingMode === 'NONE') return null;
   return { status: phase === 'ENDED' ? 'CLOSED' : 'NOT_OPEN', opensAt: null };
-}
-
-export type PublishRefusal =
-  | { code: 'INVALID_SHOW_STATUS'; showStatus: ShowStatusName }
-  | { code: 'PUBLISH_REQUIREMENTS_MISSING'; missingFields: PublishField[] };
-
-// Why publishing changed nothing, judged on the show as it is now. Only a draft is published (R9),
-// and it needs a date and a venue (docs/domain/aggregates.md, 공연 상태 전이).
-export function publishRefusal(show: {
-  status: ShowStatusName;
-  startsAt: Date | null;
-  venueName: string | null;
-}): PublishRefusal | undefined {
-  if (show.status !== 'DRAFT') return { code: 'INVALID_SHOW_STATUS', showStatus: show.status };
-  const missingFields = (['startsAt', 'venueName'] as const).filter((field) => show[field] === null);
-  if (missingFields.length > 0) return { code: 'PUBLISH_REQUIREMENTS_MISSING', missingFields };
-  return undefined;
 }
 
 export interface ArtistProfile {

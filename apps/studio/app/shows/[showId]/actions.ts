@@ -5,6 +5,7 @@ import { callApi, type StudioShow } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { fromLocalInput, toLocalInput } from "../../../lib/datetime";
 import { commonFailure, text, unexpected, type FormState } from "../../../lib/messages";
+import { missingItems } from "./readiness";
 
 const showPath = (showId: string) => `/studio/shows/${encodeURIComponent(showId)}`;
 
@@ -26,6 +27,16 @@ const fieldNames = {
 };
 
 export type PageFormState = FormState & { confirmEnd?: boolean };
+
+// What a published show may not clear (R58), by field.
+const keptFields: Record<string, string> = {
+  startsAt: "공연 시작을 정해 주세요.",
+  endsAt: "공연 종료를 정해 주세요.",
+  venueName: "공연장 이름을 적어 주세요.",
+  description: "공연 소개를 적어 주세요.",
+  venueGuide: "공연장 안내를 적어 주세요.",
+  notice: "유의사항을 적어 주세요.",
+};
 
 // UC-04 and UC-07 step 1: the lead or an officer saves the show page (S125). It reaches audiences at
 // once on a published show. The date field holds minutes only, so a time is sent only when the field
@@ -86,15 +97,10 @@ export async function saveShowPage(
   leaveIfSignedOut(result);
   switch (result.problem.code) {
     case "PUBLISH_REQUIREMENTS_MISSING": {
-      const missing = result.problem.missingFields ?? [];
-      return {
-        error: "공개한 공연은 일시와 공연장을 비울 수 없습니다.",
-        fields: {
-          ...(missing.includes("startsAt") ? { startsAt: "공연 시작을 정해 주세요." } : {}),
-          ...(missing.includes("venueName") ? { venueName: "공연장 이름을 적어 주세요." } : {}),
-        },
-        values,
-      };
+      // R58: a published show keeps what publishing needed.
+      const missing = new Set<string>(result.problem.missingFields ?? []);
+      const kept = Object.entries(keptFields).filter(([field]) => missing.has(field));
+      return { error: "공개한 공연은 공개 조건의 값을 비울 수 없습니다.", fields: Object.fromEntries(kept), values };
     }
     case "INVALID_SHOW_STATUS":
       redraw(showId);
@@ -180,9 +186,12 @@ export async function publishShow(showId: string): Promise<FormState> {
   }
   leaveIfSignedOut(result);
   switch (result.problem.code) {
-    case "PUBLISH_REQUIREMENTS_MISSING":
+    case "PUBLISH_REQUIREMENTS_MISSING": {
+      // Someone cleared a value after this page was drawn: the list is drawn again from the server.
       redraw(showId);
-      return { error: "공개에 필요한 항목을 먼저 입력해 주세요." };
+      const items = missingItems(result.problem.missingFields ?? []);
+      return { error: items.length ? `빠진 항목이 있어 공개하지 않았습니다: ${items.join(", ")}` : "공개에 필요한 항목을 먼저 입력해 주세요." };
+    }
     case "INVALID_SHOW_STATUS":
       redraw(showId);
       return { error: "이미 공개했거나 종료된 공연입니다." };

@@ -5,6 +5,7 @@ import { slugField, ZodPipe } from '../common/validation.js';
 import { uploadedImage } from '../storage/image-body.js';
 import { ImageStorage } from '../storage/image-storage.js';
 import { CueSheetService } from './cue-sheet.service.js';
+import type { Readiness } from './domain/publish.js';
 import { scheduleIsValid, scheduleMessage, showPhase } from './domain/show-phase.js';
 import { MeService } from './me.service.js';
 import { showPageImages, showPageResponse } from './show-page.response.js';
@@ -179,7 +180,7 @@ export class ShowStudioController {
   }
 
   private async respond(show: ShowRow) {
-    return showResponse(show, await this.storage.urlOf(show.posterKey));
+    return showResponse(show, await this.storage.urlOf(show.posterKey), await this.shows.readiness(show));
   }
 }
 
@@ -253,8 +254,8 @@ export class CueSheetStudioController {
 }
 
 // StudioShow, field by field. posterUrl is the signed address of poster_key. The phase is read with this
-// server's clock as the response is made (R49).
-function showResponse(show: ShowRow, posterUrl: string | null) {
+// server's clock as the response is made (R49), and the readiness from the show and its booking (D41).
+function showResponse(show: ShowRow, posterUrl: string | null, readiness: Readiness) {
   return {
     showId: show.showId,
     clubId: show.clubId,
@@ -278,6 +279,7 @@ function showResponse(show: ShowRow, posterUrl: string | null) {
     endedAt: iso(show.endedAt),
     createdAt: show.createdAt.toISOString(),
     updatedAt: show.updatedAt.toISOString(),
+    readiness,
   };
 }
 

@@ -1,10 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ClubFacade } from '../club/club.facade.js';
+import { BookingReadinessPort, type BookingReadinessReader } from './booking-readiness.port.js';
 import { byPerformerName } from './domain/show-artists.js';
 import { showPhase, type ShowPhaseName } from './domain/show-phase.js';
 import type { ShowStatusName, TicketingModeName } from './domain/show-update.js';
 import { ShowArtistRepository } from './show-artist.repository.js';
 import { ShowRepository } from './show.repository.js';
+
+export type { BookingReadinessReader } from './booking-readiness.port.js';
+export type { BookingPublishField, BookingReadiness } from './domain/publish.js';
+// Ticketing refuses clearing the booking of a published show with the rule publishing checks (R58).
+export { missingBooking } from './domain/publish.js';
 
 export type AudiencePerformer = 'PERFORMER' | 'NOT_PERFORMER' | 'NO_SHOW';
 
@@ -31,7 +37,14 @@ export class ShowFacade {
     @Inject(ShowRepository) private readonly shows: ShowRepository,
     @Inject(ShowArtistRepository) private readonly artists: ShowArtistRepository,
     @Inject(ClubFacade) private readonly clubs: ClubFacade,
+    @Inject(BookingReadinessPort) private readonly bookingReadiness: BookingReadinessPort,
   ) {}
+
+  // Ticketing hands over how publishing reads a show's booking, once, when the app starts
+  // (docs/adr/0015-publish-readiness-port.md).
+  provideBookingReadiness(reader: BookingReadinessReader): void {
+    this.bookingReadiness.provide(reader);
+  }
 
   // An artist as audiences meet it in a show (UC-22). NO_SHOW for an unknown show and for a draft, which
   // answers like a show that does not exist; NOT_PERFORMER when the artist is not in its lineup (R50).
@@ -41,9 +54,10 @@ export class ShowFacade {
     return (await this.artists.has(showId, artistId)) ? 'PERFORMER' : 'NOT_PERFORMER';
   }
 
-  // UC-08: the show, read without a lock. Undefined for an unknown show.
-  async ticketingShow(showId: string, now: Date): Promise<TicketingShow | undefined> {
-    const show = await this.shows.find(showId);
+  // UC-08: the show, read without a lock, or with share: true locked until the caller's transaction ends
+  // so a publish waits for it (R58). Undefined for an unknown show.
+  async ticketingShow(showId: string, now: Date, share = false): Promise<TicketingShow | undefined> {
+    const show = share ? await this.shows.findShared(showId) : await this.shows.find(showId);
     if (!show) return undefined;
     const { clubId, status, ticketingMode } = show;
     return { showId, clubId, status, ticketingMode, phase: showPhase(show, now) };

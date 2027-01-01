@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { BookingReadinessPort } from './booking-readiness.port.js';
 import { ClubModule } from '../club/club.module.js';
 import { CueSheetRepository } from './cue-sheet.repository.js';
 import { CueSheetService } from './cue-sheet.service.js';
@@ -18,6 +19,7 @@ import { CueSheetStudioController, ShowArtistStudioController, ShowStudioControl
   imports: [AuthModule, ClubModule],
   controllers: [ShowPublicController, ShowStudioController, ShowArtistStudioController, CueSheetStudioController],
   providers: [
+    BookingReadinessPort,
     ShowRepository,
     ShowArtistRepository,
     CueSheetRepository,

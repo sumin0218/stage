@@ -4,6 +4,8 @@
 
 > **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)은 **정리 대상**이다. 지금 마이그레이션에는 남아 있고 #153의 순서대로 새 마이그레이션으로 지운다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`와 `artists.tagline`은 #154에서 더했다(마이그레이션 0011). 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 각각 "정리 대상", "계획"으로 적었다.
 
+> **2027-01-02 공개 조건(R58, #167):** 마이그레이션 0016이 공개 조건 CHECK를 `shows_status_publish_requirements_check`로 바꿨다. 작성 중이 아닌 공연은 시작·종료 예정 시각, 공연장 이름, 공연 소개, 안내, 유의사항이 모두 있어야 한다. 바꾸기 전에 공개 조건을 채우지 않은 채 공개된 공연(배포한 DB가 없어 개발·테스트 데이터뿐이다)에 종료 예정 시각은 시작 두 시간 뒤, 글은 "공연 소개를 준비하고 있어요." 같은 안내 문구로 채웠다. 예매 준비(정원, 예매 오픈 시각)는 다른 테이블이라 CHECK에 넣지 않았다([ADR 0015](../adr/0015-publish-readiness-port.md)).
+
 > **2027-01-01 동아리 장르(D34, #177):** 마이그레이션 0015가 열거형 `club_genre`와 `club_applications.genre`, `clubs.genre`를 더했다. 두 열은 NOT NULL이고, 그 전의 행(배포한 DB가 없어 개발·테스트 데이터뿐이다)은 `HIP_HOP`으로 채웠다. 공연은 장르를 저장하지 않는다(R57).
 
 > **2026-12-31 시안 확정(D47, D48, D51):** 마이그레이션 0014(#188)가 입구 테이블 `gates`와 `check_ins.gate_id`, `manual_entries.gate_id`를 지웠다([ADR 0012](../adr/0012-check-in-without-gates.md)). `club_applications.official_link`는 홈페이지 주소 `homepage_url`과 인스타그램 주소 `instagram_url`로 나눴고, 승인하면 두 주소를 `clubs`에 옮긴다. 임원진의 스태프 역할은 행으로 저장하지 않는다([ADR 0013](../adr/0013-officers-are-staff.md)).
@@ -256,16 +258,16 @@ erDiagram
     show_status status "ENDED는 정리 대상"
     ticketing_mode ticketing_mode
     timestamptz starts_at "공개할 때 필요"
-    timestamptz ends_at "starts_at보다 늦다"
+    timestamptz ends_at "starts_at보다 늦다, 공개할 때 필요"
     text venue_name "공개할 때 필요"
     text venue_location "주소나 건물·층 안내, 공개 조건 아님"
-    text venue_guide "장소와 교통편 안내"
+    text venue_guide "장소와 교통편 안내, 공개할 때 필요"
     text poster_key "S3 객체 키"
     text poster_color "포스터 색"
     show_theme theme
     text accent_color "포인트 컬러"
-    text description "공연 소개"
-    text notice "유의사항"
+    text description "공연 소개, 공개할 때 필요"
+    text notice "유의사항, 공개할 때 필요"
     timestamptz published_at
     timestamptz ended_at "정리 대상"
     timestamptz created_at
@@ -333,7 +335,7 @@ erDiagram
 | --- | --- | --- |
 | `shows` | UNIQUE(`club_id`, `slug`), CHECK(주소 형식) | R8 |
 | `shows` | UNIQUE(`id`, `club_id`). `show_participants`의 복합 외래 키가 가리킨다 | R4 |
-| `shows` | CHECK(`status = 'DRAFT'` 이거나 `starts_at`과 `venue_name`이 있다) | 공개 조건 |
+| `shows` | CHECK `shows_status_publish_requirements_check`(`status = 'DRAFT'` 이거나 `starts_at`, `ends_at`, `venue_name`, `description`, `venue_guide`, `notice`가 모두 있다) | R58 |
 | `shows` | CHECK((`status = 'DRAFT'`) = (`published_at IS NULL`)), CHECK((`status = 'ENDED'`) = (`ended_at IS NOT NULL`)). 뒤의 CHECK는 `ENDED`, `ended_at`과 함께 정리 대상이다(#153) | R9 |
 | `shows` | CHECK `shows_ends_at_check`(`ends_at IS NULL OR ends_at > starts_at`). 같은 시각은 거부한다 | R48 |
 | `shows` | CHECK(`accent_color ~ '^#[0-9A-F]{6}$'`) | — |
@@ -349,7 +351,8 @@ erDiagram
 | `live_logs` (정리 대상) | 부분 UNIQUE(`corrects_log_id`) WHERE `kind = 'CORRECTION' AND effective_at IS NULL` | R20 |
 | `live_logs` (정리 대상) | 수정·삭제·TRUNCATE를 거부하는 트리거 | R18 |
 
-- `ends_at`은 공연 종료 예정 시각이다(#152). 시작 예정 시각과 같거나 이르면 API가 400 `VALIDATION_FAILED`로 거부하고 CHECK가 한 번 더 막는다. 공연 진행 상태는 저장하지 않는다. 공개할 때 `ends_at`도 필요하다는 결정(정할 것 15)은 STUDIO 입력이 생긴 뒤 #167이 공개 조건 CHECK에 더한다([유스케이스 UC-40](../domain/use-cases.md#uc-40-공연-일정과-공연-진행-상태)).
+- `ends_at`은 공연 종료 예정 시각이다(#152). 시작 예정 시각과 같거나 이르면 API가 400 `VALIDATION_FAILED`로 거부하고 CHECK가 한 번 더 막는다. 공연 진행 상태는 저장하지 않는다. 공개할 때 `ends_at`도 필요하다(정할 것 15, R58, [유스케이스 UC-40](../domain/use-cases.md#uc-40-공연-일정과-공연-진행-상태)).
+- 공개 조건(R58)의 공연 값은 CHECK가 막고, 예매 준비(`inventories.capacity` 1 이상, `booking_opens_at`)는 공개와 티켓 배정 저장이 같은 `shows` 행을 잠가 지킨다. 공개는 `FOR NO KEY UPDATE`, 티켓 배정 저장은 `FOR SHARE`로 잠근 뒤 재고 루트를 잠근다([ADR 0015](../adr/0015-publish-readiness-port.md)).
 - `venue_location`은 공연 위치다(#163). 공연장 이름(`venue_name`), 오시는 길(`venue_guide`)과 따로 두고 공연 팸플릿의 "위치"에 보인다(D29). 공개 조건이 아니며 100자 제한은 API가 검사한다. 공용 공연장(#118)을 고른 공연에서 등록된 주소와 어떻게 합칠지는 #118에서 정한다.
 - `show_artists`는 공연과 아티스트 프로필을 직접 잇는다(#154). 외부 아티스트도 그 동아리의 아티스트 프로필이므로 같은 테이블에 넣는다. 마이그레이션 0011이 지금의 출연에서 공연·아티스트 조합을 하나씩 옮겼다. 셋리스트는 #153에서 지울 때까지 출연에서 읽는다.
 - 라인업은 순서를 저장하지 않는다. 응답이 아티스트 이름 가나다 순으로 보인다(정할 것 28, R52). 마이그레이션 0013이 라인업 순서 `position`과 그 CHECK를 지웠다. 배정과 빼기는 공연 종료 판단(정할 것 16)을 위해 공연 행을 `FOR NO KEY UPDATE`로 잠근 뒤 쓴다.
@@ -625,6 +628,7 @@ erDiagram
 | R43 | 부분 UNIQUE(`slug`) WHERE `status = 'PENDING'`, UNIQUE(`slug`) | `club_applications`, `clubs` |
 | R44 | CHECK(상태와 결정 열), UNIQUE(`club_id`) | `club_applications` |
 | R48 | CHECK(`ends_at IS NULL OR ends_at > starts_at`) | `shows` |
+| R58 | CHECK `shows_status_publish_requirements_check`. 공연 값만 막는다 | `shows` |
 | R50 | 기본 키(`show_id`, `artist_id`), 같은 `club_id`를 쓰는 두 복합 외래 키 | `show_artists` |
 | R51 (계획, #155) | CHECK(학교가 없으면 학과와 학번도 없다) | `accounts` |
 | R54 | 외래 키 (`previous_application_id`, `account_id`) → `club_applications`(`id`, `account_id`) | `club_applications` |
@@ -635,7 +639,7 @@ erDiagram
 | 수단 | 쓰는 열이나 행 | 규칙 |
 | --- | --- | --- |
 | 조건부 UPDATE | `email_verifications`의 `verified_at`, `expires_at`, `attempt_count` | R5 |
-| 조건부 UPDATE | `shows`의 `status`, `ticketing_mode` | R9, R10 |
+| 조건부 UPDATE | `shows`의 `status`, `ticketing_mode`와 공개 조건의 열. 공개는 그 열이 모두 있을 때만, 공개한 공연의 수정은 그 열을 비우지 않을 때만 바꾼다 | R9, R10, R58 |
 | 조건부 UPDATE | 일반 예매와 현장 입장 유형 행의 `valid_count` | R23 |
 | 조건부 UPDATE | `invite_links`의 `status`, `expires_at` | R27 |
 | 조건부 UPDATE | `tickets.status`. 검표와 대조는 `show_id`도 조건에 넣는다 | R29, R33, R34 |
@@ -648,6 +652,7 @@ erDiagram
 | 행 잠금 | 고칠 `artists` 행 | R45 |
 | 행 잠금 | 결정할 `club_applications` 행 | R44 |
 | 행 잠금 | 라인업을 바꿀 공연의 `shows` 행(`FOR NO KEY UPDATE`) | R50, 정할 것 16 |
+| 행 잠금 | 공개할 공연의 `shows` 행(`FOR NO KEY UPDATE`)과 티켓 배정을 저장할 공연의 `shows` 행(`FOR SHARE`). 둘이 부딪혀 한쪽이 기다린다 | R58 |
 | 행 잠금 (정리 대상) | `cue_sheets` 행 | R12, R13, R15, R16, R20, R21 |
 | 행 잠금 | `inventories` 행 | R22 |
 | 행 잠금 | 초대 유형의 `ticket_allocations` 행 | R23, R24 |
@@ -662,7 +667,7 @@ erDiagram
 
 | 제약조건 | 막는 것 |
 | --- | --- |
-| `shows`의 공개 조건과 상태·시각 CHECK | 일시나 공연장 없이 공개된 공연, 상태와 맞지 않는 공개·종료 시각 |
+| `shows`의 공개 조건과 상태·시각 CHECK | 일정, 공연장, 공연 소개, 안내, 유의사항 중 하나라도 없이 공개된 공연, 상태와 맞지 않는 공개·종료 시각 |
 | `shows`의 일정 CHECK | 시작보다 이르거나 같은 종료 예정 시각 |
 | `segments`의 상태·시각 CHECK (정리 대상) | 시작 기록이 없는 공연 중 무대, 종료가 시작보다 이른 완료 무대 |
 | `tickets`의 유형별 CHECK | 인증 이메일이 없어 R28을 비켜 가는 예매 티켓, 이메일이 있는 현장 입장 티켓, 초대 링크가 없는 초대권 |
@@ -682,7 +687,7 @@ erDiagram
 - 대표 넘기기는 대표 행을 `OFFICER`로 바꾼 뒤 대상 행을 `PRESIDENT`로 바꾼다. 부분 UNIQUE 인덱스는 행을 바꿀 때마다 바로 검사하므로, 순서를 거꾸로 하면 대표가 둘이 되는 순간 거부된다. 공연 대표 바꾸기도 이전 `LEAD` 행을 지운 뒤 새 행을 넣는다.
 - 방출은 그 계정의 `show_participants`를 지운 뒤 `club_members` 행을 지운다. 공연 참여자를 남긴 채 지우면 외래 키가 막는다(R4). 같은 삭제가 `artists.account_id`를 비운다(R41).
 - 아티스트에 계정을 연결할 때는 그 `club_members` 행을 `FOR KEY SHARE`로 잠근 뒤 구성원인지 본다. 외래 키 검사가 걸 잠금을 먼저 거는 것이라 역할 변경(`FOR NO KEY UPDATE`)과는 부딪히지 않고 방출의 삭제만 기다린다.
-- 잠금 순서는 [Aggregate와 비즈니스 규칙](../domain/aggregates.md#잠금-순서)을 따른다. 같은 종류의 행은 식별자 순으로 잠근다.
+- 잠금 순서는 [Aggregate와 비즈니스 규칙](../domain/aggregates.md#잠금-순서)을 따른다. 같은 종류의 행은 식별자 순으로 잠근다. 공연 행과 재고 루트를 함께 잠그는 요청(티켓 배정 저장)은 공연 행을 먼저 잠근다.
 - 외래 키는 컨텍스트를 넘어도 둔다([호출 규칙](contexts.md#호출-규칙)). 외래 키를 걸려고 다른 컨텍스트의 테이블 정의를 import하는 것은 허용하지만 그 테이블을 쿼리하지는 않는다.
 - 삭제는 기본으로 막는다(NO ACTION). 예외는 둘이다. 무대를 지울 때 그 출연을 함께 지우는 `appearances.segment_id`(정리 대상)는 CASCADE이고, 방출할 때 프로필의 계정 연결만 비우는 `artists`(`club_id`, `account_id`)는 `SET NULL (account_id)`다. 열을 적지 않으면 `club_id`까지 비우려 해 NOT NULL에 걸린다.
 

@@ -116,6 +116,7 @@ interface StudioShow {
   endedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  readiness: { items: { key: string; done: boolean; missingFields: string[] }[]; remaining: number; next: string | null };
 }
 
 async function createShow(clubId: string, who: Staff, values: object = {}) {
@@ -141,12 +142,22 @@ async function grant(showId: string, clubId: string, who: Staff, role: 'LEAD' | 
   await db().insert(showParticipants).values({ showId, clubId, accountId: who.accountId, role });
 }
 
-// Sets the state publishing leaves without the route, so a race can hold it in an open transaction.
-// The route itself is UC-07's, in test/db/show-page.test.ts.
+// Sets the state publishing leaves without the route, so a race can hold it in an open transaction:
+// the show's publish values (R58) and the status. The route itself is UC-07's, in
+// test/db/show-page.test.ts, with the booking it also needs.
 async function publish(showId: string) {
   await db()
     .update(shows)
-    .set({ status: 'PUBLISHED', publishedAt: sql`now()`, startsAt: new Date('2027-03-14T10:00:00Z'), venueName: '학생회관' })
+    .set({
+      status: 'PUBLISHED',
+      publishedAt: sql`now()`,
+      startsAt: new Date('2027-03-14T10:00:00Z'),
+      endsAt: new Date('2027-03-14T12:00:00Z'),
+      venueName: '학생회관',
+      description: '봄을 여는 무대',
+      venueGuide: '정문에서 오른쪽',
+      notice: '음식물 반입 금지',
+    })
     .where(eq(shows.id, showId));
 }
 
@@ -200,6 +211,18 @@ test('UC-04: the president makes a draft show with an empty cue sheet and become
         endedAt: null,
         createdAt: '',
         updatedAt: '',
+        // D41: the name and the address are done; the end, the page texts and the booking are not.
+        readiness: {
+          items: [
+            { key: 'BASIC', done: true, missingFields: [] },
+            { key: 'SCHEDULE', done: false, missingFields: ['endsAt'] },
+            { key: 'DESCRIPTION', done: false, missingFields: ['description'] },
+            { key: 'GUIDE', done: false, missingFields: ['venueGuide', 'notice'] },
+            { key: 'BOOKING', done: false, missingFields: ['capacity', 'bookingOpensAt'] },
+          ],
+          remaining: 4,
+          next: 'SCHEDULE',
+        },
       },
     );
 
@@ -538,7 +561,7 @@ test('R48: the end comes after the start; one half sent alone is judged with the
       [(moved.json() as StudioShow).startsAt, (moved.json() as StudioShow).endsAt],
       ['2027-03-14T13:00:00.000Z', '2027-03-14T13:30:00.000Z'],
     );
-    // An end may be cleared; publishing does not need it yet (decision 15, #167).
+    // A draft may clear its end; a published show keeps it (R58, in test/db/show-page.test.ts).
     const cleared = await call('PATCH', showUrl(show.showId), lead, { endsAt: null });
     assert.deepEqual([cleared.statusCode, (cleared.json() as StudioShow).endsAt], [200, null]);
     // An end without an offset is refused like a start without one.

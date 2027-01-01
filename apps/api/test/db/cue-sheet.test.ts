@@ -412,10 +412,19 @@ test('R17: an artist of another club or a segment of another show is REFERENCE_N
   });
 });
 
+// An ended show, with what publishing left on it (R58).
+const ended = {
+  status: 'ENDED' as const,
+  publishedAt: sql`now()`,
+  endedAt: sql`now()`,
+  endsAt: new Date('2027-03-02T12:00:00Z'),
+  description: '봄을 여는 무대', venueGuide: '정문에서 오른쪽', notice: '음식물 반입 금지',
+};
+
 test('R16: the cue sheet of an ended show is read but not saved', async () => {
   await rolledBack(async () => {
     const { showId, officer } = await cast();
-    await db().update(shows).set({ status: 'ENDED', publishedAt: sql`now()`, endedAt: sql`now()` }).where(eq(shows.id, showId));
+    await db().update(shows).set(ended).where(eq(shows.id, showId));
     assert.equal((await read(showId, officer)).cueSheetVersion, 0);
     const problem = expectProblem(
       await call('PUT', cueSheetUrl(showId), officer, { cueSheetVersion: 0, segments: [segment('오프닝')] }),
@@ -541,7 +550,7 @@ test('R16: a save waiting on the root lock while the show ends is refused', asyn
   const { showId, officer } = await committedCast();
   const commit = await hold(async () => {
     await lockRoot(showId);
-    await db().update(shows).set({ status: 'ENDED', publishedAt: sql`now()`, endedAt: sql`now()` }).where(eq(shows.id, showId));
+    await db().update(shows).set(ended).where(eq(shows.id, showId));
   });
   const saving = call('PUT', cueSheetUrl(showId), officer, { cueSheetVersion: 0, segments: [segment('오프닝')] });
   await someoneWaitsOnLock();

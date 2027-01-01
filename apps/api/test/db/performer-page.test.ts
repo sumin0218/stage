@@ -60,7 +60,7 @@ async function staff(name: string): Promise<Staff> {
   return { accountId: row!.id, token };
 }
 
-type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 function call(method: Method, url: string, who: Staff, payload?: object) {
   return app.inject({ method, url, payload, headers: { authorization: `Bearer ${who.token}` } });
 }
@@ -140,8 +140,33 @@ async function stage(): Promise<Stage> {
   return { clubId, clubSlug, president, showId, showSlug, nare, sky, guest, secret };
 }
 
+// Gives a draft made with a start and a venue the rest of what publishing needs (R58), then publishes
+// it: the end and the page texts, and the booking of its free tickets.
+async function published(showId: string, president: Staff) {
+  const page = await call('PATCH', `/studio/shows/${showId}`, president, {
+    endsAt: '2027-03-14T21:00:00+09:00',
+    description: '봄을 여는 무대',
+    venueGuide: '정문에서 오른쪽',
+    notice: '음식물 반입 금지',
+  });
+  assert.equal(page.statusCode, 200, page.body);
+  const booking = await call('PUT', `/studio/shows/${showId}/inventory`, president, {
+    capacity: 120,
+    bookingOpensAt: '2027-03-01T12:00:00+09:00',
+    allocations: [
+      { ticketType: 'GENERAL', allocation: 120 },
+      { ticketType: 'PERFORMER_INVITE', allocation: 0 },
+      { ticketType: 'GUEST_INVITE', allocation: 0 },
+      { ticketType: 'WALK_IN', allocation: 0 },
+    ],
+    inviteQuotas: [],
+  });
+  assert.equal(booking.statusCode, 200, booking.body);
+  return call('POST', `/studio/shows/${showId}/publish`, president);
+}
+
 async function publish({ showId, president }: Stage) {
-  const response = await call('POST', `/studio/shows/${showId}/publish`, president);
+  const response = await published(showId, president);
   assert.equal(response.statusCode, 200, response.body);
 }
 

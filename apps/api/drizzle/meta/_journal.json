@@ -113,6 +113,13 @@
       "when": 1798790867923,
       "tag": "0015_club_genre",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798824418141,
+      "tag": "0016_publish_requirements",
+      "breakpoints": true
     }
   ]
 }

@@ -6,9 +6,10 @@ import { TransactionService } from '../database/transaction.service.js';
 import { prepareImage, samplePixels } from '../storage/image.js';
 import { ImageUploads } from '../storage/image-uploads.js';
 import { accentAfterPoster, accentAfterPosterRemoved, posterColorOf } from './domain/poster-color.js';
+import { publishRefusal, readiness, type BookingReadiness, type Readiness } from './domain/publish.js';
 import { showPhase } from './domain/show-phase.js';
-import { publishRefusal } from './domain/show-page.js';
 import { refusal, updateGuard, type ShowPatch } from './domain/show-update.js';
+import { BookingReadinessPort } from './booking-readiness.port.js';
 import { ShowAccessService } from './show-access.service.js';
 import { ShowRepository, type NewShow, type ShowRow } from './show.repository.js';
 
@@ -26,6 +27,7 @@ export class ShowService {
     @Inject(ClubFacade) private readonly clubs: ClubFacade,
     @Inject(ImageUploads) private readonly uploads: ImageUploads,
     @Inject(ShowAccessService) private readonly access: ShowAccessService,
+    @Inject(BookingReadinessPort) private readonly booking: BookingReadinessPort,
   ) {}
 
   // PRESIDENT: only the president makes a show (D9). The show, its empty cue sheet and its lead are
@@ -77,19 +79,35 @@ export class ShowService {
   }
 
   // LEAD or OFFICER. Publishing opens the show page and the performer pages and fixes the ticketing
-  // mode (R10). A free general admission show is published even before its tickets are allocated;
-  // booking then stays closed (UC-07).
+  // mode (R10). It needs the publish conditions, the booking of a show with free tickets included (R58).
+  // The row is locked before the booking is read: a ticket allocation save share-locks the same row
+  // first, so one of the two sees the other finished (docs/adr/0015-publish-readiness-port.md).
   publish(showId: string, accountId: string): Promise<ShowRow> {
     return this.transactions.run(async () => {
-      const show = await this.existing(showId);
+      const show = await this.shows.lock(showId);
+      if (!show) throw new AppError('NOT_FOUND');
       await this.access.require(show, accountId, ['LEAD', 'OFFICER']);
+      const reason = publishRefusal(show, await this.bookingOf(show));
+      if (reason) {
+        const { code, ...fields } = reason;
+        throw new AppError(code, fields);
+      }
       const published = await this.shows.publish(showId);
-      if (published) return published;
-      const reason = publishRefusal(await this.existing(showId));
-      if (!reason) throw new Error('a guarded publish changed no row for no reason');
-      const { code, ...fields } = reason;
-      throw new AppError(code, fields);
+      if (!published) throw new Error('a locked draft that meets the conditions was not published');
+      return published;
     });
+  }
+
+  // The publish readiness of a show as a response gives it (D41): read now, not under the lock of the
+  // change that made the response, so it shows what a publish would find next.
+  readiness(show: ShowRow): Promise<Readiness> {
+    return this.transactions.run(async () => readiness(show, await this.bookingOf(show)));
+  }
+
+  // The booking publishing needs. A show without tickets has none to read.
+  private bookingOf(show: ShowRow): Promise<BookingReadiness | undefined> {
+    if (show.ticketingMode === 'NONE') return Promise.resolve(undefined);
+    return this.booking.read(show.showId);
   }
 
   // LEAD or OFFICER, like a show update; an ended show keeps its poster. The role is checked before the

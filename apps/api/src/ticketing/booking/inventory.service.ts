@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AuthFacade } from '../../auth/auth.facade.js';
 import { AppError } from '../../common/app-error.js';
 import { TransactionService } from '../../database/transaction.service.js';
-import { ShowFacade, type NamedArtist, type TicketingShow } from '../../show/show.facade.js';
+import { missingBooking, ShowFacade, type NamedArtist, type TicketingShow } from '../../show/show.facade.js';
 import { inventoryRefusal, remaining, type TicketTypeName, type Usage } from '../domain/inventory.js';
 import {
   InventoryRepository,
@@ -34,7 +34,8 @@ export interface InventoryView extends InventoryRoot {
 //
 // Checks run in this order: the show exists (404), the account's role (403), the show has tickets
 // (409 TICKETING_DISABLED), then for a save the show has not ended by the request's clock (409,
-// decision 16), the quota artists (422), and R22, R24, R23 under the locks.
+// decision 16), a published show keeps its capacity and booking opening (422, R58), the quota artists
+// (422), and R22, R24, R23 under the locks.
 @Injectable()
 export class InventoryService {
   constructor(
@@ -54,13 +55,18 @@ export class InventoryService {
     });
   }
 
-  // OFFICER. The root lock puts saves of one show in a row (R22). The type row locks make bookings,
-  // link making and reclaims of the show wait, and this save waits for theirs, so the valid counts and
-  // holds it compares stay true until it commits (R23, R24).
+  // OFFICER. The show row is share-locked first, so a publish of the show waits for this save and this
+  // save sees a publish that finished first (R58). The root lock puts saves of one show in a row (R22).
+  // The type row locks make bookings, link making and reclaims of the show wait, and this save waits for
+  // theirs, so the valid counts and holds it compares stay true until it commits (R23, R24).
   save(showId: string, actorId: string, request: InventorySave): Promise<InventoryView> {
     return this.transactions.run(async () => {
-      const show = await this.ticketed(showId, actorId);
+      const show = await this.ticketed(showId, actorId, true);
       if (show.phase === 'ENDED') throw new AppError('INVALID_SHOW_STATUS', { showStatus: show.status, showPhase: show.phase });
+      if (show.status !== 'DRAFT') {
+        const missingFields = missingBooking(show.ticketingMode, request);
+        if (missingFields.length > 0) throw new AppError('PUBLISH_REQUIREMENTS_MISSING', { missingFields });
+      }
       await this.inventory.create(showId, request.capacity);
       await this.inventory.lockRoot(showId);
       const allocations = await this.inventory.allocations(showId, true);
@@ -88,8 +94,8 @@ export class InventoryService {
     });
   }
 
-  private async ticketed(showId: string, actorId: string): Promise<TicketingShow> {
-    const show = await this.shows.ticketingShow(showId, new Date());
+  private async ticketed(showId: string, actorId: string, share = false): Promise<TicketingShow> {
+    const show = await this.shows.ticketingShow(showId, new Date(), share);
     if (!show) throw new AppError('NOT_FOUND');
     await this.auth.requireShowAccess(show, actorId, ['OFFICER']);
     if (show.ticketingMode !== 'FREE_GENERAL_ADMISSION') throw new AppError('TICKETING_DISABLED');
