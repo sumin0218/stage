@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.16.0
+  version: 0.17.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 공연 일정과 상태의 규칙은 docs/architecture/api.md에 있다.
@@ -2009,6 +2009,93 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+  /studio/shows/{showId}/photos:
+    post:
+      tags: [show]
+      operationId: addShowPhoto
+      x-stage-status: implemented
+      summary: 공연 대표 사진 한 장 더하기
+      description: |
+        팸플릿의 공연 소개 아래에 올린 순서대로 보이는 사진이다(D35). 공연마다 8장까지이고, 이미 8장이면
+        SHOW_PHOTO_LIMIT_REACHED다. 이미지를 읽기 전에 한 번, 공연 행을 잠근 뒤 한 번 더 세므로 동시에 올려도
+        9장째가 생기지 않는다(R60). 공연 종료가 된 공연은 INVALID_SHOW_STATUS다. 공개 조건이 아니고, 포스터가
+        없어도 포스터 자리에 쓰지 않는다. 화면은 여러 장을 고르면 남은 자리만큼 한 장씩 보낸다.
+      security:
+        - staffSession: []
+      x-stage-roles: [LEAD, OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ShowId'
+      requestBody:
+        $ref: '#/components/requestBodies/Image'
+      responses:
+        '201':
+          description: 사진을 더한 공연. photos의 마지막이 새 사진이다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioShow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: INVALID_SHOW_STATUS
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '413':
+          $ref: '#/components/responses/ImageTooLarge'
+        '415':
+          $ref: '#/components/responses/ImageTypeUnsupported'
+        '422':
+          description: SHOW_PHOTO_LIMIT_REACHED(이미 8장), IMAGE_INVALID(읽을 수 없는 이미지이거나 4,000만 화소를 넘는다)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+  /studio/shows/{showId}/photos/{photoId}:
+    delete:
+      tags: [show]
+      operationId: deleteShowPhoto
+      x-stage-status: implemented
+      summary: 공연 대표 사진 지우기
+      description: |
+        남은 사진의 순서는 그대로다(R60). 그 공연에 없는 사진이면 바꾸지 않고 200이다. 공연 종료가 된 공연은
+        INVALID_SHOW_STATUS다.
+      security:
+        - staffSession: []
+      x-stage-roles: [LEAD, OFFICER]
+      parameters:
+        - $ref: '#/components/parameters/ShowId'
+        - $ref: '#/components/parameters/PhotoId'
+      responses:
+        '200':
+          description: 사진을 지운 공연
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudioShow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: INVALID_SHOW_STATUS
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
   /studio/shows/{showId}/preview:
     get:
       tags: [show]
@@ -3083,6 +3170,14 @@ components:
       schema:
         type: string
         format: uuid
+    PhotoId:
+      name: photoId
+      in: path
+      required: true
+      description: 공연 대표 사진 ID
+      schema:
+        type: string
+        format: uuid
     ArtistId:
       name: artistId
       in: path
@@ -3311,6 +3406,7 @@ components:
         - IMAGE_TOO_LARGE
         - IMAGE_TYPE_UNSUPPORTED
         - IMAGE_INVALID
+        - SHOW_PHOTO_LIMIT_REACHED
         - NOT_NEXT_SEGMENT
         - LIVE_STATE_CONFLICT
         - SEGMENT_NOT_LIVE
@@ -3670,7 +3766,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/ShowSummary'
         - type: object
-          required: [venueGuide, description, notice, performers, setlist]
+          required: [venueGuide, description, notice, photoUrls, performers, setlist]
           properties:
             venueGuide:
               type: string
@@ -3684,6 +3780,15 @@ components:
               type: string
               nullable: true
               description: 유의사항
+            photoUrls:
+              type: array
+              maxItems: 8
+              description: |
+                공연 대표 사진의 서명된 주소. 올린 순서이고 없으면 빈 배열이다. 화면은 빈 배열이면 사진 칸을 숨기고,
+                포스터가 없어도 사진을 포스터 자리에 쓰지 않는다(D35, R60). 주소는 두 시간 뒤 만료된다
+              items:
+                type: string
+                format: uri
             performers:
               type: array
               description: |
@@ -4673,7 +4778,7 @@ components:
           nullable: true
     StudioShow:
       type: object
-      required: [showId, clubId, slug, name, status, ticketingMode, startsAt, endsAt, phase, venueName, venueLocation, venueGuide, posterUrl, posterColor, theme, accentColor, description, notice, publishedAt, endedAt, createdAt, updatedAt, readiness]
+      required: [showId, clubId, slug, name, status, ticketingMode, startsAt, endsAt, phase, venueName, venueLocation, venueGuide, posterUrl, posterColor, photos, theme, accentColor, description, notice, publishedAt, endedAt, createdAt, updatedAt, readiness]
       properties:
         showId:
           type: string
@@ -4725,6 +4830,12 @@ components:
           description: 포스터에서 고른 색. 포인트 컬러가 이 값과 같으면 화면은 자동으로 보여 준다(R47). 포스터가 없거나 무채색이면 null
           allOf:
             - $ref: '#/components/schemas/AccentColor'
+        photos:
+          type: array
+          maxItems: 8
+          description: 공연 대표 사진. 올린 순서이고 없으면 빈 배열이다(R60)
+          items:
+            $ref: '#/components/schemas/ShowPhoto'
         theme:
           $ref: '#/components/schemas/ShowTheme'
         accentColor:
@@ -4756,6 +4867,19 @@ components:
           format: date-time
         readiness:
           $ref: '#/components/schemas/PublishReadiness'
+    ShowPhoto:
+      type: object
+      description: 공연 대표 사진(D35). 운영 응답에만 ID가 있다
+      required: [photoId, url]
+      properties:
+        photoId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+          nullable: true
+          description: 서명된 주소. 두 시간 뒤 만료된다. 이미지 저장소를 설정하지 않은 서버에서는 null
     PublishField:
       type: string
       description: |

@@ -37,6 +37,7 @@ export default async function PublicProgram({ params }: { params: Promise<{ club
         <nav aria-label="팸플릿 목차">
           {page.performers.length > 0 && <a href="#show-page-performers">라인업</a>}
           {page.description && <a href="#show-page-description">공연 소개</a>}
+          {page.photoUrls.length > 0 && <a href="#show-page-photos">공연 대표 사진</a>}
           {page.startsAt && <a href="#program-schedule">공연 일정</a>}
           {page.venueGuide && <a href="#program-directions">오시는 길</a>}
           {page.notice && <a href="#show-page-notice">유의사항</a>}

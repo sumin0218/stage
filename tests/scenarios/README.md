@@ -19,6 +19,7 @@
 | 같은 요청 키로 현장 발급을 다시 보낸다. | 현장 입장 티켓이 한 장만 생긴다. | R31 | 예정 |
 | 두 임원진이 같은 공연의 라인업을 동시에 바꾼다. | 순서가 0부터 빈틈없고 아티스트마다 한 번만 있다. | R50, R52 | `apps/api/test/db/show-artist.test.ts` |
 | 아티스트를 삭제하는 사이 그 아티스트를 공연 아티스트로 배정한다. | 한쪽만 반영되고 지운 아티스트가 라인업에 남지 않는다. | R7, R50 | `apps/api/test/db/show-artist.test.ts` |
+| 공연 대표 사진 7장인 공연에 두 사람이 동시에 사진을 올린다. | 한 장만 더해져 8장이 되고 다른 요청은 8장이라는 오류를 받는다. | R60 | `apps/api/test/db/image.test.ts` |
 | 두 STAGE 관리자가 같은 신청을 동시에 승인하고 반려한다. | 결정이 하나만 남고, 승인이면 동아리와 대표가 하나씩 생긴다. 결과 메일도 하나다. | R2, R44 | `apps/api/test/db/club-application.test.ts` |
 | 두 계정이 같은 동아리 주소로 동시에 동아리 등록을 신청한다. | 대기 중인 신청이 하나만 남는다. | R43 | `apps/api/test/db/club-application.test.ts` |
 | 한 계정이 동아리 등록 신청을 동시에 두 번 보낸다. | 대기 중인 신청이 하나만 남는다. | R42 | `apps/api/test/db/club-application.test.ts` |

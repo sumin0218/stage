@@ -4,17 +4,24 @@ import type { PerformerPage, ShowPage } from './show-page.service.js';
 
 export interface PageImages {
   posterUrl: string | null;
+  // The show photos in order. A server without an image store signs none, and they are left out.
+  showPhotoUrls: string[];
   photoUrls: ReadonlyMap<string, string | null>;
 }
 
-// The signed addresses of the poster and the performer photos. A performer's photoKey is already empty
-// without photo consent (ClubFacade), so a photo without it has no address.
-export async function showPageImages(storage: ImageStorage, { show, performers }: ShowPage): Promise<PageImages> {
-  const [posterUrl, photos] = await Promise.all([
+// The signed addresses of the poster, the show photos and the performer photos. A performer's photoKey
+// is already empty without photo consent (ClubFacade), so a photo without it has no address.
+export async function showPageImages(storage: ImageStorage, { show, performers, photoKeys }: ShowPage): Promise<PageImages> {
+  const [posterUrl, showPhotos, photos] = await Promise.all([
     storage.urlOf(show.posterKey),
+    Promise.all(photoKeys.map((key) => storage.urlOf(key))),
     Promise.all(performers.map(async ({ artistId, photoKey }) => [artistId, await storage.urlOf(photoKey)] as const)),
   ]);
-  return { posterUrl, photoUrls: new Map(photos) };
+  return {
+    posterUrl,
+    showPhotoUrls: showPhotos.filter((url): url is string => url !== null),
+    photoUrls: new Map(photos),
+  };
 }
 
 // ShowPage, field by field, so that nothing staff-only reaches it by accident: no private memo, staff
@@ -27,6 +34,8 @@ export function showPageResponse(page: ShowPage, images: PageImages) {
     venueGuide: show.venueGuide,
     description: show.description,
     notice: show.notice,
+    // Never in the poster's place (D35).
+    photoUrls: images.showPhotoUrls,
     performers: performers.map((artist) => publicArtist(artist, images)),
     setlist: setlist.map(setlistSegment),
   };

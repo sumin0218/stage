@@ -155,7 +155,7 @@ sequenceDiagram
 
 | 코드 | HTTP | 언제 | 함께 담는 필드 |
 | --- | --- | --- | --- |
-| `INVALID_SHOW_STATUS` | 409 | 지금 공연 상태에서 할 수 없다. 공개 전의 검표, 공연 종료 뒤의 편집·포스터·예매·취소, 다시 공개(R9, R33). 공연 종료는 공연 진행 상태로 판단한다(R49). 일정 때문에 거부하면 `showPhase`가 함께 온다 | `showStatus`, `showPhase` |
+| `INVALID_SHOW_STATUS` | 409 | 지금 공연 상태에서 할 수 없다. 공개 전의 검표, 공연 종료 뒤의 편집·포스터·공연 대표 사진·예매·취소, 다시 공개(R9, R33). 공연 종료는 공연 진행 상태로 판단한다(R49). 일정 때문에 거부하면 `showPhase`가 함께 온다 | `showStatus`, `showPhase` |
 | `PUBLISH_REQUIREMENTS_MISSING` | 422 | 공개 조건(R58)을 채우지 않고 공개하려 하거나, 공개한 공연에서 공개 조건의 값을 비운다([공개 조건](#공개-조건과-공개-준비-항목)) | `missingFields` |
 | `TICKETING_MODE_LOCKED` | 409 | 공개한 뒤 예매 방식을 바꾸려 한다(R10) | — |
 | `TICKETING_DISABLED` | 409 | 티켓 없는 공연에서 티켓 기능을 부른다 | — |
@@ -170,6 +170,7 @@ sequenceDiagram
 | `IMAGE_TOO_LARGE` | 413 | 이미지 본문이 10MB를 넘는다 | — |
 | `IMAGE_TYPE_UNSUPPORTED` | 415 | 파일 앞부분이 JPEG, PNG, WebP가 아니다. `Content-Type`이 아니라 파일 내용으로 판단한다 | — |
 | `IMAGE_INVALID` | 422 | 이미지를 읽을 수 없거나 4,000만 화소를 넘는다 | — |
+| `SHOW_PHOTO_LIMIT_REACHED` | 422 | 공연 대표 사진이 이미 8장인 공연에 사진을 더한다(R60) | — |
 
 실시간 진행
 
@@ -238,7 +239,7 @@ sequenceDiagram
 - 공개할 때 `endsAt`이 꼭 있어야 하고 공개한 뒤에는 비우지 못한다(정할 것 15, R58). 그래서 공개한 공연은 모두 종료 예정 시각에 공연 종료가 된다. 마이그레이션 0016이 `endsAt` 없이 공개된 공연에 시작 두 시간 뒤를 채웠다.
 - 공연 만들기와 수정은 `endsAt`이 `startsAt`보다 늦어야 한다. 같거나 이르면 400 `VALIDATION_FAILED`이고 `errors`에 `endsAt`을 담는다. 시작만 바꿔도 저장된 종료와 함께 같은 규칙으로 검사한다. DB의 CHECK가 한 번 더 막는다(R48).
 - `phase`는 API가 응답할 때 API 서버의 시각으로 계산해 담는다. DB 시각은 쓰지 않는다. 서버가 판단하는 일(종료 뒤 편집과 포스터 잠금, 내 공연 순서, 예매 마감)도 같은 함수를 쓴다.
-- 공개한 공연은 `phase`가 `ENDED`가 되면(종료 예정 시각 정각부터) 공연 정보, 일정, 포스터를 고치지 않는다(정할 것 16, D20). 409 `INVALID_SHOW_STATUS`이고 `showStatus`는 `PUBLISHED`, `showPhase`는 `ENDED`다. 늦게 끝날 것 같으면 종료 전에 종료 예정 시각을 늦춘다. 종료 예정 시각을 지금보다 이르게 저장하면 그때부터 공연 종료이므로 STUDIO는 저장 전에 한 번 더 묻는다. 작성 중인 공연은 지난 일정이어도 고친다.
+- 공개한 공연은 `phase`가 `ENDED`가 되면(종료 예정 시각 정각부터) 공연 정보, 일정, 포스터, 공연 대표 사진을 고치지 않는다(정할 것 16, D20). 409 `INVALID_SHOW_STATUS`이고 `showStatus`는 `PUBLISHED`, `showPhase`는 `ENDED`다. 늦게 끝날 것 같으면 종료 전에 종료 예정 시각을 늦춘다. 종료 예정 시각을 지금보다 이르게 저장하면 그때부터 공연 종료이므로 STUDIO는 저장 전에 한 번 더 묻는다. 작성 중인 공연은 지난 일정이어도 고친다.
 - 수정은 공연 행을 잠근 뒤 조건부 UPDATE 하나로 한다. 종료 예정 시각이 요청 시각보다 늦은지와, 한쪽만 보낸 일정이 저장된 다른 쪽과 맞는지를 `WHERE`에 넣는다. 거부 이유는 잠근 그 행으로 정한다. 일정은 거부된 직후 다른 요청이 고쳐 다시 맞을 수 있기 때문이다. 그래서 시작과 종료를 동시에 고쳐도 둘이 엇갈리지 않고, 나중 요청은 400 `VALIDATION_FAILED`를 받는다.
 - 공연 종료 뒤에도 검표와 수동 입장을 받는다(정할 것 17). 입장 기록은 그대로 남는다. 검표 경로를 만들 때(#41, #43) 적용한다.
 - 관객 웹은 서버에서 페이지를 그린 시각을 함께 내려 보낸다. 화면은 기기 시계와의 차이를 보정해 두고, 다음 경계 시각(`startsAt`이나 `endsAt`)이 되면 서버를 다시 부르지 않고 표시를 바꾼다. 폴링, SSE, 운영진의 시작·종료 버튼은 없다.
@@ -347,13 +348,15 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 
 ## 이미지
 
-포스터, 아티스트 사진, 계정 사진은 같은 방식으로 올린다. 고른 방식과 이유는 [ADR 0009](../adr/0009-image-upload.md)에 있다.
+포스터, 공연 대표 사진, 아티스트 사진, 계정 사진은 같은 방식으로 올린다. 고른 방식과 이유는 [ADR 0009](../adr/0009-image-upload.md)에 있다.
 
-- 이미지 파일 하나를 요청 본문 그대로 `PUT`으로 보낸다. `Content-Type`은 `image/`로 시작하고 본문은 10MB까지다. 세션 토큰이 없는 요청은 본문을 읽기 전에 401이다.
-- 서버는 파일 앞부분으로 JPEG, PNG, WebP인지 확인하고, 사진의 방향을 맞추고 긴 변을 줄여(포스터 2000px, 사진 1200px) 메타데이터 없이 다시 저장한다. 투명한 부분이 있으면 PNG, 없으면 JPEG다.
+- 이미지 파일 하나를 요청 본문 그대로 `PUT`(공연 대표 사진은 한 장을 더하는 `POST`)으로 보낸다. `Content-Type`은 `image/`로 시작하고 본문은 10MB까지다. 세션 토큰이 없는 요청은 본문을 읽기 전에 401이다.
+- 서버는 파일 앞부분으로 JPEG, PNG, WebP인지 확인하고, 사진의 방향을 맞추고 긴 변을 줄여(포스터 2000px, 공연 대표 사진과 사진 1200px) 메타데이터 없이 다시 저장한다. 투명한 부분이 있으면 PNG, 없으면 JPEG다.
 - 성공하면 바꾼 대상을 돌려준다. 공연은 `StudioShow`, 아티스트는 `StudioArtist`, 계정은 `Account`다. `DELETE`는 이미지를 지우고 같은 응답을 돌려준다. 지울 이미지가 없어도 200이다.
 - 권한 확인 → 이미지 처리와 업로드 → 대상 행을 잠그고 키 바꾸기 → 커밋 뒤 이전 객체 지우기 순서다. 같은 대상의 이미지를 동시에 바꾸면 마지막에 커밋한 이미지가 남는다(R46).
 - 응답의 `posterUrl`, `photoUrl`은 비공개 버킷의 서명된 GET 주소다. 정시를 기준으로 한 시간 동안 같은 주소가 나오고 두 시간 뒤 만료된다. 웹은 이 주소가 담긴 응답을 한 시간보다 오래 캐시하지 않는다. 이미지 저장소를 설정하지 않은 서버에서는 주소가 `null`이다.
+- 공연 대표 사진은 공연마다 8장까지다(R60, D35). `POST /studio/shows/{showId}/photos`가 한 장을 더하고 201과 `StudioShow`를 돌려준다. 이미 8장이면 422 `SHOW_PHOTO_LIMIT_REACHED`다. 이미지를 읽기 전에 한 번, 공연 행을 잠근 뒤 한 번 더 센다. `DELETE /studio/shows/{showId}/photos/{photoId}`는 그 사진을 지우고 `StudioShow`를 돌려준다. 그 공연에 없는 사진이면 바꾸지 않고 200이다. 공연 종료가 된 공연은 사진을 더하거나 지우지 않는다(409 `INVALID_SHOW_STATUS`).
+- 운영 응답 `StudioShow.photos`는 사진 ID와 서명된 주소를, 관객 응답 `ShowPage.photoUrls`는 서명된 주소만 올린 순서대로 담는다. 사진이 없으면 빈 배열이다. 이미지 저장소를 설정하지 않은 서버에서는 운영 응답의 주소가 `null`이고 관객 응답에는 사진이 빠진다. 포스터가 없어도 사진을 포스터 자리에 쓰지 않는다. 공연 대표 사진은 공개 조건이 아니다.
 - 아티스트 사진은 관객 응답에 공개 동의(`photoPublicConsent`)가 있을 때만 담는다. 동의를 거두면 다음 응답부터 빠지고, 이미 받은 주소는 만료될 때까지 열린다.
 - 포스터를 올리면 서버가 포스터 색 `posterColor`를 고른다. 포인트 컬러가 비었거나 이전 포스터 색과 같으면 포인트 컬러를 자동으로 둔 것으로 보고 `accentColor`도 새 포스터 색으로 바꾼다. 무채색 포스터면 둘 다 비운다. 직접 고른 색은 그대로 둔다(R47). 포스터를 지우면 포스터 색을 비우고, 포인트 컬러가 자동이었으면 그것도 비운다. 종료된 공연의 포스터는 바꾸지 않는다. 종료는 지금 `ENDED` 상태로 보고, #152 뒤에는 공연 진행 상태로 본다.
 
@@ -477,6 +480,8 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `PATCH /studio/shows/{showId}` | 공연 정보와 공연 페이지 설정 수정 | `LEAD`, `OFFICER` | UC-04, UC-07, UC-40 | 구현됨 |
 | `PUT /studio/shows/{showId}/poster` | 포스터 올리기. 포스터 색을 고른다([이미지](#이미지)) | `LEAD`, `OFFICER` | UC-04 | 구현됨 |
 | `DELETE /studio/shows/{showId}/poster` | 포스터 지우기 | `LEAD`, `OFFICER` | UC-04 | 구현됨 |
+| `POST /studio/shows/{showId}/photos` | 공연 대표 사진 한 장 더하기. 8장까지([이미지](#이미지)) | `LEAD`, `OFFICER` | UC-07 | 구현됨 |
+| `DELETE /studio/shows/{showId}/photos/{photoId}` | 공연 대표 사진 지우기 | `LEAD`, `OFFICER` | UC-07 | 구현됨 |
 | `GET /studio/shows/{showId}/preview` | 공연 페이지 미리보기 | `SHOW_PARTICIPANT`, `OFFICER` | UC-07 | 구현됨 |
 | `GET /studio/shows/{showId}/artists` | 공연 아티스트 목록(라인업) | `SHOW_PARTICIPANT`, `OFFICER` | UC-05 | 구현됨 |
 | `PUT /studio/shows/{showId}/artists/{artistId}` | 공연 아티스트 배정 | `OFFICER` | UC-05 | 구현됨 |

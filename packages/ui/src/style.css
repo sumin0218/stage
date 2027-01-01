@@ -1724,6 +1724,21 @@ input:not(.code-input):not([type=radio]), textarea, select, .code-cell, .choice 
 .program-content .facts dt { color: #b3b4bd; }
 .program-content .facts dd { margin: 0; text-align: left; }
 .program-content .page-section { margin-top: 24px; }
+/* The show photos (D35), as the mockup's pamphlet draws them: on phones a row to swipe, one photo across
+   at a time from edge to edge; on PC three across in 150px rows, the first photo two by two. */
+.program-content .program-photos { gap: 11px; }
+.program-photos > div { display: flex; gap: 8px; margin-inline: -20px; padding-inline: 20px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.program-photos > div::-webkit-scrollbar { display: none; }
+.program-photos img { display: block; flex: 0 0 100%; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; scroll-snap-align: center; }
+@media (min-width: 951px) {
+  .program-photos > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 150px; margin-inline: 0; padding-inline: 0; overflow: visible; }
+  .program-photos img { height: 100%; aspect-ratio: auto; border-radius: 10px; }
+  .program-photos img:first-child { grid-area: span 2 / span 2; }
+}
+@media (min-width: 951px) and (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .program-photos img { transition: transform .5s cubic-bezier(.2, .75, .15, 1), filter .3s; }
+  .program-photos img:hover { transform: scale(1.02); filter: brightness(1.08); }
+}
 @media (min-width: 951px) {
   .program-shell > header > a { min-height: 76px; }
   .program-shell .program-page { padding: 32px 20px; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 52px; align-items: start; }

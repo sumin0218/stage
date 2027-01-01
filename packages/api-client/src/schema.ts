@@ -1041,6 +1041,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/studio/shows/{showId}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 공연 대표 사진 한 장 더하기
+         * @description 팸플릿의 공연 소개 아래에 올린 순서대로 보이는 사진이다(D35). 공연마다 8장까지이고, 이미 8장이면
+         *     SHOW_PHOTO_LIMIT_REACHED다. 이미지를 읽기 전에 한 번, 공연 행을 잠근 뒤 한 번 더 세므로 동시에 올려도
+         *     9장째가 생기지 않는다(R60). 공연 종료가 된 공연은 INVALID_SHOW_STATUS다. 공개 조건이 아니고, 포스터가
+         *     없어도 포스터 자리에 쓰지 않는다. 화면은 여러 장을 고르면 남은 자리만큼 한 장씩 보낸다.
+         */
+        post: operations["addShowPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/shows/{showId}/photos/{photoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 공연 대표 사진 지우기
+         * @description 남은 사진의 순서는 그대로다(R60). 그 공연에 없는 사진이면 바꾸지 않고 200이다. 공연 종료가 된 공연은
+         *     INVALID_SHOW_STATUS다.
+         */
+        delete: operations["deleteShowPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/studio/shows/{showId}/preview": {
         parameters: {
             query?: never;
@@ -1569,7 +1613,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "PRESIDENT_CANNOT_LEAVE" | "LEAD_CANNOT_LEAVE" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "PRESIDENT_CANNOT_LEAVE" | "LEAD_CANNOT_LEAVE" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "SHOW_PHOTO_LIMIT_REACHED" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1803,6 +1847,11 @@ export interface components {
             description: string | null;
             /** @description 유의사항 */
             notice: string | null;
+            /**
+             * @description 공연 대표 사진의 서명된 주소. 올린 순서이고 없으면 빈 배열이다. 화면은 빈 배열이면 사진 칸을 숨기고,
+             *     포스터가 없어도 사진을 포스터 자리에 쓰지 않는다(D35, R60). 주소는 두 시간 뒤 만료된다
+             */
+            photoUrls: string[];
             /**
              * @description 출연자 목록. 공연 아티스트 전원을 이름 가나다 순으로 담고, 같은 이름이면 주소 이름 순이다(D27, D33, 정할 것 28).
              *     나눠 받지 않는다. 한 출연자는 많아야 약 4KB(소개 1,000자와 서명한 사진 주소)다
@@ -2402,6 +2451,8 @@ export interface components {
             posterUrl: string | null;
             /** @description 포스터에서 고른 색. 포인트 컬러가 이 값과 같으면 화면은 자동으로 보여 준다(R47). 포스터가 없거나 무채색이면 null */
             posterColor: (string & components["schemas"]["AccentColor"]) | null;
+            /** @description 공연 대표 사진. 올린 순서이고 없으면 빈 배열이다(R60) */
+            photos: components["schemas"]["ShowPhoto"][];
             theme: components["schemas"]["ShowTheme"];
             accentColor: (string & components["schemas"]["AccentColor"]) | null;
             description: string | null;
@@ -2419,6 +2470,16 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             readiness: components["schemas"]["PublishReadiness"];
+        };
+        /** @description 공연 대표 사진(D35). 운영 응답에만 ID가 있다 */
+        ShowPhoto: {
+            /** Format: uuid */
+            photoId: string;
+            /**
+             * Format: uri
+             * @description 서명된 주소. 두 시간 뒤 만료된다. 이미지 저장소를 설정하지 않은 서버에서는 null
+             */
+            url: string | null;
         };
         /**
          * @description 공개 조건의 값(R58). 앞의 여섯은 공연 값이고, capacity(정원, 1 이상)와 bookingOpensAt(예매 오픈 시각)은
@@ -2897,6 +2958,8 @@ export interface components {
         ShowId: string;
         ClubId: string;
         AccountId: string;
+        /** @description 공연 대표 사진 ID */
+        PhotoId: string;
         ArtistId: string;
         SegmentId: string;
         LogId: string;
@@ -4999,6 +5062,90 @@ export interface operations {
                     "application/json": components["schemas"]["StudioShow"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    addShowPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["Image"];
+        responses: {
+            /** @description 사진을 더한 공연. photos의 마지막이 새 사진이다 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description INVALID_SHOW_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            413: components["responses"]["ImageTooLarge"];
+            415: components["responses"]["ImageTypeUnsupported"];
+            /** @description SHOW_PHOTO_LIMIT_REACHED(이미 8장), IMAGE_INVALID(읽을 수 없는 이미지이거나 4,000만 화소를 넘는다) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    deleteShowPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showId: components["parameters"]["ShowId"];
+                /** @description 공연 대표 사진 ID */
+                photoId: components["parameters"]["PhotoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 사진을 지운 공연 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioShow"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

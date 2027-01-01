@@ -203,6 +203,7 @@ test('UC-04: the president makes a draft show with an empty cue sheet and become
         venueGuide: null,
         posterUrl: null,
         posterColor: null,
+        photos: [],
         theme: 'UNDERGROUND',
         accentColor: null,
         description: null,

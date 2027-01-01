@@ -319,6 +319,7 @@ const pageKeys = [
   'notice',
   'performers',
   'phase',
+  'photoUrls',
   'posterUrl',
   'setlist',
   'showId',
@@ -442,6 +443,8 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
         ticketingMode: 'FREE_GENERAL_ADMISSION',
         booking: { status: 'NOT_OPEN', opensAt: null },
         ...page,
+        // No show photos yet (D35): an empty list, and the page hides the section.
+        photoUrls: [],
         setlist: [],
         performers: [],
       },
