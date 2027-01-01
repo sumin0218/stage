@@ -306,18 +306,21 @@ function MemberCard({ showId, clubId, members }: { showId: string; clubId: strin
   );
 }
 
-// 외부 아티스트: a profile without an account (D12). Where the artist comes from is not kept yet (#180).
+// 외부 아티스트: a profile without an account (D12), from another school with its name or from outside
+// (R59). Choosing 학교 밖 hides the school name and leaves it out of the form, as the mock-up does.
 function GuestCard({ showId, clubId }: { showId: string; clubId: string }) {
   const [state, action, pending] = useActionState(registerArtist.bind(null, showId, clubId, "external"), {});
+  const [kind, setKind] = useState<"OTHER_SCHOOL" | "EXTERNAL">("OTHER_SCHOOL");
+  const outside = kind === "EXTERNAL";
   return (
     <form className="s-reg-card" action={action}>
       <h3>외부 아티스트</h3>
       <p>계정이 없는 다른 대학 소속이나 학교 밖 아티스트입니다. 사진과 소개는 임원진이 관리합니다.</p>
       <label>
         소속
-        <select disabled defaultValue="student" aria-describedby="guest-soon">
-          <option value="student">다른 대학</option>
-          <option value="artist">학교 밖</option>
+        <select name="guestType" value={kind} onChange={(event) => setKind(event.target.value === "EXTERNAL" ? "EXTERNAL" : "OTHER_SCHOOL")}>
+          <option value="OTHER_SCHOOL">다른 대학</option>
+          <option value="EXTERNAL">학교 밖</option>
         </select>
       </label>
       <label>
@@ -331,13 +334,20 @@ function GuestCard({ showId, clubId }: { showId: string; clubId: string }) {
           aria-invalid={state.fields?.name ? true : undefined}
         />
       </label>
-      <div>
+      <div hidden={outside}>
         <label>
           학교 이름
-          <input disabled aria-describedby="guest-soon" />
+          <input
+            name="schoolName"
+            required
+            maxLength={50}
+            disabled={outside}
+            defaultValue={state.values?.schoolName ?? ""}
+            key={state.done ?? "schoolName"}
+            aria-invalid={state.fields?.schoolName ? true : undefined}
+          />
         </label>
       </div>
-      <p className="s-hint" id="guest-soon">소속과 학교 이름은 준비 중입니다. 지금은 아티스트 이름만 저장합니다.</p>
       <LineupCheck />
       <button type="submit" className="s-cta" disabled={pending}>{pending ? "추가하는 중…" : "추가"}</button>
       <Result state={state} />

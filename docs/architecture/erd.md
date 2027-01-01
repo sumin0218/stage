@@ -4,6 +4,8 @@
 
 > **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)은 **정리 대상**이다. 지금 마이그레이션에는 남아 있고 #153의 순서대로 새 마이그레이션으로 지운다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`와 `artists.tagline`은 #154에서 더했다(마이그레이션 0011). 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 각각 "정리 대상", "계획"으로 적었다.
 
+> **2027-01-02 외부 아티스트 유형(R59, #180):** 마이그레이션 0017이 열거형 `guest_type`과 `artists.guest_type`, `artists.school_name`, CHECK `artists_guest_type_check`, `artists_school_name_check`를 더했다. 그 전에 계정 없이 있던 프로필(배포한 DB가 없어 개발·테스트 데이터뿐이다)은 학교 밖 `EXTERNAL`로 채웠다.
+
 > **2027-01-02 공개 조건(R58, #167):** 마이그레이션 0016이 공개 조건 CHECK를 `shows_status_publish_requirements_check`로 바꿨다. 작성 중이 아닌 공연은 시작·종료 예정 시각, 공연장 이름, 공연 소개, 안내, 유의사항이 모두 있어야 한다. 바꾸기 전에 공개 조건을 채우지 않은 채 공개된 공연(배포한 DB가 없어 개발·테스트 데이터뿐이다)에 종료 예정 시각은 시작 두 시간 뒤, 글은 "공연 소개를 준비하고 있어요." 같은 안내 문구로 채웠다. 예매 준비(정원, 예매 오픈 시각)는 다른 테이블이라 CHECK에 넣지 않았다([ADR 0015](../adr/0015-publish-readiness-port.md)).
 
 > **2027-01-01 동아리 장르(D34, #177):** 마이그레이션 0015가 열거형 `club_genre`와 `club_applications.genre`, `clubs.genre`를 더했다. 두 열은 NOT NULL이고, 그 전의 행(배포한 DB가 없어 개발·테스트 데이터뿐이다)은 `HIP_HOP`으로 채웠다. 공연은 장르를 저장하지 않는다(R57).
@@ -175,6 +177,8 @@ erDiagram
     uuid id PK
     uuid club_id FK
     uuid account_id FK "연결한 부원 계정"
+    guest_type guest_type "외부 아티스트 유형"
+    text school_name "다른 대학의 학교 이름"
     text slug "동아리 안에서 UNIQUE"
     text name
     text tagline "한 줄 소개"
@@ -214,12 +218,14 @@ erDiagram
 | `artists` | UNIQUE(`club_id`, `slug`), CHECK(주소 형식) | R6 |
 | `artists` | UNIQUE `artists_id_club_id_key`(`id`, `club_id`). `show_artists`의 복합 외래 키가 가리킨다 | R50 |
 | `artists` | 외래 키 (`club_id`, `account_id`) → `club_members` ON DELETE SET NULL (`account_id`), UNIQUE(`club_id`, `account_id`) | R41 |
+| `artists` | CHECK `artists_guest_type_check`(`account_id`가 있으면 `guest_type`과 `school_name`이 없다), CHECK `artists_school_name_check`(`guest_type`이 `OTHER_SCHOOL`일 때만 `school_name`이 있다) | R59 |
 
 - 주소는 `^[a-z0-9]+(-[a-z0-9]+)*$` 형식에 60자 이하다. 소문자만 받으므로 대소문자만 다른 주소가 생기지 않는다. 동아리, 아티스트, 공연이 같은 형식을 쓴다.
 - 대표와 공연 대표가 한 명 이상인지는 제약조건으로 나타낼 수 없다. 신청 승인과 공연 만들기가 대표 행과 공연 대표 행을 함께 넣고, 넘기기와 바꾸기가 한 트랜잭션에서 행을 옮긴다. 한 명을 넘지 않는 것은 부분 UNIQUE가 막는다(R2, R3). 둘 다 [정합성 점검 쿼리](#정합성-점검-쿼리)로 본다.
 - 공연 참여자 한 행은 역할 하나다. 한 계정이 한 공연에서 스태프와 아티스트를 함께 맡으면 행이 둘이다(UC-05, D10). 임원진의 스태프 역할은 행이 없어도 계산되므로 스태프 행은 부원에게만 새로 만든다(D48, R55).
 - `show_participants.club_id`는 공연을 연 동아리다. (`show_id`, `club_id`) 외래 키가 이 값을 공연과 맞추고, (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받는다. 공연 역할을 남긴 채 방출하면 이 외래 키가 막는다(R4).
 - `artists.account_id`는 그 프로필에 연결한 부원의 계정이다. 외부 아티스트의 프로필은 비워 둔다. (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받고, 방출로 구성원 행이 지워지면 `account_id`만 비운다. UNIQUE(`club_id`, `account_id`)는 비운 값끼리 겹쳐도 통과하므로 연결한 계정만 한 프로필에 묶는다(R41).
+- `artists.guest_type`은 외부 아티스트 유형이고 `school_name`은 다른 대학의 학교 이름이다(R59). 연결한 프로필은 둘 다 비운다. 방출로 `account_id`가 비면 유형도 빈 채로 남는다. 외래 키의 SET NULL은 다른 열을 채울 수 없고, 그 사람이 다른 대학 소속인지 학교 밖인지도 알 수 없기 때문이다. 그래서 CHECK는 연결이 없는 프로필에 유형을 강제하지 않고, 새 외부 아티스트의 유형은 API가 채운다.
 - 가입 링크는 끄면 `disabled_at`을 적고 지우지 않는다. 새로 만들 때는 같은 트랜잭션에서 켜진 링크를 먼저 끈다(R40).
 - 이메일 인증은 코드를 비교하기 전에 조건부 UPDATE로 `attempt_count`를 하나 올린다. `verified_at IS NULL`이고 만료 전이며 `attempt_count`가 정한 횟수보다 작을 때만 올라가고, 행 잠금이 동시에 보낸 확인 요청을 한 번에 하나씩 세므로 시도는 다섯 번을 넘지 않는다(R5). 코드가 맞으면 `verified_at IS NULL`이고 만료 전일 때만 `secret_hash`를 인증 토큰의 해시로 바꾸고 `expires_at`을 30분 뒤로 옮긴다. 그래서 같은 코드도 한 번만 성공한다. 그 뒤로는 `verified_at`이 있고 만료 전인 행만 인증 토큰으로 받는다([API 설계](api.md#이메일-인증)).
 - 로그인은 이메일과 비밀번호로 한다. 비밀번호는 argon2id 해시만 저장한다. 공연 당일 메일이 늦어도 스태프가 로그인할 수 있어야 하기 때문이다. 로그인 상태는 해시만 저장하는 세션 토큰으로 유지한다([API 설계](api.md#운영진-로그인)).
@@ -630,6 +636,7 @@ erDiagram
 | R48 | CHECK(`ends_at IS NULL OR ends_at > starts_at`) | `shows` |
 | R58 | CHECK `shows_status_publish_requirements_check`. 공연 값만 막는다 | `shows` |
 | R50 | 기본 키(`show_id`, `artist_id`), 같은 `club_id`를 쓰는 두 복합 외래 키 | `show_artists` |
+| R59 | CHECK `artists_guest_type_check`, `artists_school_name_check` | `artists` |
 | R51 (계획, #155) | CHECK(학교가 없으면 학과와 학번도 없다) | `accounts` |
 | R54 | 외래 키 (`previous_application_id`, `account_id`) → `club_applications`(`id`, `account_id`) | `club_applications` |
 | R57 | 열거형 `club_genre`, NOT NULL | `club_applications`, `clubs` |
@@ -649,7 +656,7 @@ erDiagram
 | DB 시각 비교 | `inventories.booking_opens_at` | R26 |
 | advisory lock | 동아리마다 하나인 구성원 변경 잠금. 역할과 구성원을 바꾸는 요청이 역할을 읽기 전에 얻는다 | R2–R4, R38–R40 |
 | 행 잠금 | 아티스트에 연결할 `club_members` 행(`FOR KEY SHARE`) | R41 |
-| 행 잠금 | 고칠 `artists` 행 | R45 |
+| 행 잠금 | 고칠 `artists` 행 | R45, R59 |
 | 행 잠금 | 결정할 `club_applications` 행 | R44 |
 | 행 잠금 | 라인업을 바꿀 공연의 `shows` 행(`FOR NO KEY UPDATE`) | R50, 정할 것 16 |
 | 행 잠금 | 공개할 공연의 `shows` 행(`FOR NO KEY UPDATE`)과 티켓 배정을 저장할 공연의 `shows` 행(`FOR SHARE`). 둘이 부딪혀 한쪽이 기다린다 | R58 |

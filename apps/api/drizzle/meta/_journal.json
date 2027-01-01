@@ -120,6 +120,13 @@
       "when": 1798824418141,
       "tag": "0016_publish_requirements",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798827440162,
+      "tag": "0017_guest_type",
+      "breakpoints": true
     }
   ]
 }

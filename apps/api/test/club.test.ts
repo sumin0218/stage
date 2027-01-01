@@ -14,7 +14,7 @@ import {
 } from '../src/auth/domain/club-roles.js';
 import { isSchoolEmail } from '../src/auth/domain/school-email.js';
 import { needsSession } from '../src/auth/session.guard.js';
-import { compareArtists, ownerFieldsIn, ownerFieldsRefusal } from '../src/club/domain/artist.js';
+import { compareArtists, guestFieldsAfter, ownerFieldsIn, ownerFieldsRefusal } from '../src/club/domain/artist.js';
 import { compareClubs, decisionRefusal, isInstagramProfile, reapplyRefusal } from '../src/club/domain/club-application.js';
 import { emailField, slugField } from '../src/common/validation.js';
 
@@ -171,6 +171,38 @@ test('R45: a field sent as null or false counts as sent; one left out does not',
   assert.deepEqual(ownerFieldsIn({ bio: null, photoPublicConsent: false }), ['bio', 'photoPublicConsent']);
   assert.deepEqual(ownerFieldsIn({ bio: undefined, bioPublicConsent: true }), ['bioPublicConsent']);
   assert.deepEqual(ownerFieldsIn({}), []);
+});
+
+test('R59: a new guest is from outside unless it names another school; a new linked profile has neither', () => {
+  assert.deepEqual(guestFieldsAfter(null, false, {}), { fields: { guestType: 'EXTERNAL', schoolName: null } });
+  assert.deepEqual(guestFieldsAfter(null, false, { guestType: 'OTHER_SCHOOL', schoolName: '연세대학교' }), {
+    fields: { guestType: 'OTHER_SCHOOL', schoolName: '연세대학교' },
+  });
+  assert.deepEqual(guestFieldsAfter(null, true, {}), { fields: { guestType: null, schoolName: null } });
+  assert.deepEqual(guestFieldsAfter(null, true, { schoolName: null }), { fields: { guestType: null, schoolName: null } });
+  const fields = (result: ReturnType<typeof guestFieldsAfter>) => ('errors' in result ? result.errors.map(({ field }) => field) : []);
+  assert.deepEqual(fields(guestFieldsAfter(null, false, { guestType: 'OTHER_SCHOOL' })), ['schoolName']);
+  assert.deepEqual(fields(guestFieldsAfter(null, false, { guestType: 'EXTERNAL', schoolName: '연세대학교' })), ['schoolName']);
+  assert.deepEqual(fields(guestFieldsAfter(null, false, { schoolName: '연세대학교' })), ['schoolName']);
+  assert.deepEqual(fields(guestFieldsAfter(null, true, { guestType: 'EXTERNAL' })), ['guestType']);
+  assert.deepEqual(fields(guestFieldsAfter(null, true, { guestType: 'OTHER_SCHOOL', schoolName: '연세대학교' })), ['guestType', 'schoolName']);
+});
+
+test('R59: an edit keeps what it does not send, and the link and the type decide the rest', () => {
+  const other = { guestType: 'OTHER_SCHOOL' as const, schoolName: '고려대학교' };
+  const outside = { guestType: 'EXTERNAL' as const, schoolName: null };
+  const none = { guestType: null, schoolName: null };
+  assert.deepEqual(guestFieldsAfter(other, false, {}), { fields: other });
+  assert.deepEqual(guestFieldsAfter(other, false, { schoolName: '연세대학교' }), { fields: { ...other, schoolName: '연세대학교' } });
+  // Changing the type away from OTHER_SCHOOL takes the school name with it.
+  assert.deepEqual(guestFieldsAfter(other, false, { guestType: 'EXTERNAL' }), { fields: outside });
+  assert.equal('errors' in guestFieldsAfter(outside, false, { guestType: 'OTHER_SCHOOL' }), true);
+  assert.equal('errors' in guestFieldsAfter(other, false, { schoolName: null }), true);
+  // Linking clears both; losing the link leaves no type, which officers set later.
+  assert.deepEqual(guestFieldsAfter(other, true, {}), { fields: none });
+  assert.deepEqual(guestFieldsAfter(none, false, {}), { fields: none });
+  assert.deepEqual(guestFieldsAfter(none, false, { guestType: 'EXTERNAL' }), { fields: outside });
+  assert.equal('errors' in guestFieldsAfter(none, false, { schoolName: '연세대학교' }), true);
 });
 
 // The Korean collation, as for members: Hangul names come before Latin ones.

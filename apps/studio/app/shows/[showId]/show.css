@@ -1427,7 +1427,8 @@
   font-weight: 650;
   letter-spacing: -0.2px;
 }
-.s-show .s-reg-card label :is(input, select) {
+/* Not the 라인업 check box, which sits in the middle of its line (.s-check). */
+.s-show .s-reg-card label:not(.s-check) :is(input, select) {
   margin-top: 7px;
 }
 .s-check {

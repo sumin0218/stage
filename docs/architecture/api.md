@@ -440,6 +440,11 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 - 아티스트 목록은 나누지 않고 동아리의 아티스트를 모두 준다. 공연 참여자 화면(S116)의 아티스트 찾기는 이 응답 하나로 전체 수, 활동명·팀명과 본명 검색, 라인업에 있음·계정 연결·외부 아티스트 필터, 열 개씩 더 보기를 한다(D52). 아티스트 관리 화면(S102)은 없앴다. 한 동아리의 아티스트는 수십 개라 한 번에 받아도 되고, 수백 개가 되면 쪽 나누기를 다시 본다. 연결된 계정의 학교, 학과, 학번은 #156에서 `account`에 더한다.
 - 아티스트에 계정을 연결할 때는 그 구성원 행을 `FOR KEY SHARE`로 잠근 뒤 구성원인지 본다. 구성원이 아니면 `NOT_CLUB_MEMBER`, 이미 다른 프로필에 연결한 계정이면 `ALREADY_EXISTS`(`accountId`)다(R41, [동아리 역할과 공연 역할 변경](../domain/aggregates.md#동아리-역할과-공연-역할-변경)). `accountId`에 `null`을 보내면 연결을 끊는다.
 - 고친 뒤에도 다른 계정에 연결된 프로필이면 임원진은 이름, 주소, 계정 연결만 바꾼다. `bio`, `photoPublicConsent`, `bioPublicConsent`를 보내면 `ARTIST_LINKED`다. 연결된 계정 본인이 임원진이면 이 경로로도 바꾼다(R45). 부원은 마이페이지에서 고친다(UC-31).
+- 외부 아티스트 유형 `guestType`과 학교 이름 `schoolName`은 계정을 연결하지 않은 프로필에만 있다(R59). 만들 때 `accountId`도 `guestType`도 보내지 않으면 학교 밖 `EXTERNAL`이다. `accountId`와 함께 `guestType`이나 `schoolName`을 보내거나, 다른 대학 `OTHER_SCHOOL`에 `schoolName`이 없거나, 학교 밖에 `schoolName`을 보내면 400 `VALIDATION_FAILED`이고 `errors`에 그 필드를 담는다.
+- 수정은 잠근 프로필에 요청을 적용한 결과로 같은 규칙을 본다. 계정을 연결하면 두 값을 비우고, 학교 밖으로 바꾸면 학교 이름을 비운다. 연결을 끊거나 방출로 연결이 끊긴 프로필은 `guestType`이 `null`이고 임원진이 나중에 정한다. 연결된 프로필에 `guestType`이나 `schoolName`을 보내면 400이다.
+- 두 값은 운영 응답(`StudioArtist`)에만 담고 관객 응답에는 넣지 않는다. 외부 아티스트의 학교 이름은 본인에게 공개 동의를 받지 않은 값이기 때문이다. 관객에게 보이려면 공개 동의를 먼저 정한다.
+- 공연 참여자 화면의 "부원을 아티스트로"는 따로 경로를 두지 않는다. 구성원 목록(`GET /studio/clubs/{clubId}/members`)에서 아티스트 목록의 `account`에 있는 계정을 빼고 아직 연결하지 않은 부원을 고른다(R41). 그 사이 다른 임원진이 같은 부원을 연결하면 `ALREADY_EXISTS`(`accountId`)다.
+- "이 공연 라인업에도 넣기"는 요청 둘이다. 아티스트를 만든 뒤(`POST /studio/clubs/{clubId}/artists`) 라인업에 넣는다(`PUT /studio/shows/{showId}/artists/{artistId}`). 아티스트는 `club`, 라인업은 `show` 컨텍스트이고 `club`은 `show`를 부르지 않으므로 한 요청으로 묶지 않는다([호출 규칙](contexts.md#호출-규칙)). 두 요청은 따로 커밋되므로 라인업에 넣지 못해도 만든 아티스트는 남는다. 화면은 등록한 것과 넣지 못한 것을 함께 알리고 아티스트 찾기에서 다시 넣게 한다.
 - 출연, 초대 한도, 초대 링크, 유입이 가리키는 아티스트는 그 외래 키가 삭제를 막고 `ARTIST_IN_USE`로 답한다(R7).
 - 아티스트 사진도 소개처럼 연결된 계정의 것이다. 다른 계정에 연결된 프로필의 사진을 임원진이 올리거나 지우면 `ARTIST_LINKED`이고, 연결된 부원은 `/studio/me/artists/{artistId}/photo`로 올린다. 내 계정에 연결되지 않은 프로필은 그 경로에서 404다(R45).
 

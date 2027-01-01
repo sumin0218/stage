@@ -24,6 +24,58 @@ export function ownerFieldsIn(request: Partial<Record<OwnerField, unknown>>): Ow
   return ownerFields.filter((field) => request[field] !== undefined);
 }
 
+// D44, D52: where an artist without an account comes from. OTHER_SCHOOL names the school.
+export const guestTypes = ['OTHER_SCHOOL', 'EXTERNAL'] as const;
+export type GuestType = (typeof guestTypes)[number];
+
+export interface GuestFields {
+  guestType: GuestType | null;
+  schoolName: string | null;
+}
+
+// What a create or update request carries for them. undefined is not sent; schoolName null clears it.
+export interface GuestRequest {
+  guestType?: GuestType;
+  schoolName?: string | null;
+}
+
+export interface GuestFieldError {
+  field: 'guestType' | 'schoolName';
+  message: string;
+}
+
+// R59: the guest type and school name a profile has once the request is applied, or why not.
+// before is the stored profile, or null for a new one. linkedAfter tells whether the profile is linked
+// to an account after the request. Linking clears both values. A new unlinked profile without a type is
+// EXTERNAL; a profile that loses its link keeps no type until officers set one. Changing the type away
+// from OTHER_SCHOOL clears the school name, which only OTHER_SCHOOL has and always has.
+export function guestFieldsAfter(
+  before: GuestFields | null,
+  linkedAfter: boolean,
+  sent: GuestRequest,
+): { fields: GuestFields } | { errors: GuestFieldError[] } {
+  const errors: GuestFieldError[] = [];
+  if (linkedAfter) {
+    if (sent.guestType !== undefined) {
+      errors.push({ field: 'guestType', message: '계정에 연결한 아티스트에는 소속을 두지 않습니다.' });
+    }
+    if (sent.schoolName != null) {
+      errors.push({ field: 'schoolName', message: '계정에 연결한 아티스트에는 학교 이름을 두지 않습니다.' });
+    }
+    return errors.length > 0 ? { errors } : { fields: { guestType: null, schoolName: null } };
+  }
+  const guestType = sent.guestType ?? (before === null ? 'EXTERNAL' : before.guestType);
+  const schoolName =
+    sent.schoolName !== undefined ? sent.schoolName : guestType === 'OTHER_SCHOOL' ? (before?.schoolName ?? null) : null;
+  if (guestType === 'OTHER_SCHOOL' && schoolName === null) {
+    errors.push({ field: 'schoolName', message: '다른 대학 아티스트는 학교 이름을 적어 주세요.' });
+  }
+  if (guestType !== 'OTHER_SCHOOL' && schoolName !== null) {
+    errors.push({ field: 'schoolName', message: '학교 이름은 다른 대학 아티스트에만 적습니다.' });
+  }
+  return errors.length > 0 ? { errors } : { fields: { guestType, schoolName } };
+}
+
 const names = new Intl.Collator('ko');
 
 // Artist lists go by name, then by slug, which is unique in the club (R6).
