@@ -5,6 +5,7 @@ import { AccountRepository } from './account.repository.js';
 import {
   expelRefusal,
   handOverRefusal,
+  leaveRefusal,
   mayAct,
   memberListFor,
   setRoleRefusal,
@@ -92,13 +93,30 @@ export class ClubMembershipService {
       // FOR UPDATE on the member also waits out and blocks show role inserts that point at it.
       await this.lockAs(clubId, actorId, 'OFFICER');
       await this.target(clubId, accountId, 'update', expelRefusal);
-
-      const showIds = (await this.memberships.ledShows(clubId, accountId)).sort();
-      if (showIds.length > 0) throw new AppError('TARGET_IS_LEAD', { showIds });
-
-      await this.memberships.deleteShowRoles(clubId, accountId);
-      await this.memberships.deleteMember(clubId, accountId);
+      await this.takeOut(clubId, accountId, 'TARGET_IS_LEAD');
     });
+  }
+
+  // D43: a member or an officer leaves on its own, in the order an expel of itself would take: the
+  // club's member lock, then its own row, then its role. The president hands over first (R2), and a
+  // show lead waits until the president names another lead (R3). An account that is not a member,
+  // or a club that does not exist, is NOT_FOUND.
+  leave(clubId: string, accountId: string): Promise<void> {
+    return this.transactions.run(async () => {
+      await this.memberships.lockClubMembers(clubId);
+      await this.target(clubId, accountId, 'update', leaveRefusal);
+      await this.takeOut(clubId, accountId, 'LEAD_CANNOT_LEAVE');
+    });
+  }
+
+  // Under the member lock and the member's row lock: a show lead stays, with every show role it holds
+  // (R3). Otherwise its other show roles in the club's shows go in the same transaction (R4), and the
+  // foreign key takes the artist links off (R41). The account and its records stay (UC-02 step 5).
+  private async takeOut(clubId: string, accountId: string, leadRefusal: 'TARGET_IS_LEAD' | 'LEAD_CANNOT_LEAVE'): Promise<void> {
+    const showIds = (await this.memberships.ledShows(clubId, accountId)).sort();
+    if (showIds.length > 0) throw new AppError(leadRefusal, { showIds });
+    await this.memberships.deleteShowRoles(clubId, accountId);
+    await this.memberships.deleteMember(clubId, accountId);
   }
 
   // UC-04: only the president makes a show (D9, R38). Taken before the show is inserted, so an

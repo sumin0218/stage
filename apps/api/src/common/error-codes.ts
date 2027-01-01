@@ -25,6 +25,8 @@ export const errorCatalog = {
   TARGET_IS_OFFICER: { status: 409, title: '임원진은 방출할 수 없습니다. 먼저 부원으로 해제해 주세요.' },
   TARGET_NOT_OFFICER: { status: 409, title: '대표는 임원진에게만 넘길 수 있습니다.' },
   TARGET_IS_LEAD: { status: 409, title: '공연 대표는 방출할 수 없습니다. 먼저 공연 대표를 바꿔 주세요.' },
+  PRESIDENT_CANNOT_LEAVE: { status: 409, title: '대표는 동아리를 나갈 수 없습니다. 먼저 대표를 넘겨 주세요.' },
+  LEAD_CANNOT_LEAVE: { status: 409, title: '공연 대표인 공연이 있어 나갈 수 없습니다. 먼저 공연 대표를 바꿔 주세요.' },
   OFFICER_IS_STAFF: { status: 409, title: '임원진은 모든 공연의 스태프라서 스태프에서 뺄 수 없습니다.' },
   ARTIST_IN_USE: { status: 409, title: '공연 기록이 남은 아티스트는 삭제할 수 없습니다.' },
   ARTIST_LINKED: { status: 403, title: '계정에 연결한 프로필의 소개와 공개 동의는 연결된 부원이 정합니다.' },

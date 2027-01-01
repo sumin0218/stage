@@ -171,6 +171,11 @@ export class AuthFacade {
     return this.clubMembers.expel(clubId, actorId, accountId);
   }
 
+  // D43: the account leaves the club. NOT_FOUND, PRESIDENT_CANNOT_LEAVE, LEAD_CANNOT_LEAVE with showIds.
+  leaveClub(clubId: string, accountId: string): Promise<void> {
+    return this.clubMembers.leave(clubId, accountId);
+  }
+
   // UC-29 for officers; each throws FORBIDDEN when actorId is not an officer. liveJoinLink and
   // disableJoinLink throw NOT_FOUND when no link is on. createJoinLink turns the live one off (R40).
   liveJoinLink(clubId: string, actorId: string): Promise<JoinLink> {

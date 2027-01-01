@@ -140,6 +140,8 @@ sequenceDiagram
 | `TARGET_IS_OFFICER` | 409 | 임원진을 방출하려 한다. 대표가 먼저 부원으로 해제한다(R39) | — |
 | `TARGET_NOT_OFFICER` | 409 | 임원진이 아닌 구성원에게 대표를 넘기려 한다(R38) | — |
 | `TARGET_IS_LEAD` | 409 | 공연 대표인 구성원을 방출하려 한다. 대표가 먼저 공연 대표를 다른 구성원으로 바꾼다(R3) | `showIds` |
+| `PRESIDENT_CANNOT_LEAVE` | 409 | 대표가 동아리를 나가려 한다. 먼저 대표를 넘긴다(R2) | — |
+| `LEAD_CANNOT_LEAVE` | 409 | 공연 대표인 구성원이 동아리를 나가려 한다. 대표가 먼저 공연 대표를 바꾼다(R3) | `showIds` |
 | `OFFICER_IS_STAFF` | 409 | 임원진의 스태프 역할을 빼려 한다. 임원진은 모든 공연의 스태프다(D48, R55) | — |
 | `ARTIST_IN_USE` | 409 | 출연, 초대 한도, 초대 링크, 유입이 남은 아티스트를 지우려 한다(R7) | — |
 | `ARTIST_LINKED` | 403 | 다른 계정에 연결한 아티스트 프로필의 소개나 공개 동의를 임원진이 바꾸려 한다. 연결된 계정만 바꾼다(R45) | — |
@@ -413,6 +415,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `PATCH /studio/clubs/{clubId}/members/{accountId}` | 임원진 지정·해제 | `PRESIDENT` | UC-02 | 구현됨 |
 | `DELETE /studio/clubs/{clubId}/members/{accountId}` | 부원 방출 | `OFFICER` | UC-02 | 구현됨 |
 | `POST /studio/clubs/{clubId}/members/{accountId}/hand-over` | 대표 넘기기 | `PRESIDENT` | UC-02 | 구현됨 |
+| `DELETE /studio/me/clubs/{clubId}` | 동아리 나가기 | `ACCOUNT` | UC-02 | 구현됨 |
 | `GET /studio/clubs/{clubId}/join-link` | 켜진 가입 링크 | `OFFICER` | UC-29 | 구현됨 |
 | `POST /studio/clubs/{clubId}/join-link` | 가입 링크 만들기. 켜진 링크는 끈다 | `OFFICER` | UC-29 | 구현됨 |
 | `DELETE /studio/clubs/{clubId}/join-link` | 가입 링크 끄기 | `OFFICER` | UC-29 | 구현됨 |
@@ -426,6 +429,7 @@ data: {"showId":"…","showStatus":"PUBLISHED","cueSheetVersion":6,"currentSegme
 | `DELETE /studio/me/artists/{artistId}/photo` | 내 계정에 연결된 아티스트 프로필의 사진 지우기 | `ACCOUNT` | UC-31 | 구현됨 |
 
 - 동아리는 등록 신청이 승인될 때 만들어진다. 동아리를 바로 만드는 경로는 없다(D13).
+- 동아리 나가기는 요청한 계정 자신의 구성원 행을 지운다(D43). 방출과 같은 구성원 변경 잠금을 얻고, 그 동아리 공연의 스태프 역할을 같은 트랜잭션에서 해제하며, 연결된 아티스트 프로필의 연결은 외래 키가 끊는다. 아티스트 역할은 라인업에서 계산하므로 따로 지울 것이 없다(R4, R41, R53). 대표는 409 `PRESIDENT_CANNOT_LEAVE`, 공연 대표인 공연이 있으면 아무것도 바꾸지 않고 409 `LEAD_CANNOT_LEAVE`이며 `showIds`에 그 공연을 담는다. 구성원이 아니거나 없는 동아리는 404다. 나간 뒤에는 그 동아리의 운영 API가 403이고, 기록(출연, 티켓, 프로필)은 남는다.
 - 구성원 목록은 요청한 구성원을 먼저, 그다음 대표, 임원진, 부원 순으로 담고 같은 역할 안에서는 본명 가나다 순이다(D43). 이메일은 임원진에게만 담는다(ADR 0007).
 - 내 신청은 최근 순이다. 학교 메일, 신청 메모, 회장 소개 게시물 주소는 신청자 본인의 응답과 관리자 API에만 담고 동아리 응답에는 넣지 않는다([ADR 0008](../adr/0008-club-registration.md)).
 - 홈페이지 주소(`homepageUrl`)와 인스타그램 주소(`instagramUrl`)는 둘 다 필수이고 `https://`로 시작한다(D51). 인스타그램 주소는 `https://instagram.com/계정`(또는 `www.instagram.com`) 형식의 계정 주소만 받는다. 화면이 주소에서 계정 이름을 뽑아 @와 함께 보이기 때문이다. 게시물 주소(`/p/…`)는 받지 않는다.

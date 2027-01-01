@@ -539,6 +539,53 @@ test('scenario "부원을 방출하는 사이 그 부원이 공연 대표나 스
   assert.deepEqual(await brokenShows(made.clubs), []);
 });
 
+test('scenario "부원이 동아리를 나가는 사이 공연 대표나 스태프가 된다": one side wins and nothing is left half done', async (t) => {
+  t.after(removeCommitted);
+  for (let round = 0; round < 8; round++) {
+    const president = await committedStaff('손수민');
+    const member = await committedStaff('가람');
+    const clubId = await committedClub(president, member);
+    const showId = await createShow(clubId, president);
+    const leaveUrl = `/studio/me/clubs/${clubId}`;
+
+    // Staff: leaving takes the role back with it, or the grant finds no member (R4).
+    const [leave, grant] = await Promise.all([call('DELETE', leaveUrl, member), call('PUT', roleUrl(showId, member, 'STAFF'), president)]);
+    const staffOutcome = `${leave.statusCode} ${grant.statusCode}`;
+    assert.ok(['204 204', '204 422'].includes(staffOutcome), `round ${round} staff: ${staffOutcome} ${leave.body} ${grant.body}`);
+    assert.equal(await isMember(clubId, member), false);
+    assert.deepEqual(await rolesIn(showId), [`${president.accountId}:LEAD`]);
+
+    // Lead: leaving is refused once the member leads, or the lead change finds no member (R3, R4).
+    assert.equal((await call('POST', `/studio/clubs/${clubId}/members`, president, { email: member.email })).statusCode, 201);
+    const [leaveLead, changeLead] = await Promise.all([
+      call('DELETE', leaveUrl, member),
+      call('PUT', leadUrl(showId), president, { accountId: member.accountId }),
+    ]);
+    const leadOutcome = `${leaveLead.statusCode} ${changeLead.statusCode}`;
+    assert.ok(['409 200', '204 422'].includes(leadOutcome), `round ${round} lead: ${leadOutcome} ${leaveLead.body} ${changeLead.body}`);
+    if (leadOutcome === '409 200') assert.deepEqual(expectProblem(leaveLead, 409, 'LEAD_CANNOT_LEAVE').showIds, [showId]);
+    const leadId = leadOutcome === '409 200' ? member.accountId : president.accountId;
+    assert.equal(await isMember(clubId, member), leadOutcome === '409 200');
+    assert.deepEqual(await rolesIn(showId), [`${leadId}:LEAD`]);
+  }
+  assert.deepEqual(await brokenShows(made.clubs), []);
+});
+
+test('R4: a grant waiting behind the member\'s own leaving is refused after it', async (t) => {
+  t.after(removeCommitted);
+  const president = await committedStaff('손수민');
+  const member = await committedStaff('가람');
+  const clubId = await committedClub(president, member);
+  const showId = await createShow(clubId, president);
+
+  const commit = await hold(() => app.get(ClubMembershipService).leave(clubId, member.accountId));
+  const grant = call('PUT', roleUrl(showId, member, 'STAFF'), president);
+  await someoneWaitsOnLock();
+  await commit();
+  expectProblem(await grant, 422, 'NOT_CLUB_MEMBER');
+  assert.deepEqual(await rolesIn(showId), [`${president.accountId}:LEAD`]);
+});
+
 test('R4: a grant waiting behind an expel of the same member is refused after it', async (t) => {
   t.after(removeCommitted);
   const president = await committedStaff('손수민');

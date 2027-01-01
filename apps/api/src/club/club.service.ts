@@ -66,6 +66,11 @@ export class ClubService {
     return this.inClub(clubId, () => this.auth.expelMember(clubId, actorId, accountId));
   }
 
+  // D43: any member leaves on its own (UC-02 step 6).
+  leave(clubId: string, accountId: string): Promise<void> {
+    return this.inClub(clubId, () => this.auth.leaveClub(clubId, accountId));
+  }
+
   // UC-29 for officers: the live join link, a new one in its place, or none.
   liveJoinLink(clubId: string, actorId: string): Promise<JoinLink> {
     return this.inClub(clubId, () => this.auth.liveJoinLink(clubId, actorId));
