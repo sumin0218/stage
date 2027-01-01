@@ -24,6 +24,7 @@ export default async function ShowPageTab({ params }: { params: Promise<{ showId
         slug={show.slug}
         slugPrefix={slugPrefix}
         posterUrl={show.posterUrl}
+        photos={show.photos}
         published={published}
         readOnly={!canEdit || ended}
         readOnlyNote={ended ? "종료된 공연은 고칠 수 없습니다." : "공연 페이지는 공연 대표와 임원진이 고칩니다."}

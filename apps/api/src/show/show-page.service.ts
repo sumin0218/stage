@@ -19,6 +19,8 @@ export interface ShowPage {
   setlist: PageSegment[];
   // The lineup, in order (D27).
   performers: ArtistProfile[];
+  // The object keys of the show photos, in the order they were added (D35, R60).
+  photoKeys: string[];
 }
 
 // A performer page is its show page seen from one performer.
@@ -80,9 +82,10 @@ export class ShowPageService {
   private async page(show: ShowRow): Promise<ShowPage> {
     const [club] = await this.clubs.summaries([show.clubId]);
     if (!club) throw new Error(`show ${show.showId} has no club`);
-    const [{ segments, appearances }, lineup] = await Promise.all([
+    const [{ segments, appearances }, lineup, photos] = await Promise.all([
       this.shows.setlist(show.showId),
       this.artists.lineup(show.showId),
+      this.shows.photos(show.showId),
     ]);
     const cast = [...new Set(appearances.map((appearance) => appearance.artistId))];
     const profiles = await this.clubs.publicArtists(show.clubId, [...new Set([...lineup, ...cast])]);
@@ -94,6 +97,7 @@ export class ShowPageService {
       booking: bookingInfo(show, phase),
       setlist: pageSetlist(show.startsAt, segments, appearances, profiles),
       performers: lineupProfiles(lineup, profiles),
+      photoKeys: photos.map((photo) => photo.objectKey),
     };
   }
 }

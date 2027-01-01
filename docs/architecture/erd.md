@@ -4,6 +4,8 @@
 
 > **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)은 **정리 대상**이다. 지금 마이그레이션에는 남아 있고 #153의 순서대로 새 마이그레이션으로 지운다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`와 `artists.tagline`은 #154에서 더했다(마이그레이션 0011). 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 각각 "정리 대상", "계획"으로 적었다.
 
+> **2027-01-02 공연 대표 사진(R60, #178):** 마이그레이션 0018이 `show_photos`와 UNIQUE `show_photos_show_id_position_key`, CHECK `show_photos_position_check`를 더했다. 8장 상한은 공연 행 잠금으로 지킨다.
+
 > **2027-01-02 외부 아티스트 유형(R59, #180):** 마이그레이션 0017이 열거형 `guest_type`과 `artists.guest_type`, `artists.school_name`, CHECK `artists_guest_type_check`, `artists_school_name_check`를 더했다. 그 전에 계정 없이 있던 프로필(배포한 DB가 없어 개발·테스트 데이터뿐이다)은 학교 밖 `EXTERNAL`로 채웠다.
 
 > **2027-01-02 공개 조건(R58, #167):** 마이그레이션 0016이 공개 조건 CHECK를 `shows_status_publish_requirements_check`로 바꿨다. 작성 중이 아닌 공연은 시작·종료 예정 시각, 공연장 이름, 공연 소개, 안내, 유의사항이 모두 있어야 한다. 바꾸기 전에 공개 조건을 채우지 않은 채 공개된 공연(배포한 DB가 없어 개발·테스트 데이터뿐이다)에 종료 예정 시각은 시작 두 시간 뒤, 글은 "공연 소개를 준비하고 있어요." 같은 안내 문구로 채웠다. 예매 준비(정원, 예매 오픈 시각)는 다른 테이블이라 CHECK에 넣지 않았다([ADR 0015](../adr/0015-publish-readiness-port.md)).
@@ -47,6 +49,7 @@
 | 동아리 | `artists` | 아티스트 | `Artist` | `id` |
 | 공연 | `shows` | 공연 | `Show` | `id` |
 | 공연 | `show_artists` | 공연 아티스트 | `ShowArtist` | `show_id`, `artist_id` |
+| 공연 | `show_photos` | 공연 대표 사진 | `ShowPhoto` | `id` |
 | 공연 | `cue_sheets` (정리 대상) | 큐시트 루트 | `CueSheet` | `show_id` |
 | 공연 | `segments` (정리 대상) | 무대(큐시트 항목) | `CueSheet` | `id` |
 | 공연 | `appearances` (정리 대상) | 출연 | `CueSheet` | `segment_id`, `artist_id` |
@@ -248,6 +251,7 @@ erDiagram
   clubs ||--o{ shows : "연다"
   shows ||--o{ show_artists : "공연 아티스트"
   artists ||--o{ show_artists : "배정"
+  shows ||--o{ show_photos : "공연 대표 사진(8장까지)"
   shows ||--|| cue_sheets : "큐시트 루트(정리 대상)"
   cue_sheets ||--o{ segments : "무대(정리 대상)"
   segments ||--o{ appearances : "출연(정리 대상)"
@@ -283,6 +287,13 @@ erDiagram
     uuid show_id PK, FK
     uuid club_id FK "공연을 연 동아리"
     uuid artist_id PK, FK
+    timestamptz created_at
+  }
+  show_photos {
+    uuid id PK "사진 ID"
+    uuid show_id FK
+    text object_key "S3 객체 키"
+    integer position "올린 순서, 공연 안에서 UNIQUE"
     timestamptz created_at
   }
   cue_sheets {
@@ -347,6 +358,7 @@ erDiagram
 | `shows` | CHECK(`accent_color ~ '^#[0-9A-F]{6}$'`) | — |
 | `shows` | CHECK(`poster_color ~ '^#[0-9A-F]{6}$'`) | R47 |
 | `show_artists` | 기본 키(`show_id`, `artist_id`). 외래 키 (`show_id`, `club_id`) → `shows`(`id`, `club_id`)와 (`artist_id`, `club_id`) → `artists`(`id`, `club_id`)(삭제 제한). 두 외래 키가 같은 `club_id`를 써서 그 공연을 연 동아리의 아티스트만 받는다 | R7, R50 |
+| `show_photos` | UNIQUE `show_photos_show_id_position_key`(`show_id`, `position`), CHECK `show_photos_position_check`(`position > 0`). 외래 키 `show_id` → `shows`. 8장 상한은 공연 행 잠금으로 지킨다 | R60 |
 | `cue_sheets` (정리 대상) | CHECK(`version >= 0`) | R14 |
 | `segments` (정리 대상) | UNIQUE(`show_id`, `position`) DEFERRABLE INITIALLY DEFERRED, CHECK(`position > 0`) | R11 |
 | `segments` (정리 대상) | 부분 UNIQUE(`show_id`) WHERE `status = 'LIVE'` | R12 |
@@ -372,7 +384,8 @@ erDiagram
 - 진행 이력의 `segment_id`와 `completed_segment_id`에는 외래 키를 두지 않는다. 정정으로 예정에 돌아간 무대는 지울 수 있고, 그 무대의 진행 이력은 남아야 한다(R18).
 - `sequence`는 공연마다 1부터 하나씩 는다. 진행 명령은 모두 큐시트 루트를 잠근 뒤 쓰므로 번호가 겹치거나 빠지지 않는다. 정정 요청에 담는 "요청자가 본 마지막 진행 이력"이 이 번호다(R20).
 - 인덱스: `show_artists(artist_id)`. 계정에 연결된 프로필의 공연 목록(`GET /studio/me`)과 R7의 외래 키 검사가 쓴다. `appearances(artist_id)`는 정리할 때까지 남는다.
-- `poster_key`, `artists.photo_key`, `accounts.photo_key`는 이미지 저장소의 객체 키다. 이미지를 바꿀 때마다 새 키를 쓰고, 이전 객체는 커밋한 뒤 지운다. 이미지 주소는 응답을 만들 때 서명한다(R46, [ADR 0009](../adr/0009-image-upload.md)).
+- `show_photos`는 공연 대표 사진이다(#178, D35). 팸플릿의 공연 소개 아래에 `position` 순으로 보이고, 포스터 자리에는 쓰지 않는다. 더하고 지울 때는 공연 행을 `FOR NO KEY UPDATE`로 잠근 뒤 장수를 세고(8장까지), 지금 가장 큰 `position` 다음 값으로 넣는다. 지워도 남은 사진의 `position`은 바꾸지 않는다(R60). 공연별 조회는 UNIQUE(`show_id`, `position`)의 인덱스를 쓴다.
+- `poster_key`, `show_photos.object_key`, `artists.photo_key`, `accounts.photo_key`는 이미지 저장소의 객체 키다. 이미지를 바꿀 때마다 새 키를 쓰고, 이전 객체는 커밋한 뒤 지운다. 이미지 주소는 응답을 만들 때 서명한다(R46, [ADR 0009](../adr/0009-image-upload.md)).
 - `poster_color`는 포스터를 올릴 때 서버가 고른 색이다. 포스터를 지우면 함께 비우고, 자동이던 `accent_color`도 비운다. `accent_color`가 비었거나 이 값과 같으면 포인트 컬러를 자동으로 둔 것으로 보고, 새 포스터를 올릴 때 새 포스터 색으로 바꾼다(R47).
 
 ### 진행 이력의 종류(정리 대상)
@@ -637,6 +650,7 @@ erDiagram
 | R58 | CHECK `shows_status_publish_requirements_check`. 공연 값만 막는다 | `shows` |
 | R50 | 기본 키(`show_id`, `artist_id`), 같은 `club_id`를 쓰는 두 복합 외래 키 | `show_artists` |
 | R59 | CHECK `artists_guest_type_check`, `artists_school_name_check` | `artists` |
+| R60 | UNIQUE(`show_id`, `position`), CHECK(`position > 0`). 8장 상한은 공연 행 잠금 | `show_photos` |
 | R51 (계획, #155) | CHECK(학교가 없으면 학과와 학번도 없다) | `accounts` |
 | R54 | 외래 키 (`previous_application_id`, `account_id`) → `club_applications`(`id`, `account_id`) | `club_applications` |
 | R57 | 열거형 `club_genre`, NOT NULL | `club_applications`, `clubs` |
@@ -726,6 +740,7 @@ erDiagram
 | --- | --- | --- |
 | `shows` | 복사한다 | 새 식별자와 주소, `DRAFT`. `starts_at`, `ends_at`, `published_at`은 비운다 |
 | `show_artists` | 복사한다 | 같은 아티스트와 순서 |
+| `show_photos` | 복사하지 않는다 | 지난 공연의 사진 |
 | `inventories`, `ticket_allocations` | 복사한다 | 정원과 배정량만. `valid_count`는 0, `booking_opens_at`은 비운다 |
 | `invite_quotas` | 복사한다 | 그대로 |
 | `show_participants` | 복사하지 않는다 | 복제한 대표가 공연 대표를 정한다(UC-04) |

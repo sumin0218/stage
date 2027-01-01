@@ -2,9 +2,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError } from '../common/app-error.js';
 import { maxImageBytes } from './image.js';
 
-// The routes that take an image body: PUT …/poster and PUT …/photo (docs/architecture/api.md, 이미지).
+// The routes that take an image body: PUT …/poster, PUT …/photo, and POST …/photos, which adds a show
+// photo (docs/architecture/api.md, 이미지).
 export function isImageRoute(method: string, url: string | undefined): boolean {
-  return method === 'PUT' && url !== undefined && /^\/studio\/.+\/(poster|photo)$/.test(url);
+  if (url === undefined) return false;
+  if (method === 'PUT') return /^\/studio\/.+\/(poster|photo)$/.test(url);
+  return method === 'POST' && url === '/studio/shows/:showId/photos';
 }
 
 const bearer = /^Bearer[ \t]+\S+[ \t]*$/i;

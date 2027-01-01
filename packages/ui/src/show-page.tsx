@@ -23,6 +23,8 @@ export interface ShowPageData {
   venueGuide: string | null;
   description: string | null;
   notice: string | null;
+  // The show photos in the order they were added (D35). Never drawn in the poster's place.
+  photoUrls?: string[];
   performers: { artistId: string; name: string; photoUrl: string | null; bio: string | null }[];
 }
 
@@ -89,6 +91,17 @@ export function ShowPageView({ page, formatTime, tools }: {
             <section className="page-section" aria-labelledby="show-page-description">
               <h2 id="show-page-description" className="section-title">공연 소개</h2>
               <p className="page-text">{page.description}</p>
+            </section>
+          )}
+          {/* Under the description, in the order they were added; none, and the section is not there (D35). */}
+          {page.photoUrls && page.photoUrls.length > 0 && (
+            <section className="page-section program-photos" aria-labelledby="show-page-photos">
+              <h2 id="show-page-photos" className="section-title">공연 대표 사진</h2>
+              <div>
+                {page.photoUrls.map((url, index) => (
+                  <img key={url} src={url} alt={`공연 사진 ${index + 1}`} loading="lazy" />
+                ))}
+              </div>
             </section>
           )}
 

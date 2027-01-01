@@ -175,6 +175,68 @@ export async function deletePoster(showId: string): Promise<FormState> {
   }
 }
 
+// One show photo (S125, R60): the lead or an officer adds it after the others. The screen sends the
+// photos chosen at once one by one, so each request stays under the upload limit, and stops at the first
+// refusal. The API counts again under the show lock, so a ninth is refused even if two people add at once.
+export async function uploadShowPhoto(showId: string, form: FormData): Promise<FormState & { full?: boolean }> {
+  const token = await requireToken();
+  const file = form.get("photo");
+  if (!(file instanceof File) || file.size === 0) return { error: "올릴 사진을 골라 주세요." };
+  if (file.size > maxImageBytes) return { error: "사진은 한 장에 10MB까지 올릴 수 있습니다." };
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return { error: "JPG, PNG, WebP 사진만 올릴 수 있습니다." };
+  const result = await callApi<StudioShow>("POST", `${showPath(showId)}/photos`, { token, image: file });
+  if (result.ok) {
+    redraw(showId);
+    return { done: "사진을 더했습니다." };
+  }
+  leaveIfSignedOut(result);
+  switch (result.problem.code) {
+    case "SHOW_PHOTO_LIMIT_REACHED":
+      redraw(showId);
+      return { error: "공연 대표 사진은 8장까지 올릴 수 있습니다. 먼저 사진을 지워 주세요.", full: true };
+    case "IMAGE_TOO_LARGE":
+      return { error: "사진은 한 장에 10MB까지 올릴 수 있습니다." };
+    case "IMAGE_TYPE_UNSUPPORTED":
+      return { error: "JPG, PNG, WebP 사진만 올릴 수 있습니다." };
+    case "IMAGE_INVALID":
+      return { error: "사진을 읽을 수 없습니다. 다른 파일을 골라 주세요." };
+    case "INVALID_SHOW_STATUS":
+      redraw(showId);
+      return { error: "종료된 공연은 고칠 수 없습니다." };
+    case "FORBIDDEN":
+      redraw(showId);
+      return { error: "공연 대표와 임원진만 사진을 더할 수 있습니다." };
+    case "NOT_FOUND":
+      return { error: "공연을 찾을 수 없습니다." };
+    default:
+      return commonFailure(result, {}) ?? unexpected();
+  }
+}
+
+// Takes a show photo away (S125). A photo someone else took away already answers 200 as well, and the
+// page draws again without it.
+export async function deleteShowPhoto(showId: string, photoId: string): Promise<FormState> {
+  const token = await requireToken();
+  const result = await callApi<StudioShow>("DELETE", `${showPath(showId)}/photos/${encodeURIComponent(photoId)}`, { token });
+  if (result.ok) {
+    redraw(showId);
+    return { done: "사진을 지웠습니다." };
+  }
+  leaveIfSignedOut(result);
+  switch (result.problem.code) {
+    case "INVALID_SHOW_STATUS":
+      redraw(showId);
+      return { error: "종료된 공연은 고칠 수 없습니다." };
+    case "FORBIDDEN":
+      redraw(showId);
+      return { error: "공연 대표와 임원진만 사진을 지울 수 있습니다." };
+    case "NOT_FOUND":
+      return { error: "공연을 찾을 수 없습니다." };
+    default:
+      return commonFailure(result, {}) ?? unexpected();
+  }
+}
+
 // UC-07 step 3: the lead or an officer publishes a draft (R9). The API checks the state and the
 // conditions again, so a page drawn before someone else published or cleared a value is told why.
 export async function publishShow(showId: string): Promise<FormState> {

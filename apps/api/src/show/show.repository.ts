@@ -4,7 +4,7 @@ import { TransactionService } from '../database/transaction.service.js';
 import { showPublishFields } from './domain/publish.js';
 import type { SetlistRow } from './domain/show-page.js';
 import type { ShowPatch, TicketingModeName, UpdateGuard } from './domain/show-update.js';
-import { appearances, cueSheets, segments, shows, showStatus } from './show.schema.js';
+import { appearances, cueSheets, segments, showPhotos, shows, showStatus } from './show.schema.js';
 
 export type ShowStatus = (typeof showStatus.enumValues)[number];
 
@@ -58,6 +58,12 @@ const columns = {
   createdAt: shows.createdAt,
   updatedAt: shows.updatedAt,
 };
+
+export interface ShowPhotoRow {
+  photoId: string;
+  objectKey: string;
+  position: number;
+}
 
 export interface NewShow {
   slug: string;
@@ -192,6 +198,31 @@ export class ShowRepository {
       .where(eq(shows.id, showId))
       .for('no key update');
     return row;
+  }
+
+  // The show photos in the order they were added (R60).
+  async photos(showId: string): Promise<ShowPhotoRow[]> {
+    return this.transactions
+      .executor()
+      .select({ photoId: showPhotos.id, objectKey: showPhotos.objectKey, position: showPhotos.position })
+      .from(showPhotos)
+      .where(eq(showPhotos.showId, showId))
+      .orderBy(asc(showPhotos.position));
+  }
+
+  // Call after lock, with the position after the largest.
+  async addPhoto(showId: string, objectKey: string, position: number): Promise<void> {
+    await this.transactions.executor().insert(showPhotos).values({ showId, objectKey, position });
+  }
+
+  // Call after lock. Returns the key of the photo taken away, or nothing if the show has no such photo.
+  async removePhoto(showId: string, photoId: string): Promise<string | undefined> {
+    const [row] = await this.transactions
+      .executor()
+      .delete(showPhotos)
+      .where(and(eq(showPhotos.id, photoId), eq(showPhotos.showId, showId)))
+      .returning({ objectKey: showPhotos.objectKey });
+    return row?.objectKey;
   }
 
   // Call after lock.

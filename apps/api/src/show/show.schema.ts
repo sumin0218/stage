@@ -98,6 +98,26 @@ export const showArtists = pgTable(
   ],
 );
 
+// The show photos of the pamphlet (D35, R60): at most eight a show, shown by position, the order they
+// were added in. The cap is kept under the show row lock; a photo taken away leaves the others' positions
+// as they are, and the next one goes after the largest. The unique position catches a writer that skipped
+// the lock.
+export const showPhotos = pgTable(
+  'show_photos',
+  {
+    id: id(),
+    showId: uuid().notNull(),
+    objectKey: text().notNull(),
+    position: integer().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: 'show_photos_show_id_fkey', columns: [t.showId], foreignColumns: [shows.id] }),
+    unique('show_photos_show_id_position_key').on(t.showId, t.position),
+    check('show_photos_position_check', sql`${t.position} > 0`),
+  ],
+);
+
 // Cue sheet root: one row per show, locked by cue sheet saves, live commands and show end.
 export const cueSheets = pgTable(
   'cue_sheets',

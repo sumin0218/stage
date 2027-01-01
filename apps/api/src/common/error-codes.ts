@@ -49,6 +49,7 @@ export const errorCatalog = {
   IMAGE_TOO_LARGE: { status: 413, title: '이미지는 10MB까지 올릴 수 있습니다.' },
   IMAGE_TYPE_UNSUPPORTED: { status: 415, title: 'JPG, PNG, WebP 이미지만 올릴 수 있습니다.' },
   IMAGE_INVALID: { status: 422, title: '이미지를 읽을 수 없습니다.' },
+  SHOW_PHOTO_LIMIT_REACHED: { status: 422, title: '공연 대표 사진은 8장까지 올릴 수 있습니다.' },
 
   // 실시간 진행
   NOT_NEXT_SEGMENT: { status: 409, title: '다음 무대만 시작하거나 생략할 수 있습니다.' },

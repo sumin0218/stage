@@ -8,10 +8,11 @@ import { ImageUploads } from '../storage/image-uploads.js';
 import { accentAfterPoster, accentAfterPosterRemoved, posterColorOf } from './domain/poster-color.js';
 import { publishRefusal, readiness, type BookingReadiness, type Readiness } from './domain/publish.js';
 import { showPhase } from './domain/show-phase.js';
+import { hasPhotoRoom, nextPhotoPosition } from './domain/show-photos.js';
 import { refusal, updateGuard, type ShowPatch } from './domain/show-update.js';
 import { BookingReadinessPort } from './booking-readiness.port.js';
 import { ShowAccessService } from './show-access.service.js';
-import { ShowRepository, type NewShow, type ShowRow } from './show.repository.js';
+import { ShowRepository, type NewShow, type ShowPhotoRow, type ShowRow } from './show.repository.js';
 
 // UC-04: making a show and changing its info. UC-07: publishing it. Show roles and the club role in the show's club are
 // read from the database on every request through the auth facade; a role in another show or club
@@ -114,11 +115,11 @@ export class ShowService {
   // image is read and again under the row lock. The poster color is picked from the new poster and
   // becomes the accent if the accent was automatic (R46, R47, docs/architecture/api.md 이미지).
   async setPoster(showId: string, accountId: string, upload: Buffer): Promise<ShowRow> {
-    await this.transactions.run(() => this.posterTarget(showId, accountId, false));
+    await this.transactions.run(() => this.imageTarget(showId, accountId, false));
     const image = await prepareImage(upload, 'poster');
     const posterColor = posterColorOf(await samplePixels(image));
     return this.uploads.store(`shows/${showId}/poster`, image, async (posterKey) => {
-      const show = await this.posterTarget(showId, accountId, true);
+      const show = await this.imageTarget(showId, accountId, true);
       const accentColor = accentAfterPoster(show.accentColor, show.posterColor, posterColor);
       const result = await this.shows.setPoster(showId, { posterKey, posterColor, accentColor });
       return { result, replacedKey: show.posterKey };
@@ -128,7 +129,7 @@ export class ShowService {
   // LEAD or OFFICER. Without a poster there is nothing to remove, and the show comes back as it is.
   removePoster(showId: string, accountId: string): Promise<ShowRow> {
     return this.transactions.run(async () => {
-      const show = await this.posterTarget(showId, accountId, true);
+      const show = await this.imageTarget(showId, accountId, true);
       if (show.posterKey === null && show.posterColor === null) return show;
       const accentColor = accentAfterPosterRemoved(show.accentColor, show.posterColor);
       const updated = await this.shows.setPoster(showId, { posterKey: null, posterColor: null, accentColor });
@@ -137,9 +138,44 @@ export class ShowService {
     });
   }
 
-  // The show whose poster changes: it exists (404), the account is its lead or an officer of its club
-  // (403), and it has not ended by this server's clock (409, decision 16).
-  private async posterTarget(showId: string, accountId: string, lock: boolean): Promise<ShowRow> {
+  // LEAD or OFFICER, like the poster. The photos are counted before the image is read, so a ninth is
+  // refused without decoding it, and again under the show row lock, so two uploads to a show with seven
+  // leave eight (R60). The new photo goes after the largest position.
+  async addPhoto(showId: string, accountId: string, upload: Buffer): Promise<ShowRow> {
+    await this.transactions.run(async () => this.photoRoom(await this.imageTarget(showId, accountId, false)));
+    const image = await prepareImage(upload, 'photo');
+    return this.uploads.store(`shows/${showId}/photos`, image, async (objectKey) => {
+      const show = await this.imageTarget(showId, accountId, true);
+      const photos = await this.photoRoom(show);
+      await this.shows.addPhoto(showId, objectKey, nextPhotoPosition(photos.map((photo) => photo.position)));
+      return { result: show, replacedKey: null };
+    });
+  }
+
+  // LEAD or OFFICER. A photo the show does not have, one taken away already included, changes nothing.
+  removePhoto(showId: string, accountId: string, photoId: string): Promise<ShowRow> {
+    return this.transactions.run(async () => {
+      const show = await this.imageTarget(showId, accountId, true);
+      const objectKey = await this.shows.removePhoto(showId, photoId);
+      if (objectKey) this.uploads.discardAfterCommit(objectKey);
+      return show;
+    });
+  }
+
+  // The show photos as a response gives them, read after the change that made the response.
+  photos(showId: string): Promise<ShowPhotoRow[]> {
+    return this.transactions.run(() => this.shows.photos(showId));
+  }
+
+  private async photoRoom(show: ShowRow): Promise<ShowPhotoRow[]> {
+    const photos = await this.shows.photos(show.showId);
+    if (!hasPhotoRoom(photos.length)) throw new AppError('SHOW_PHOTO_LIMIT_REACHED');
+    return photos;
+  }
+
+  // The show whose poster or photos change: it exists (404), the account is its lead or an officer of its
+  // club (403), and it has not ended by this server's clock (409, decision 16).
+  private async imageTarget(showId: string, accountId: string, lock: boolean): Promise<ShowRow> {
     const show = lock ? await this.shows.lock(showId) : await this.shows.find(showId);
     if (!show) throw new AppError('NOT_FOUND');
     await this.access.require(show, accountId, ['LEAD', 'OFFICER']);

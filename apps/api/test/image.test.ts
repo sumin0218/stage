@@ -186,19 +186,20 @@ async function appWithoutDatabase(t: TestContext) {
 test('image bodies: 401 without a session token and 413 when too large, before the body is read', async (t) => {
   const app = await appWithoutDatabase(t);
   const png = await solid(8, 8, '#f00').png().toBuffer();
-  const routes = [
-    `/studio/shows/${uuidv7()}/poster`,
-    '/studio/me/photo',
-    `/studio/clubs/${uuidv7()}/artists/${uuidv7()}/photo`,
-    `/studio/me/artists/${uuidv7()}/photo`,
+  const routes: ['PUT' | 'POST', string][] = [
+    ['PUT', `/studio/shows/${uuidv7()}/poster`],
+    ['POST', `/studio/shows/${uuidv7()}/photos`],
+    ['PUT', '/studio/me/photo'],
+    ['PUT', `/studio/clubs/${uuidv7()}/artists/${uuidv7()}/photo`],
+    ['PUT', `/studio/me/artists/${uuidv7()}/photo`],
   ];
-  for (const url of routes) {
-    const anonymous = await app.inject({ method: 'PUT', url, headers: { 'content-type': 'image/png' }, payload: png });
+  for (const [method, url] of routes) {
+    const anonymous = await app.inject({ method, url, headers: { 'content-type': 'image/png' }, payload: png });
     assert.equal(anonymous.statusCode, 401, url);
     assert.equal(anonymous.json().code, 'UNAUTHENTICATED');
 
     const large = await app.inject({
-      method: 'PUT',
+      method,
       url,
       headers: { 'content-type': 'image/jpeg', authorization: 'Bearer not-checked-yet' },
       payload: Buffer.alloc(maxImageBytes + 1),

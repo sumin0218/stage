@@ -340,6 +340,8 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     'saveCueSheet',
     'putShowPoster',
     'deleteShowPoster',
+    'addShowPhoto',
+    'deleteShowPhoto',
     'listShowArtists',
     'assignShowArtist',
     'removeShowArtist',
@@ -380,7 +382,7 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
       },
     };
     const poster = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#c0392b' } }).jpeg().toBuffer();
-    const images: Record<string, Buffer> = { putShowPoster: poster };
+    const images: Record<string, Buffer> = { putShowPoster: poster, addShowPhoto: poster };
     const send = (method: Method, url: string, who: Staff, operationId: string) => {
       const image = images[operationId];
       if (!image) return call(method, url, who, bodies[operationId]);

@@ -21,6 +21,7 @@ import {
   type StoredSegment,
 } from '../src/show/domain/cue-sheet.js';
 import { scheduleIsValid, showPhase } from '../src/show/domain/show-phase.js';
+import { hasPhotoRoom, maxShowPhotos, nextPhotoPosition } from '../src/show/domain/show-photos.js';
 import { byPerformerName } from '../src/show/domain/show-artists.js';
 import { bookingInfo, lineupProfiles, pageSetlist, plannedStarts } from '../src/show/domain/show-page.js';
 import { missingBooking, publishRefusal, readiness, type PublishValues } from '../src/show/domain/publish.js';
@@ -227,6 +228,16 @@ const ready: PublishValues = {
   notice: '음식물 반입 금지',
 };
 const booked = { capacity: 120, bookingOpensAt: new Date('2027-02-20T03:00:00Z') };
+
+test('R60: a show takes photos up to eight; a new one goes after the largest position, gaps left as they are', () => {
+  assert.equal(maxShowPhotos, 8);
+  assert.deepEqual([0, 7, 8, 9].map(hasPhotoRoom), [true, true, false, false]);
+  assert.equal(nextPhotoPosition([]), 1);
+  assert.equal(nextPhotoPosition([1, 2, 3]), 4);
+  // The third was taken away: the next is still last, and no position is reused.
+  assert.equal(nextPhotoPosition([1, 2, 4, 5]), 6);
+  assert.equal(nextPhotoPosition([9, 3]), 10);
+});
 
 test('R58: a draft is published with the schedule, venue, description, guide and notice, and a free show with its booking', () => {
   const missing = (...missingFields: string[]) => ({ code: 'PUBLISH_REQUIREMENTS_MISSING', missingFields });

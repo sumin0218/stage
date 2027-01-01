@@ -20,6 +20,7 @@ import {
   liveLogs,
   segments,
   showParticipants,
+  showPhotos,
   shows,
   ticketAllocations,
   tickets,
@@ -448,6 +449,25 @@ describe('show and live progress', () => {
       );
       // The booking is another table, so the check does not see it: the lock order and the services keep it.
       await tx.update(inventories).set({ capacity: 0, bookingOpensAt: null }).where(eq(inventories.showId, showId));
+    }));
+
+  test('a show photo position is one per show and above zero; another show may use it (R60)', () =>
+    inRollback(async (tx) => {
+      const { showId } = await seedShow(tx, 'photos');
+      const other = await seedShow(tx, 'photos-other');
+      await tx.insert(showPhotos).values({ showId, objectKey: `shows/${showId}/photos/a.jpg`, position: 1 });
+      await rejects(tx, 'show_photos_show_id_position_key', (sp) =>
+        sp.insert(showPhotos).values({ showId, objectKey: `shows/${showId}/photos/b.jpg`, position: 1 }),
+      );
+      for (const position of [0, -1]) {
+        await rejects(tx, 'show_photos_position_check', (sp) =>
+          sp.insert(showPhotos).values({ showId, objectKey: `shows/${showId}/photos/c.jpg`, position }),
+        );
+      }
+      await rejects(tx, 'show_photos_show_id_fkey', (sp) =>
+        sp.insert(showPhotos).values({ showId: randomUUID(), objectKey: 'shows/none/photos/d.jpg', position: 1 }),
+      );
+      await tx.insert(showPhotos).values({ showId: other.showId, objectKey: `shows/${other.showId}/photos/a.jpg`, position: 1 });
     }));
 
   test('segment positions are unique at commit and one segment is live (R11, R12)', () =>

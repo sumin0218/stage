@@ -25,6 +25,7 @@ import {
   segments,
   showArtists,
   showParticipants,
+  showPhotos,
   shows,
   ticketAllocations,
 } from '../../src/database/schema.js';
@@ -91,6 +92,7 @@ async function removeMade() {
       await db().delete(cueSheets).where(inArray(cueSheets.showId, showIds));
       await db().delete(ticketAllocations).where(inArray(ticketAllocations.showId, showIds));
       await db().delete(inventories).where(inArray(inventories.showId, showIds));
+      await db().delete(showPhotos).where(inArray(showPhotos.showId, showIds));
     }
     await db().delete(showArtists).where(inArray(showArtists.clubId, clubIds));
     await db().delete(showParticipants).where(inArray(showParticipants.clubId, clubIds));
@@ -330,6 +332,167 @@ test('R46: uploads at the same time leave one poster, and the object the row poi
   assert.equal(accentColor, posterColor);
   const last = responses.map((response) => response.json() as StudioShow).find((show) => show.posterUrl === imageAddress(posterKey!));
   assert.ok(last);
+});
+
+interface ShowPhoto {
+  photoId: string;
+  url: string | null;
+}
+
+interface PhotoShow extends StudioShow {
+  photos: ShowPhoto[];
+}
+
+const photosUrl = (showId: string) => `/studio/shows/${showId}/photos`;
+const photoUrl = (showId: string, photoId: string) => `${photosUrl(showId)}/${photoId}`;
+
+function addPhoto(showId: string, who: Staff, image: Buffer, type = 'image/jpeg') {
+  return app.inject({
+    method: 'POST',
+    url: photosUrl(showId),
+    payload: image,
+    headers: { authorization: `Bearer ${who.token}`, 'content-type': type },
+  });
+}
+
+async function photoRows(showId: string) {
+  return db()
+    .select({ photoId: showPhotos.id, objectKey: showPhotos.objectKey, position: showPhotos.position })
+    .from(showPhotos)
+    .where(eq(showPhotos.showId, showId))
+    .orderBy(showPhotos.position);
+}
+
+const colors = ['#c0392b', '#1f4fd1', '#f1c40f', '#8e44ad', '#2e8b57', '#e67e22', '#16a085', '#d35400', '#7f8c8d'];
+
+test('UC-07: show photos go up to eight in the order they were added, on the studio show and the show page (R60, D35)', async (t) => {
+  t.after(removeMade);
+  const { clubId, clubSlug, president, officer } = await club();
+  const { showId, slug } = await createShow(clubId, president);
+  const prefix = `shows/${showId}/photos/`;
+
+  // None yet: empty arrays, not a missing field.
+  assert.deepEqual(ok<PhotoShow>(await call('GET', `/studio/shows/${showId}`, officer)).photos, []);
+  assert.deepEqual(ok<{ photoUrls: string[] }>(await call('GET', `/studio/shows/${showId}/preview`, officer)).photoUrls, []);
+
+  // Eight, from the lead and an officer. Each answer ends with the photo just added.
+  const added: string[] = [];
+  for (const [i, color] of colors.slice(0, 8).entries()) {
+    // The first is larger than a photo is kept; the fourth goes up as PNG.
+    const image = i === 0 ? await picture(color, 3000, 2000) : i === 3 ? await sharp(await picture(color)).png().toBuffer() : await picture(color);
+    const show = ok<PhotoShow>(await addPhoto(showId, i % 2 ? officer : president, image, i === 3 ? 'image/png' : 'image/jpeg'), 201);
+    assert.equal(show.photos.length, i + 1);
+    const last = show.photos.at(-1)!;
+    const keys = storage.under(prefix);
+    const key = keys.find((candidate) => imageAddress(candidate) === last.url);
+    assert.ok(key, 'the new photo is signed from its stored object');
+    assert.match(key, new RegExp(`^${prefix}[0-9a-f-]{36}\\.jpg$`));
+    added.push(last.photoId);
+  }
+  assert.deepEqual((await photoRows(showId)).map((row) => row.photoId), added);
+  assert.deepEqual((await photoRows(showId)).map((row) => row.position), [1, 2, 3, 4, 5, 6, 7, 8]);
+  // A photo is kept at the photo size (1200px), not the poster's.
+  const stored = storage.objects.get((await photoRows(showId))[0]!.objectKey)!;
+  assert.deepEqual([stored.width, stored.height], [1200, 800]);
+  const big = ok<PhotoShow>(await call('GET', `/studio/shows/${showId}`, president));
+  assert.deepEqual(big.photos.map((photo) => photo.photoId), added);
+  // Photos are never the poster (D35).
+  assert.equal(big.posterUrl, null);
+
+  // A ninth is refused before it is decoded, and nothing is stored.
+  const full = await addPhoto(showId, president, await picture(colors[8]!));
+  expectProblem(full, 422, 'SHOW_PHOTO_LIMIT_REACHED');
+  assert.equal(storage.under(prefix).length, 8);
+
+  // Taking the third away leaves the others' order; its object goes after the commit.
+  const third = (await photoRows(showId))[2]!;
+  const remaining = ok<PhotoShow>(await call('DELETE', photoUrl(showId, third.photoId), officer));
+  assert.deepEqual(remaining.photos.map((photo) => photo.photoId), added.filter((id) => id !== third.photoId));
+  assert.ok(!storage.objects.has(third.objectKey));
+  assert.deepEqual((await photoRows(showId)).map((row) => row.position), [1, 2, 4, 5, 6, 7, 8]);
+  // The next goes last, after the largest position.
+  const refilled = ok<PhotoShow>(await addPhoto(showId, president, await picture(colors[8]!)), 201);
+  assert.equal(refilled.photos.length, 8);
+  assert.deepEqual((await photoRows(showId)).map((row) => row.position), [1, 2, 4, 5, 6, 7, 8, 9]);
+  // A photo taken away already, or one this show never had, changes nothing. A value that is no id is 400.
+  assert.deepEqual(ok<PhotoShow>(await call('DELETE', photoUrl(showId, third.photoId), officer)).photos, refilled.photos);
+  assert.deepEqual(ok<PhotoShow>(await call('DELETE', photoUrl(showId, uuidv7()), officer)).photos, refilled.photos);
+  expectProblem(await call('DELETE', photoUrl(showId, 'not-an-id'), officer), 400, 'VALIDATION_FAILED');
+
+  // The show page gives the same addresses in the same order, and not as the poster. Publishing does
+  // not need photos (R58), and a published show still takes changes before its end.
+  ok(await publish(showId, president));
+  const urls = refilled.photos.map((photo) => photo.url);
+  const page = ok<{ posterUrl: string | null; photoUrls: string[] }>(
+    await app.inject({ method: 'GET', url: `/public/clubs/${clubSlug}/shows/${slug}` }),
+  );
+  assert.deepEqual(page.photoUrls, urls);
+  assert.equal(page.posterUrl, null);
+  const first = refilled.photos[0]!;
+  ok(await call('DELETE', photoUrl(showId, first.photoId), president));
+  const fewer = ok<{ photoUrls: string[] }>(await app.inject({ method: 'GET', url: `/public/clubs/${clubSlug}/shows/${slug}` }));
+  assert.deepEqual(fewer.photoUrls, urls.slice(1));
+  assert.deepEqual([...storage.under(prefix)].sort(), (await photoRows(showId)).map((row) => row.objectKey).sort());
+});
+
+test('UC-07: a refused show photo stores nothing; an ended show keeps its photos (decision 16)', async (t) => {
+  t.after(removeMade);
+  const { clubId, president, member } = await club();
+  const other = await club();
+  const { showId } = await createShow(clubId, president);
+  const prefix = `shows/${showId}/photos/`;
+  const jpeg = await picture('#c0392b');
+
+  // A member without a show role, the president of another club, and a show that does not exist.
+  expectProblem(await addPhoto(showId, member, jpeg), 403, 'FORBIDDEN');
+  expectProblem(await addPhoto(showId, other.president, jpeg), 403, 'FORBIDDEN');
+  expectProblem(await call('DELETE', photoUrl(showId, uuidv7()), member), 403, 'FORBIDDEN');
+  expectProblem(await addPhoto(uuidv7(), president, jpeg), 404, 'NOT_FOUND');
+  expectProblem(await call('DELETE', photoUrl(uuidv7(), uuidv7()), president), 404, 'NOT_FOUND');
+  // No session: refused before the body is read.
+  const anonymous = await app.inject({ method: 'POST', url: photosUrl(showId), payload: jpeg, headers: { 'content-type': 'image/jpeg' } });
+  expectProblem(anonymous, 401, 'UNAUTHENTICATED');
+  // Not an image this server takes, a broken one, no body, a JSON body.
+  const gif = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#f00' } }).gif().toBuffer();
+  expectProblem(await addPhoto(showId, president, gif, 'image/gif'), 415, 'IMAGE_TYPE_UNSUPPORTED');
+  expectProblem(await addPhoto(showId, president, jpeg.subarray(0, 200)), 422, 'IMAGE_INVALID');
+  expectProblem(await addPhoto(showId, president, Buffer.alloc(0)), 400, 'VALIDATION_FAILED');
+  expectProblem(await call('POST', photosUrl(showId), president, {}), 400, 'VALIDATION_FAILED');
+  // The store cannot be reached.
+  storage.failPuts = true;
+  expectProblem(await addPhoto(showId, president, jpeg), 503, 'SERVICE_UNAVAILABLE');
+  storage.failPuts = false;
+  assert.deepEqual(storage.under(prefix), []);
+  assert.deepEqual(await photoRows(showId), []);
+
+  // A show that has ended by its schedule neither takes nor gives up a photo.
+  const kept = ok<PhotoShow>(await addPhoto(showId, president, jpeg), 201).photos[0]!;
+  ok(await publish(showId, president));
+  await db().update(shows).set({ startsAt: sql`now() - interval '3 hours'`, endsAt: sql`now() - interval '1 hour'` }).where(eq(shows.id, showId));
+  const ended = expectProblem(await addPhoto(showId, president, jpeg), 409, 'INVALID_SHOW_STATUS');
+  assert.deepEqual([ended.showStatus, ended.showPhase], ['PUBLISHED', 'ENDED']);
+  expectProblem(await call('DELETE', photoUrl(showId, kept.photoId), president), 409, 'INVALID_SHOW_STATUS');
+  assert.deepEqual((await photoRows(showId)).map((row) => row.photoId), [kept.photoId]);
+  assert.equal(storage.under(prefix).length, 1);
+});
+
+test('R60: two uploads to a show with seven photos leave eight, and the refused object is gone', async (t) => {
+  t.after(removeMade);
+  const { clubId, president, officer } = await club();
+  const { showId } = await createShow(clubId, president);
+  const prefix = `shows/${showId}/photos/`;
+  for (const color of colors.slice(0, 7)) ok(await addPhoto(showId, president, await picture(color)), 201);
+
+  const images = await Promise.all([colors[7]!, colors[8]!].map((color) => picture(color)));
+  const responses = await Promise.all([addPhoto(showId, president, images[0]!), addPhoto(showId, officer, images[1]!)]);
+  const statuses = responses.map((response) => response.statusCode).sort();
+  assert.deepEqual(statuses, [201, 422], responses.map((response) => response.body).join('\n'));
+  expectProblem(responses.find((response) => response.statusCode === 422)!, 422, 'SHOW_PHOTO_LIMIT_REACHED');
+
+  const rows = await photoRows(showId);
+  assert.deepEqual(rows.map((row) => row.position), [1, 2, 3, 4, 5, 6, 7, 8]);
+  // Only the objects the rows point at are left.
+  assert.deepEqual([...storage.under(prefix)].sort(), rows.map((row) => row.objectKey).sort());
 });
 
 test('a save that fails deletes the object it put; an upload never runs inside a transaction', async () => {

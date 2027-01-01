@@ -167,6 +167,26 @@ export class ShowStudioController {
     return this.respond(await this.shows.removePoster(showId, account.accountId));
   }
 
+  // A show photo: the body is the image file itself, one photo a request (R60).
+  @Post('shows/:showId/photos')
+  @HttpCode(201)
+  async addShowPhoto(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('showId', uuid) showId: string,
+    @Body() body: unknown,
+  ) {
+    return this.respond(await this.shows.addPhoto(showId, account.accountId, uploadedImage(body)));
+  }
+
+  @Delete('shows/:showId/photos/:photoId')
+  async deleteShowPhoto(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('showId', uuid) showId: string,
+    @Param('photoId', uuid) photoId: string,
+  ) {
+    return this.respond(await this.shows.removePhoto(showId, account.accountId, photoId));
+  }
+
   @Get('shows/:showId/preview')
   async previewShowPage(@CurrentAccount() account: SignedInAccount, @Param('showId', uuid) showId: string) {
     const page = await this.pages.preview(showId, account.accountId);
@@ -180,7 +200,13 @@ export class ShowStudioController {
   }
 
   private async respond(show: ShowRow) {
-    return showResponse(show, await this.storage.urlOf(show.posterKey), await this.shows.readiness(show));
+    const photos = await Promise.all(
+      (await this.shows.photos(show.showId)).map(async ({ photoId, objectKey }) => ({
+        photoId,
+        url: await this.storage.urlOf(objectKey),
+      })),
+    );
+    return showResponse(show, await this.storage.urlOf(show.posterKey), photos, await this.shows.readiness(show));
   }
 }
 
@@ -253,9 +279,15 @@ export class CueSheetStudioController {
   }
 }
 
-// StudioShow, field by field. posterUrl is the signed address of poster_key. The phase is read with this
-// server's clock as the response is made (R49), and the readiness from the show and its booking (D41).
-function showResponse(show: ShowRow, posterUrl: string | null, readiness: Readiness) {
+// StudioShow, field by field. posterUrl is the signed address of poster_key, and photos the show photos
+// in order (R60). The phase is read with this server's clock as the response is made (R49), and the
+// readiness from the show and its booking (D41).
+function showResponse(
+  show: ShowRow,
+  posterUrl: string | null,
+  photos: { photoId: string; url: string | null }[],
+  readiness: Readiness,
+) {
   return {
     showId: show.showId,
     clubId: show.clubId,
@@ -271,6 +303,7 @@ function showResponse(show: ShowRow, posterUrl: string | null, readiness: Readin
     venueGuide: show.venueGuide,
     posterUrl,
     posterColor: show.posterColor,
+    photos,
     theme: show.theme,
     accentColor: show.accentColor,
     description: show.description,

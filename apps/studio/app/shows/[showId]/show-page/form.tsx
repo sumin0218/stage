@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useActionState, useId, useState, useTransition, type ReactNode } from "react";
+import type { StudioShow } from "../../../../lib/api";
 import type { FormState } from "../../../../lib/messages";
 import { Icon } from "../../../ui/icons";
-import { deletePoster, saveShowPage, uploadPoster, type PageFormState } from "../actions";
+import { deletePoster, deleteShowPhoto, saveShowPage, uploadPoster, uploadShowPhoto, type PageFormState } from "../actions";
 
 type Values = Record<"name" | "startsAt" | "endsAt" | "venueName" | "venueLocation" | "description" | "venueGuide" | "notice", string>;
 
@@ -73,23 +74,78 @@ function Poster({ posterUrl, readOnly, formId, state, pending, onRemove }: {
   );
 }
 
-// Something drawn from the mockup that is not built yet: pressing it says so (#134, #178).
-function NotYet({ message, children, className }: { message: string; children: ReactNode; className: string }) {
-  const [said, setSaid] = useState(false);
+const maxPhotos = 8;
+
+// What adding the chosen photos came to: how many went up, and why the rest did not.
+function addedNote(added: number, left: number, last: FormState & { full?: boolean }): FormState {
+  const skipped = left > 0 ? ` 8장까지라 ${left}장은 올리지 않았습니다.` : "";
+  if (!last.error) return { done: `사진 ${added}장을 더했습니다.${skipped}` };
+  if (added === 0) return { error: last.error };
+  return { error: `사진 ${added}장을 더한 뒤 멈췄습니다. ${last.full ? "공연 대표 사진은 8장까지입니다." : last.error}` };
+}
+
+// The show photos (D35, R60): up to eight, shown in the pamphlet under the description in the order
+// they were added. Several may be chosen at once; they go up one request each, up to the room left.
+// Taking one away is one press, as in the mockup, and the rest keep their order.
+function Photos({ showId, photos, readOnly }: { showId: string; photos: StudioShow["photos"]; readOnly: boolean }) {
+  const [state, setState] = useState<FormState>({});
+  const [pending, start] = useTransition();
+  const full = photos.length >= maxPhotos;
+  const add = (files: File[]) => start(async () => {
+    const chosen = files.slice(0, maxPhotos - photos.length);
+    let added = 0;
+    let last: FormState & { full?: boolean } = {};
+    for (const file of chosen) {
+      const form = new FormData();
+      form.set("photo", file);
+      last = await uploadShowPhoto(showId, form);
+      if (last.error) break;
+      added += 1;
+    }
+    setState(addedNote(added, files.length - chosen.length, last));
+  });
+  const remove = (photoId: string) => start(async () => setState(await deleteShowPhoto(showId, photoId)));
   return (
-    <>
-      <button type="button" className={className} aria-disabled="true" onClick={() => setSaid(true)}>{children}</button>
-      {said && <p role="status" className="s-hint" style={{ gridColumn: "1 / -1" }}>{message}</p>}
-    </>
+    <div className="s-photos" aria-busy={pending || undefined}>
+      <p>공연 대표 사진 <b>{photos.length}</b>/{maxPhotos} · 올린 순서대로 팸플릿에 보입니다.</p>
+      <div className="s-photo-grid">
+        {photos.map((photo, index) => (
+          <figure key={photo.photoId}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs from the API */}
+            {photo.url ? <img src={photo.url} alt={`공연 사진 ${index + 1}`} /> : <span className="s-no-photo">사진 {index + 1}</span>}
+            {!readOnly && (
+              <button type="button" aria-label={`공연 사진 ${index + 1} 삭제`} disabled={pending} onClick={() => remove(photo.photoId)}>
+                <Icon name="x" size={14} stroke={1.9} />
+              </button>
+            )}
+          </figure>
+        ))}
+        {!readOnly && !full && (
+          <label className="s-add-photo" aria-disabled={pending || undefined}>
+            <Icon name="plus" size={20} stroke={1.9} /><span>{pending ? "올리는 중…" : "사진 추가"}</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={pending} aria-label="공연 대표 사진 추가"
+              onChange={(event) => {
+                const files = [...(event.currentTarget.files ?? [])];
+                event.currentTarget.value = "";
+                if (files.length) add(files);
+              }} />
+          </label>
+        )}
+      </div>
+      {!readOnly && full && !state.error && !state.done && <p className="s-hint">8장을 모두 올렸습니다. 다른 사진을 올리려면 먼저 사진을 지워 주세요.</p>}
+      {state.error && <p role="alert" className="s-hint" data-tone="error">{state.error}</p>}
+      {state.done && !pending && <p role="status" className="s-hint" data-tone="done">{state.done}</p>}
+    </div>
   );
 }
 
-export function ShowPageForm({ showId, previewHref, slug, slugPrefix, posterUrl, published, readOnly, readOnlyNote, saved, initial }: {
+export function ShowPageForm({ showId, previewHref, slug, slugPrefix, posterUrl, photos, published, readOnly, readOnlyNote, saved, initial }: {
   showId: string;
   previewHref: string;
   slug: string;
   slugPrefix: string;
   posterUrl: string | null;
+  photos: StudioShow["photos"];
   published: boolean;
   readOnly: boolean;
   readOnlyNote: string;
@@ -137,14 +193,7 @@ export function ShowPageForm({ showId, previewHref, slug, slugPrefix, posterUrl,
             <div className="s-media">
               <Poster posterUrl={posterUrl} readOnly={readOnly} formId={posterForm} state={posterState} pending={posterPending}
                 onRemove={() => startTransition(() => posterAction("remove"))} />
-              <div className="s-photos">
-                <p>공연 대표 사진 <b>0</b>/8 · 올린 순서대로 팸플릿에 보입니다.</p>
-                <div className="s-photo-grid">
-                  <NotYet className="s-add-photo" message="공연 대표 사진은 준비 중입니다.">
-                    <Icon name="plus" size={20} stroke={1.9} /><span>사진 추가</span>
-                  </NotYet>
-                </div>
-              </div>
+              <Photos showId={showId} photos={photos} readOnly={readOnly} />
             </div>
           </section>
 
