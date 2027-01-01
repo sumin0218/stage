@@ -762,7 +762,10 @@ export interface paths {
          * 아티스트 등록
          * @description accountId를 보내면 그 동아리 구성원의 계정을 연결한다(D12, R41). 연결한 프로필의 소개와 공개 동의는
          *     연결된 계정만 정하므로, 다른 계정을 연결하면서 bio, photoPublicConsent, bioPublicConsent를 함께 보내면
-         *     ARTIST_LINKED다(R45).
+         *     ARTIST_LINKED다(R45). accountId가 없으면 외부 아티스트이고, guestType을 보내지 않으면 EXTERNAL이다.
+         *     accountId와 guestType이나 schoolName을 함께 보내거나, OTHER_SCHOOL에 schoolName이 없거나, EXTERNAL에
+         *     schoolName을 보내면 400 VALIDATION_FAILED다(R59). 라인업에도 넣으려면 만든 뒤 PUT
+         *     /studio/shows/{showId}/artists/{artistId}를 따로 부른다.
          */
         post: operations["createArtist"];
         delete?: never;
@@ -789,6 +792,8 @@ export interface paths {
          * 아티스트 수정
          * @description accountId에 null을 보내면 연결을 끊는다. 고친 뒤에도 다른 계정에 연결된 프로필이면 bio,
          *     photoPublicConsent, bioPublicConsent를 보낼 때 ARTIST_LINKED다(R45). 연결된 부원은 마이페이지에서 고친다(UC-31).
+         *     guestType과 schoolName은 요청을 적용한 뒤의 프로필로 R59를 본다. 계정을 연결하면 둘 다 비우고, EXTERNAL로
+         *     바꾸면 schoolName을 비운다. 연결된 프로필에 보내거나 OTHER_SCHOOL에 학교 이름이 없으면 400 VALIDATION_FAILED다.
          */
         patch: operations["updateArtist"];
         trace?: never;
@@ -2227,6 +2232,12 @@ export interface components {
             /** @description 본명 */
             name: string;
         };
+        /**
+         * @description 외부 아티스트 유형(D44, D52). 다른 대학 OTHER_SCHOOL은 학교 이름을 함께 적고, 학교 밖 EXTERNAL은 학교가 없다.
+         *     계정에 연결하지 않은 프로필에만 있다(R59). 운영 응답에만 담고 관객 응답에는 넣지 않는다
+         * @enum {string}
+         */
+        GuestType: "OTHER_SCHOOL" | "EXTERNAL";
         ArtistCreateRequest: {
             slug: components["schemas"]["Slug"];
             name: string;
@@ -2237,6 +2248,10 @@ export interface components {
              * @description 연결할 부원 계정. 외부 아티스트의 프로필이면 보내지 않는다
              */
             accountId?: string;
+            /** @description 외부 아티스트 유형. accountId와 함께 보내지 않는다. accountId가 없는데 보내지 않으면 EXTERNAL이다 */
+            guestType?: components["schemas"]["GuestType"];
+            /** @description 다른 대학의 학교 이름. guestType이 OTHER_SCHOOL일 때만 보내고, 그때는 꼭 보낸다. 앞뒤 공백을 지운다 */
+            schoolName?: string;
             bio?: string;
             /** @default false */
             photoPublicConsent: boolean;
@@ -2254,6 +2269,10 @@ export interface components {
              * @description 연결할 부원 계정. null이면 연결을 끊는다
              */
             accountId?: string | null;
+            /** @description 외부 아티스트 유형. 고친 뒤 계정에 연결하지 않은 프로필에만 보낸다. EXTERNAL로 바꾸면 schoolName을 비운다 */
+            guestType?: components["schemas"]["GuestType"];
+            /** @description 다른 대학의 학교 이름. 고친 뒤 OTHER_SCHOOL인 프로필은 학교 이름이 있어야 하고, 아니면 없어야 한다 */
+            schoolName?: string | null;
             bio?: string | null;
             photoPublicConsent?: boolean;
             bioPublicConsent?: boolean;
@@ -2268,6 +2287,13 @@ export interface components {
             tagline: string | null;
             /** @description 프로필에 연결한 부원 계정. 외부 아티스트의 프로필은 null이다(D12) */
             account: components["schemas"]["ArtistAccount"] | null;
+            /**
+             * @description 외부 아티스트 유형. 계정에 연결한 프로필은 null이다. 방출이나 연결 해제로 연결이 끊긴 프로필도 임원진이 정하기
+             *     전까지 null이고, 화면은 유형 없이 "외부 아티스트"로 보인다(R59)
+             */
+            guestType: components["schemas"]["GuestType"] | null;
+            /** @description 다른 대학의 학교 이름. guestType이 OTHER_SCHOOL일 때만 있다 */
+            schoolName: string | null;
             /**
              * Format: uri
              * @description 사진의 서명된 주소. 공개 동의와 상관없이 담는다. 두 시간 뒤 만료된다

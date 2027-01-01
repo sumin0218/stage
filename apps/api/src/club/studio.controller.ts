@@ -11,6 +11,7 @@ import type { ClubApplicationRow } from './club-application.repository.js';
 import { ClubApplicationService } from './club-application.service.js';
 import type { ClubRow } from './club.repository.js';
 import { ClubService } from './club.service.js';
+import { guestTypes } from './domain/artist.js';
 import { clubGenres, isInstagramProfile } from './domain/club-application.js';
 
 // Checked as text first so the stored link starts with https:// exactly (club_applications_homepage_url_check,
@@ -76,6 +77,8 @@ const artistCreateRequest = z.object({
   name: artistName,
   tagline: artistTagline.optional(),
   accountId: z.uuid().optional(),
+  guestType: z.enum(guestTypes).optional(),
+  schoolName: schoolName.optional(),
   bio: artistBio.optional(),
   photoPublicConsent: z.boolean().optional(),
   bioPublicConsent: z.boolean().optional(),
@@ -88,6 +91,8 @@ const artistUpdateRequest = z
     name: artistName.optional(),
     tagline: artistTagline.nullable().optional(),
     accountId: z.uuid().nullable().optional(),
+    guestType: z.enum(guestTypes).optional(),
+    schoolName: schoolName.nullable().optional(),
     bio: artistBio.nullable().optional(),
     photoPublicConsent: z.boolean().optional(),
     bioPublicConsent: z.boolean().optional(),
@@ -354,13 +359,15 @@ export function myApplicationResponse(application: ClubApplicationRow) {
 
 // Club members see the photo whatever the consent, which decides only what audiences see (R45).
 async function artistResponse(storage: ImageStorage, artist: StudioArtist) {
-  const { artistId, slug, name, tagline, account, photoPublicConsent, bio, bioPublicConsent } = artist;
+  const { artistId, slug, name, tagline, account, guestType, schoolName, photoPublicConsent, bio, bioPublicConsent } = artist;
   return {
     artistId,
     slug,
     name,
     tagline,
     account,
+    guestType,
+    schoolName,
     photoUrl: await storage.urlOf(artist.photoKey),
     photoPublicConsent,
     bio,

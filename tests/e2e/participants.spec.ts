@@ -5,7 +5,8 @@ import { alertWith, apiSession, callApi, logIn, noSideScroll, registerClub, sign
 // UC-05 end to end on the 참여자 tab (S116, S126): the president who makes a show starts as its lead
 // (UC-04, D40) and is staff of the show as an officer without a stored role (D48, R55). One member gets an artist profile put into the lineup, which gives the artist role, and is
 // added as staff (D10); taking both back shuts the show to that member on the next request. The
-// president then hands the lead to that member (R38), who now cannot be expelled (R3). Needs a
+// president then hands the lead to that member (R38), who now cannot be expelled (R3). Two artists
+// without an account are registered on the way, one from another school and one from outside (R59). Needs a
 // migrated database, the built API and Mailpit (docs/operations/README.md, e2e).
 
 test("UC-05: start as the lead, give and take back show roles, and change the lead", async ({ page, browser }) => {
@@ -66,6 +67,30 @@ test("UC-05: start as the lead, give and take back show roles, and change the le
   await expect(roles.getByRole("status").filter({ hasText: "스태프로 추가했습니다." })).toBeVisible();
   await expect(roles.locator(".s-line-row").filter({ hasText: staff.name })).toContainText("부원 · 스태프");
   await noSideScroll(page);
+
+  // Two artists without an account, kept out of the lineup (R59): one from another school names it; for
+  // one from outside the school name goes away.
+  const guest = page.locator("form.s-reg-card").filter({ hasText: "외부 아티스트" });
+  await expect(guest.getByLabel("소속")).toHaveValue("OTHER_SCHOOL");
+  await guest.getByLabel("아티스트 이름").fill("연세 밴드");
+  await guest.getByLabel("학교 이름").fill("연세대학교");
+  await guest.getByLabel("이 공연 라인업에도 넣기").uncheck();
+  await guest.getByRole("button", { name: "추가" }).click();
+  await expect(guest.getByRole("status")).toHaveText("연세 밴드을(를) 등록했습니다.");
+  await guest.getByLabel("소속").selectOption({ label: "학교 밖" });
+  await expect(guest.getByLabel("학교 이름")).toBeHidden();
+  await guest.getByLabel("아티스트 이름").fill("디제이 하늘");
+  await guest.getByLabel("이 공연 라인업에도 넣기").uncheck();
+  await guest.getByRole("button", { name: "추가" }).click();
+  await expect(guest.getByRole("status")).toHaveText("디제이 하늘을(를) 등록했습니다.");
+  await expect(lineup).toHaveCount(1);
+  const artists = (await (await callApi("GET", `/studio/clubs/${clubId}/artists`, token)).json()) as {
+    name: string; account: object | null; guestType: string | null; schoolName: string | null;
+  }[];
+  expect(artists.filter(({ account }) => !account).map(({ name, guestType, schoolName }) => [name, guestType, schoolName])).toEqual([
+    ["디제이 하늘", "EXTERNAL", null],
+    ["연세 밴드", "OTHER_SCHOOL", "연세대학교"],
+  ]);
 
   // That member finds the show at home with both roles, and sees the participants without managing them.
   const other = await browser.newContext({ viewport: { width: 390, height: 844 } });

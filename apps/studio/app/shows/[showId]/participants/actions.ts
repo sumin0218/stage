@@ -22,6 +22,13 @@ function redraw(showId: string) {
   revalidatePath("/");
 }
 
+// What to fix in each field of the 새로 등록 cards. The API names the same fields (R59).
+const guestFields = {
+  name: "아티스트 이름을 50자까지 적어 주세요.",
+  guestType: "소속을 골라 주세요.",
+  schoolName: "다른 대학 아티스트는 학교 이름을 50자까지 적어 주세요.",
+};
+
 function failure(showId: string, result: Failure): FormState {
   leaveIfSignedOut(result);
   switch (result.problem.code) {
@@ -44,7 +51,7 @@ function failure(showId: string, result: Failure): FormState {
       redraw(showId);
       return { error: "이 부원은 이미 다른 아티스트 프로필에 연결되어 있습니다.", fields: { accountId: "다른 부원을 골라 주세요." } };
     default:
-      return commonFailure(result, { name: "아티스트 이름을 50자까지 적어 주세요.", accountId: "부원을 골라 주세요." }) ?? unexpected();
+      return commonFailure(result, { ...guestFields, accountId: "부원을 골라 주세요." }) ?? unexpected();
   }
 }
 
@@ -60,14 +67,18 @@ export async function setLineup(showId: string, artistId: string, inLineup: bool
   return {};
 }
 
+type GuestType = NonNullable<StudioArtist["guestType"]>;
+// Who the new profile is: a member's account (R41), or where an artist without one comes from (R59).
+type ArtistOrigin = { accountId: string } | { guestType: GuestType; schoolName?: string };
+
 // A new artist gets an address made here; the club's artist page changes it later. A taken address is
 // tried again with another one, but a member who is linked already is not.
-async function createArtist(clubId: string, token: string, name: string, accountId?: string) {
+async function createArtist(clubId: string, token: string, name: string, origin: ArtistOrigin) {
   let result: ApiResult<StudioArtist> | undefined;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const slug = `artist-${randomBytes(4).toString("hex")}`;
     result = await callApi<StudioArtist>("POST", `/studio/clubs/${encodeURIComponent(clubId)}/artists`, {
-      token, body: { name, slug, ...(accountId ? { accountId } : {}) },
+      token, body: { name, slug, ...origin },
     });
     if (result.ok || result.problem.code !== "ALREADY_EXISTS" || result.problem.field === "accountId") break;
   }
@@ -75,7 +86,8 @@ async function createArtist(clubId: string, token: string, name: string, account
 }
 
 // 새로 등록 (S116): 부원을 아티스트로 links the profile to a member (R41); 외부 아티스트 has no account
-// (D12). Either goes into this show's lineup at once when the box is checked.
+// (D12) and comes from another school, named, or from outside (R59). Either goes into this show's lineup
+// at once when the box is checked: a second request, so a refused lineup still leaves the artist.
 export async function registerArtist(
   showId: string, clubId: string, kind: "member" | "external", _previous: FormState, form: FormData,
 ): Promise<FormState> {
@@ -84,19 +96,28 @@ export async function registerArtist(
   if (!club) return unexpected();
   const intoLineup = form.has("lineup");
   let name: string;
-  let accountId: string | undefined;
+  let origin: ArtistOrigin;
+  let values: Record<string, string> = {};
   if (kind === "member") {
-    accountId = asId(text(form, "accountId"));
+    const accountId = asId(text(form, "accountId"));
     name = text(form, "memberName").trim();
     if (!accountId || !name) return { error: "입력한 내용을 확인해 주세요.", fields: { accountId: "부원을 골라 주세요." } };
+    origin = { accountId };
   } else {
+    const guestType = text(form, "guestType");
+    if (guestType !== "OTHER_SCHOOL" && guestType !== "EXTERNAL") return unexpected();
     name = text(form, "name").trim();
-    if (!name || name.length > 50) {
-      return { error: "입력한 내용을 확인해 주세요.", fields: { name: "아티스트 이름을 50자까지 적어 주세요." }, values: { name } };
-    }
+    // 학교 밖 sends no school name: its field is turned off.
+    const schoolName = guestType === "OTHER_SCHOOL" ? text(form, "schoolName").trim() : "";
+    values = { name, schoolName };
+    const fields: Record<string, string> = {};
+    if (!name || name.length > 50) fields.name = guestFields.name;
+    if (guestType === "OTHER_SCHOOL" && (!schoolName || schoolName.length > 50)) fields.schoolName = guestFields.schoolName;
+    if (Object.keys(fields).length > 0) return { error: "입력한 내용을 확인해 주세요.", fields, values };
+    origin = guestType === "OTHER_SCHOOL" ? { guestType, schoolName } : { guestType };
   }
-  const created = await createArtist(club, token, name, accountId);
-  if (!created.ok) return { ...failure(showId, created), values: { name } };
+  const created = await createArtist(club, token, name, origin);
+  if (!created.ok) return { ...failure(showId, created), values: { ...values, name } };
   if (intoLineup) {
     const put = await callApi<ShowArtist[]>("PUT", `${showPath(showId)}/artists/${created.data.artistId}`, { token });
     if (!put.ok) {

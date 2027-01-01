@@ -2,11 +2,14 @@ import { sql } from 'drizzle-orm';
 import { boolean, check, foreignKey, index, pgEnum, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { accounts } from '../auth/auth.schema.js';
 import { createdAt, id, slugCheck, timestamptz, updatedAt } from '../database/columns.js';
+import { guestTypes } from './domain/artist.js';
 import { clubGenres } from './domain/club-application.js';
 
 export const clubApplicationStatus = pgEnum('club_application_status', ['PENDING', 'APPROVED', 'REJECTED']);
 // D34: the kind of shows a club puts on. Chosen on the application and kept once approved (정할 것 26).
 export const clubGenre = pgEnum('club_genre', clubGenres);
+// D44, D52: where an artist without an account comes from (R59).
+export const guestType = pgEnum('guest_type', guestTypes);
 
 export const clubs = pgTable(
   'clubs',
@@ -110,6 +113,10 @@ export const artists = pgTable(
     id: id(),
     clubId: uuid().notNull(),
     accountId: uuid(),
+    // R59: only a profile without an account has these. A profile whose member was expelled keeps
+    // NULL until officers set it, because the foreign key's SET NULL cannot fill in another column.
+    guestType: guestType(),
+    schoolName: text(),
     slug: text().notNull(),
     name: text().notNull(),
     photoKey: text(),
@@ -130,5 +137,10 @@ export const artists = pgTable(
     // One profile per member and club. Unlinked profiles have NULL here, which never collides (R41).
     unique('artists_club_id_account_id_key').on(t.clubId, t.accountId),
     slugCheck('artists_slug_check', t.slug),
+    check('artists_guest_type_check', sql`${t.accountId} IS NULL OR (${t.guestType} IS NULL AND ${t.schoolName} IS NULL)`),
+    check(
+      'artists_school_name_check',
+      sql`coalesce(${t.guestType} = 'OTHER_SCHOOL', false) = (${t.schoolName} IS NOT NULL)`,
+    ),
   ],
 );

@@ -14,6 +14,7 @@ import { MembershipRepository } from '../../src/auth/membership.repository.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { ArtistRepository } from '../../src/club/artist.repository.js';
 import { requireDatabaseUrl } from '../../src/config.js';
+import { violation } from '../../src/database/constraint.js';
 import {
   accounts,
   accountSessions,
@@ -108,6 +109,8 @@ type Artist = {
   name: string;
   tagline: string | null;
   account: { accountId: string; name: string } | null;
+  guestType: 'OTHER_SCHOOL' | 'EXTERNAL' | null;
+  schoolName: string | null;
   photoUrl: string | null;
   photoPublicConsent: boolean;
   bio: string | null;
@@ -147,7 +150,8 @@ test('UC-03: an officer adds a guest and a member profile; every member reads th
       photoPublicConsent: true,
     });
     assert.deepEqual(Object.keys(guest).sort(), [
-      'account', 'artistId', 'bio', 'bioPublicConsent', 'createdAt', 'name', 'photoPublicConsent', 'photoUrl', 'slug', 'tagline', 'updatedAt',
+      'account', 'artistId', 'bio', 'bioPublicConsent', 'createdAt', 'guestType', 'name', 'photoPublicConsent', 'photoUrl', 'schoolName', 'slug',
+      'tagline', 'updatedAt',
     ]);
     // A blank bio is stored as none; photos come with uploads (#29). The tagline is trimmed (decision 19).
     assert.deepEqual(
@@ -296,7 +300,111 @@ test('R41: expelling a member takes the link off and keeps the profile', async (
     assert.equal(expelled.statusCode, 204, expelled.body);
     assert.deepEqual(await stored(linked.artistId), { accountId: null, bio: null, bioPublicConsent: false, name: '나래' });
     const list = await call('GET', artistsUrl(clubId), officer);
-    assert.deepEqual((list.json() as Artist[]).map((artist) => [artist.slug, artist.account]), [['naerae', null]]);
+    // R59: the foreign key cannot fill in a guest type, and a former member is neither kind, so the
+    // profile stays without one until an officer sets it.
+    assert.deepEqual(
+      (list.json() as Artist[]).map((artist) => [artist.slug, artist.account, artist.guestType, artist.schoolName]),
+      [['naerae', null, null, null]],
+    );
+    const typed = await call('PATCH', artistUrl(clubId, linked.artistId), officer, { guestType: 'OTHER_SCHOOL', schoolName: '연세대학교' });
+    assert.equal(typed.statusCode, 200, typed.body);
+    assert.deepEqual([(typed.json() as Artist).guestType, (typed.json() as Artist).schoolName], ['OTHER_SCHOOL', '연세대학교']);
+  });
+});
+
+const fieldsOf = (problem: Record<string, unknown>) => (problem.errors as { field: string }[]).map(({ field }) => field);
+
+test('R59: a guest from another school names the school, one from outside has none; a member\'s profile has neither', async () => {
+  await rolledBack(async () => {
+    const { clubId, officer, member } = await term();
+    const other = await create(clubId, officer, { slug: 'yonsei', name: '연세 밴드', guestType: 'OTHER_SCHOOL', schoolName: '  연세대학교 ' });
+    assert.deepEqual([other.account, other.guestType, other.schoolName], [null, 'OTHER_SCHOOL', '연세대학교']);
+    const outside = await create(clubId, officer, { slug: 'outside', name: '디제이', guestType: 'EXTERNAL' });
+    assert.deepEqual([outside.guestType, outside.schoolName], ['EXTERNAL', null]);
+    // A guest sent without a type is from outside, as the studio showed guests before R59.
+    const plain = await create(clubId, officer, { slug: 'plain', name: '게스트' });
+    assert.deepEqual([plain.guestType, plain.schoolName], ['EXTERNAL', null]);
+    const linked = await create(clubId, officer, { slug: 'naerae', name: '나래', accountId: member.accountId });
+    assert.deepEqual([linked.guestType, linked.schoolName], [null, null]);
+
+    const refused: [object, string[]][] = [
+      [{ guestType: 'OTHER_SCHOOL' }, ['schoolName']],
+      [{ guestType: 'EXTERNAL', schoolName: '고려대학교' }, ['schoolName']],
+      [{ schoolName: '고려대학교' }, ['schoolName']],
+      [{ accountId: officer.accountId, guestType: 'EXTERNAL' }, ['guestType']],
+      [{ accountId: officer.accountId, guestType: 'OTHER_SCHOOL', schoolName: '고려대학교' }, ['guestType', 'schoolName']],
+      [{ accountId: officer.accountId, schoolName: '고려대학교' }, ['schoolName']],
+      [{ guestType: 'STUDENT' }, ['guestType']],
+      [{ guestType: 'OTHER_SCHOOL', schoolName: '  ' }, ['schoolName']],
+      [{ guestType: 'OTHER_SCHOOL', schoolName: 'ㄱ'.repeat(51) }, ['schoolName']],
+    ];
+    for (const [fields, names] of refused) {
+      const problem = expectProblem(await call('POST', artistsUrl(clubId), officer, { slug: `x-${hex()}`, name: 'x', ...fields }), 400, 'VALIDATION_FAILED');
+      assert.deepEqual(fieldsOf(problem), names, JSON.stringify(fields));
+    }
+    const count = await db().select({ id: artists.id }).from(artists).where(eq(artists.clubId, clubId));
+    assert.equal(count.length, 4);
+  });
+});
+
+test('R59: an edit is judged by the profile it leaves; linking clears the type and a change to outside clears the school', async () => {
+  await rolledBack(async () => {
+    const { clubId, officer, member } = await term();
+    const guest = await create(clubId, officer, { slug: 'korea', name: '고려 밴드', guestType: 'OTHER_SCHOOL', schoolName: '고려대학교' });
+    const url = artistUrl(clubId, guest.artistId);
+    const patch = async (body: object) => {
+      const response = await call('PATCH', url, officer, body);
+      assert.equal(response.statusCode, 200, response.body);
+      const artist = response.json() as Artist;
+      return [artist.account?.accountId ?? null, artist.guestType, artist.schoolName];
+    };
+    const refuse = async (body: object, names: string[]) => {
+      assert.deepEqual(fieldsOf(expectProblem(await call('PATCH', url, officer, body), 400, 'VALIDATION_FAILED')), names, JSON.stringify(body));
+    };
+    assert.deepEqual(await patch({ schoolName: '연세대학교' }), [null, 'OTHER_SCHOOL', '연세대학교']);
+    await refuse({ schoolName: null }, ['schoolName']);
+    assert.deepEqual(await patch({ name: '밴드' }), [null, 'OTHER_SCHOOL', '연세대학교']);
+    assert.deepEqual(await patch({ guestType: 'EXTERNAL' }), [null, 'EXTERNAL', null]);
+    await refuse({ guestType: 'OTHER_SCHOOL' }, ['schoolName']);
+    await refuse({ schoolName: '서강대학교' }, ['schoolName']);
+    assert.deepEqual(await patch({ guestType: 'OTHER_SCHOOL', schoolName: '서강대학교' }), [null, 'OTHER_SCHOOL', '서강대학교']);
+    await refuse({ accountId: member.accountId, guestType: 'OTHER_SCHOOL' }, ['guestType']);
+
+    // Linking a member clears both; a linked profile takes neither, and taking the link off leaves no type.
+    assert.deepEqual(await patch({ accountId: member.accountId }), [member.accountId, null, null]);
+    await refuse({ guestType: 'EXTERNAL' }, ['guestType']);
+    await refuse({ schoolName: '서강대학교' }, ['schoolName']);
+    assert.deepEqual(await patch({ schoolName: null }), [member.accountId, null, null]);
+    assert.deepEqual(await patch({ accountId: null }), [null, null, null]);
+    assert.deepEqual(await patch({ guestType: 'EXTERNAL' }), [null, 'EXTERNAL', null]);
+    assert.deepEqual(await patch({ accountId: member.accountId, schoolName: null }), [member.accountId, null, null]);
+    // Taking the link off and naming the kind at once.
+    assert.deepEqual(await patch({ accountId: null, guestType: 'OTHER_SCHOOL', schoolName: '연세대학교' }), [null, 'OTHER_SCHOOL', '연세대학교']);
+  });
+});
+
+test('R59: the CHECK constraints keep a linked profile without a type and the school name with OTHER_SCHOOL only', async () => {
+  await rolledBack(async () => {
+    const { clubId, member } = await term();
+    const insert = (values: Partial<typeof artists.$inferInsert>) =>
+      transactions.savepoint(() => db().insert(artists).values({ clubId, slug: `c-${hex()}`, name: 'x', ...values }));
+    const broken: [Partial<typeof artists.$inferInsert>, string][] = [
+      [{ accountId: member.accountId, guestType: 'EXTERNAL' }, 'artists_guest_type_check'],
+      [{ accountId: member.accountId, schoolName: '연세대학교' }, 'artists_guest_type_check'],
+      [{ guestType: 'OTHER_SCHOOL' }, 'artists_school_name_check'],
+      [{ guestType: 'EXTERNAL', schoolName: '연세대학교' }, 'artists_school_name_check'],
+      [{ schoolName: '연세대학교' }, 'artists_school_name_check'],
+    ];
+    for (const [values, constraint] of broken) {
+      await assert.rejects(insert(values), (error) => {
+        assert.deepEqual(violation(error), { code: '23514', constraint }, JSON.stringify(values));
+        return true;
+      });
+    }
+    // A profile without an account and without a type is allowed: it is where an expel leaves one.
+    for (const values of [{}, { guestType: 'EXTERNAL' as const }, { guestType: 'OTHER_SCHOOL' as const, schoolName: '연세대학교' }, { accountId: member.accountId }]) {
+      await insert(values);
+    }
   });
 });
 
@@ -428,7 +536,7 @@ test('scenario "아티스트에 연결하는 사이 그 부원을 방출한다":
   const commit = await hold(async () => {
     await repository.lockForEdit(clubId, guest.artistId);
     await auth.lockMemberToLink(clubId, member.accountId);
-    await repository.update(clubId, guest.artistId, { accountId: member.accountId });
+    await repository.update(clubId, guest.artistId, { accountId: member.accountId, guestType: null, schoolName: null });
   });
   const expel = call('DELETE', memberUrl(clubId, member.accountId), officer);
   await someoneWaitsOnLock();
@@ -447,11 +555,34 @@ test('R45: an officer\'s bio waiting behind another officer\'s link sees the lin
   const commit = await hold(async () => {
     await repository.lockForEdit(clubId, guest.artistId);
     await auth.lockMemberToLink(clubId, member.accountId);
-    await repository.update(clubId, guest.artistId, { accountId: member.accountId });
+    await repository.update(clubId, guest.artistId, { accountId: member.accountId, guestType: null, schoolName: null });
   });
   const edit = call('PATCH', artistUrl(clubId, guest.artistId), president, { bio: '대표가 쓴 소개' });
   await someoneWaitsOnLock();
   await commit();
   expectProblem(await edit, 403, 'ARTIST_LINKED');
   assert.deepEqual(await stored(guest.artistId), { accountId: member.accountId, bio: '처음 소개', bioPublicConsent: false, name: '게스트' });
+});
+
+test('R59: an officer\'s guest type waiting behind another officer\'s link sees the link and is refused', async (t) => {
+  t.after(removeCommitted);
+  const { clubId, president, officer, member } = await committedTerm();
+  const guest = await create(clubId, officer, { slug: 'guest', name: '게스트' });
+  const repository = app.get(ArtistRepository);
+  const auth = app.get(AuthFacade);
+  const commit = await hold(async () => {
+    await repository.lockForEdit(clubId, guest.artistId);
+    await auth.lockMemberToLink(clubId, member.accountId);
+    await repository.update(clubId, guest.artistId, { accountId: member.accountId, guestType: null, schoolName: null });
+  });
+  const edit = call('PATCH', artistUrl(clubId, guest.artistId), president, { guestType: 'OTHER_SCHOOL', schoolName: '연세대학교' });
+  await someoneWaitsOnLock();
+  await commit();
+  const problem = expectProblem(await edit, 400, 'VALIDATION_FAILED');
+  assert.deepEqual((problem.errors as { field: string }[]).map(({ field }) => field), ['guestType', 'schoolName']);
+  const [row] = await db()
+    .select({ accountId: artists.accountId, guestType: artists.guestType, schoolName: artists.schoolName })
+    .from(artists)
+    .where(eq(artists.id, guest.artistId));
+  assert.deepEqual(row, { accountId: member.accountId, guestType: null, schoolName: null });
 });

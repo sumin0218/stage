@@ -6,7 +6,14 @@ import { prepareImage } from '../storage/image.js';
 import { ImageUploads } from '../storage/image-uploads.js';
 import { ArtistRepository, type ArtistRow, type ArtistValues } from './artist.repository.js';
 import { ClubRepository } from './club.repository.js';
-import { compareArtists, ownerFieldsIn, ownerFieldsRefusal } from './domain/artist.js';
+import { compareArtists, type GuestRequest, guestFieldsAfter, type GuestType, ownerFieldsIn, ownerFieldsRefusal } from './domain/artist.js';
+
+// R59 for a request: the values to store, or 400 VALIDATION_FAILED naming the fields.
+function guestFields(before: ArtistRow | null, linkedAfter: string | null, request: GuestRequest) {
+  const result = guestFieldsAfter(before, linkedAfter !== null, request);
+  if ('errors' in result) throw new AppError('VALIDATION_FAILED', { errors: result.errors });
+  return result.fields;
+}
 
 export interface StudioArtist extends ArtistRow {
   // The linked member account and its real name, which club members may see (D15).
@@ -18,19 +25,24 @@ export interface ArtistCreate {
   name: string;
   tagline?: string | null;
   accountId?: string;
+  guestType?: GuestType;
+  schoolName?: string;
   bio?: string | null;
   photoPublicConsent?: boolean;
   bioPublicConsent?: boolean;
 }
 
-export type ArtistUpdate = Partial<Omit<ArtistCreate, 'accountId'> & { accountId: string | null }>;
+export type ArtistUpdate = Partial<
+  Omit<ArtistCreate, 'accountId' | 'schoolName'> & { accountId: string | null; schoolName: string | null }
+>;
 
 // UC-03: the club's artist profiles. Officers add, edit and delete them; any member reads them. The
 // photo has its own routes (docs/architecture/api.md, 이미지), and the member linked to a profile sets
 // its photo from its own page (UC-31).
 //
 // Checks run in this order: the club exists (404), the account's role (403), the artist (404), the
-// owner fields (403 ARTIST_LINKED), the member to link (422), then the constraints (409). The role is
+// guest type and school name (400, R59), the owner fields (403 ARTIST_LINKED), the member to link (422),
+// then the constraints (409). The role is
 // read without a lock, like every request that changes no role (docs/domain/aggregates.md, 동아리 역할과
 // 공연 역할 변경).
 @Injectable()
@@ -58,11 +70,13 @@ export class ArtistService {
     return this.transactions.run(async () => {
       await this.asOfficer(clubId, actorId);
       const accountId = request.accountId ?? null;
+      const guest = guestFields(null, accountId, request);
       const refusal = ownerFieldsRefusal(accountId, actorId, ownerFieldsIn(request));
       if (refusal) throw new AppError(refusal);
       if (accountId) await this.auth.lockMemberToLink(clubId, accountId);
       const artist = await this.artists.insert(clubId, {
         accountId,
+        ...guest,
         slug: request.slug,
         name: request.name,
         tagline: request.tagline ?? null,
@@ -75,19 +89,21 @@ export class ArtistService {
   }
 
   // OFFICER. Only the fields sent change. accountId null takes the link off; the profile then is the
-  // officers' to edit again (UC-03 예외 흐름).
+  // officers' to edit again (UC-03 예외 흐름). The guest type and school name follow the link (R59).
   update(clubId: string, actorId: string, artistId: string, request: ArtistUpdate): Promise<StudioArtist> {
     return this.transactions.run(async () => {
       await this.asOfficer(clubId, actorId);
       const artist = await this.artists.lockForEdit(clubId, artistId);
       if (!artist) throw new AppError('NOT_FOUND');
       const linkedAfter = request.accountId === undefined ? artist.accountId : request.accountId;
+      const guest = guestFields(artist, linkedAfter, request);
       const refusal = ownerFieldsRefusal(linkedAfter, actorId, ownerFieldsIn(request));
       if (refusal) throw new AppError(refusal);
       if (linkedAfter && linkedAfter !== artist.accountId) await this.auth.lockMemberToLink(clubId, linkedAfter);
-      const patch: Partial<ArtistValues> = Object.fromEntries(
-        Object.entries(request).filter(([, value]) => value !== undefined),
-      );
+      const patch: Partial<ArtistValues> = {
+        ...Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined)),
+        ...guest,
+      };
       const updated = await this.artists.update(clubId, artistId, patch);
       if (!updated) throw new AppError('NOT_FOUND');
       return (await this.withAccounts([updated]))[0]!;

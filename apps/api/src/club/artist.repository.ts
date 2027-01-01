@@ -4,11 +4,14 @@ import { AppError } from '../common/app-error.js';
 import { foreignKeyViolation, uniqueViolation, violation } from '../database/constraint.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { artists } from './club.schema.js';
+import type { GuestType } from './domain/artist.js';
 
 // An artist profile as the studio sees it, consent and link included (UC-03).
 export interface ArtistRow {
   artistId: string;
   accountId: string | null;
+  guestType: GuestType | null;
+  schoolName: string | null;
   slug: string;
   name: string;
   tagline: string | null;
@@ -22,12 +25,14 @@ export interface ArtistRow {
 
 export type ArtistValues = Pick<
   ArtistRow,
-  'accountId' | 'slug' | 'name' | 'tagline' | 'bio' | 'photoPublicConsent' | 'bioPublicConsent'
+  'accountId' | 'guestType' | 'schoolName' | 'slug' | 'name' | 'tagline' | 'bio' | 'photoPublicConsent' | 'bioPublicConsent'
 >;
 
 const columns = {
   artistId: artists.id,
   accountId: artists.accountId,
+  guestType: artists.guestType,
+  schoolName: artists.schoolName,
   slug: artists.slug,
   name: artists.name,
   tagline: artists.tagline,
