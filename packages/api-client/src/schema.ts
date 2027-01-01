@@ -1652,6 +1652,13 @@ export interface components {
          */
         ParticipantRole: "STAFF" | "ARTIST";
         /**
+         * @description 동아리 장르(D34). 힙합 HIP_HOP, 밴드 BAND, 댄스 DANCE, 클래식 CLASSICAL, 연극 THEATER, 뮤지컬 MUSICAL,
+         *     보컬·합창 VOCAL_CHOIR, 전통예술 TRADITIONAL. 등록 신청 때 고르고, 승인한 동아리의 장르는 바꾸지 않는다(정할 것 26).
+         *     공연은 장르를 따로 두지 않고 주최 동아리의 장르를 쓴다
+         * @enum {string}
+         */
+        ClubGenre: "HIP_HOP" | "BAND" | "DANCE" | "CLASSICAL" | "THEATER" | "MUSICAL" | "VOCAL_CHOIR" | "TRADITIONAL";
+        /**
          * @description PENDING 대기, APPROVED 승인, REJECTED 반려. 대기에서 한 번만 바뀐다(R44)
          * @enum {string}
          */
@@ -1705,6 +1712,8 @@ export interface components {
             showId: string;
             clubSlug: components["schemas"]["Slug"];
             clubName: string;
+            /** @description 주최 동아리의 장르(D34). 팸플릿의 정보 칸에 보인다 */
+            clubGenre: components["schemas"]["ClubGenre"];
             slug: components["schemas"]["Slug"];
             name: string;
             status: components["schemas"]["ShowStatus"];
@@ -1966,6 +1975,8 @@ export interface components {
             clubId: string;
             slug: components["schemas"]["Slug"];
             name: string;
+            /** @description 공연 만들기 첫 단계(S114)가 주최 동아리의 장르로 보인다 */
+            genre: components["schemas"]["ClubGenre"];
             role: components["schemas"]["ClubRole"];
         };
         MyShow: {
@@ -2028,6 +2039,7 @@ export interface components {
         ClubApplicationCreateRequest: {
             slug: components["schemas"]["Slug"];
             name: string;
+            genre: components["schemas"]["ClubGenre"];
             description?: string;
             schoolName: string;
             /** @description 동아리 홈페이지 주소. https로 시작한다(D51) */
@@ -2045,6 +2057,7 @@ export interface components {
         ClubApplicationReapplyRequest: {
             slug?: components["schemas"]["Slug"];
             name?: string;
+            genre?: components["schemas"]["ClubGenre"];
             /** @description null이나 빈 문자열은 소개를 비운다 */
             description?: string | null;
             schoolName?: string;
@@ -2064,6 +2077,7 @@ export interface components {
             applicationId: string;
             slug: components["schemas"]["Slug"];
             name: string;
+            genre: components["schemas"]["ClubGenre"];
             description: string | null;
             schoolName: string;
             schoolEmail: components["schemas"]["Email"];
@@ -2114,6 +2128,7 @@ export interface components {
             clubId: string;
             slug: components["schemas"]["Slug"];
             name: string;
+            genre: components["schemas"]["ClubGenre"];
             /** Format: date-time */
             createdAt: string;
             memberCount: number;
@@ -2125,6 +2140,7 @@ export interface components {
             clubId: string;
             slug: components["schemas"]["Slug"];
             name: string;
+            genre: components["schemas"]["ClubGenre"];
             description: string | null;
             /** @description 승인한 신청의 홈페이지 주소(D51). 동아리 홈에 "홈페이지" 링크로 보인다. 마이그레이션 0014 전에 승인한 동아리는 비어 있을 수 있다 */
             homepageUrl: string | null;

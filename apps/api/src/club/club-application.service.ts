@@ -78,6 +78,7 @@ export class ClubApplicationService {
         accountId,
         slug: kept('slug'),
         name: kept('name'),
+        genre: kept('genre'),
         description: kept('description'),
         schoolName: kept('schoolName'),
         homepageUrl,
@@ -122,8 +123,8 @@ export class ClubApplicationService {
   // was taken meanwhile, nothing changes and the application stays pending for the admin to reject.
   approve(adminId: string, applicationId: string): Promise<AdminClubApplication> {
     return this.decide(applicationId, async (application) => {
-      const { slug, name, description, homepageUrl, instagramUrl } = application;
-      const club = await this.clubs.create({ slug, name, description, homepageUrl, instagramUrl });
+      const { slug, name, genre, description, homepageUrl, instagramUrl } = application;
+      const club = await this.clubs.create({ slug, name, genre, description, homepageUrl, instagramUrl });
       if (!club) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
       await this.auth.addFirstPresident(club.clubId, application.accountId);
       return this.applications.approve(applicationId, adminId, club.clubId);

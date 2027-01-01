@@ -75,7 +75,7 @@ const handOverUrl = (clubId: string, accountId: string) => `${memberUrl(clubId, 
 
 // A club with owner as its president, as an approved application leaves it (D13).
 async function createClub(owner: Staff, name = '랩인', slug = `rap-in-${hex()}`) {
-  const [row] = await db().insert(clubs).values({ slug, name }).returning({ clubId: clubs.id, slug: clubs.slug, name: clubs.name });
+  const [row] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug, name }).returning({ clubId: clubs.id, slug: clubs.slug, name: clubs.name });
   await db().insert(clubMembers).values({ clubId: row.clubId, accountId: owner.accountId, role: 'PRESIDENT' });
   return row;
 }
@@ -139,8 +139,8 @@ test('UC-02: the president reads the club and its members; no route makes a club
     const read = await call('GET', clubUrl(made.clubId), owner);
     assert.equal(read.statusCode, 200, read.body);
     const club = read.json();
-    assert.deepEqual(Object.keys(club).sort(), ['clubId', 'createdAt', 'description', 'homepageUrl', 'instagramUrl', 'name', 'slug']);
-    assert.deepEqual({ ...club, createdAt: undefined }, { clubId: made.clubId, slug, name: '랩인', description: null, homepageUrl: null, instagramUrl: null, createdAt: undefined });
+    assert.deepEqual(Object.keys(club).sort(), ['clubId', 'createdAt', 'description', 'genre', 'homepageUrl', 'instagramUrl', 'name', 'slug']);
+    assert.deepEqual({ ...club, createdAt: undefined }, { clubId: made.clubId, slug, name: '랩인', genre: 'HIP_HOP', description: null, homepageUrl: null, instagramUrl: null, createdAt: undefined });
 
     const members = await call('GET', membersUrl(club.clubId), owner);
     assert.equal(members.statusCode, 200, members.body);
@@ -151,7 +151,7 @@ test('UC-02: the president reads the club and its members; no route makes a club
     });
 
     const home = await call('GET', '/studio/me', owner);
-    assert.deepEqual(home.json().clubs, [{ clubId: club.clubId, slug, name: '랩인', role: 'PRESIDENT' }]);
+    assert.deepEqual(home.json().clubs, [{ clubId: club.clubId, slug, name: '랩인', genre: 'HIP_HOP', role: 'PRESIDENT' }]);
     assert.equal(home.json().isStageAdmin, false);
 
     expectProblem(await call('POST', '/studio/clubs', owner, { slug: `${slug}-2`, name: '랩인 2' }), 404, 'NOT_FOUND');

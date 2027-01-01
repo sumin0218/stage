@@ -85,7 +85,7 @@ async function term(prefix = 'uc29') {
   const member = await staff('나래');
   const [club] = await db()
     .insert(clubs)
-    .values({ slug: `${prefix}-${hex()}`, name: '랩인' })
+    .values({ genre: 'HIP_HOP', slug: `${prefix}-${hex()}`, name: '랩인' })
     .returning({ clubId: clubs.id, slug: clubs.slug, name: clubs.name });
   await db().insert(clubMembers).values([
     { clubId: club.clubId, accountId: president.accountId, role: 'PRESIDENT' },
@@ -138,7 +138,7 @@ test('UC-29: an officer makes a join link, an account joins as a member, and the
     const preview = await lookup(newcomer, made.token);
     assert.equal(preview.statusCode, 200, preview.body);
     assert.deepEqual(preview.json(), {
-      club: { clubId: club.clubId, slug: club.slug, name: '랩인', description: null, homepageUrl: null, instagramUrl: null, createdAt: (preview.json() as { club: { createdAt: string } }).club.createdAt },
+      club: { clubId: club.clubId, slug: club.slug, name: '랩인', genre: 'HIP_HOP', description: null, homepageUrl: null, instagramUrl: null, createdAt: (preview.json() as { club: { createdAt: string } }).club.createdAt },
       role: null,
     });
     const joined = await join(newcomer, made.token);

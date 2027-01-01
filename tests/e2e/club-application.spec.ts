@@ -53,11 +53,14 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   await page.getByLabel("인증 코드").fill(await mailedCode(schoolEmail));
   await page.getByRole("button", { name: "인증 코드 확인" }).click();
 
-  // Step 1 (S094). The genre waits for #177. Capitals are taken as the same lowercase slug.
+  // Step 1 (S094). The genre starts at 힙합 (D34). Capitals are taken as the same lowercase slug.
   await expect(page.getByRole("heading", { name: "신청 내용" })).toBeVisible();
   await expect(page.getByText(`${schoolEmail} 인증 완료`)).toBeVisible();
-  await expect(page.getByLabel("장르")).toBeDisabled();
+  const genre = page.getByLabel("장르");
+  await expect(genre.locator("option")).toHaveText(["힙합", "밴드", "댄스", "클래식", "연극", "뮤지컬", "보컬·합창", "전통예술"]);
+  await expect(genre).toHaveValue("HIP_HOP");
   await page.getByLabel("동아리 이름").fill(name);
+  await genre.selectOption({ label: "밴드" });
   await page.getByLabel("동아리 주소").fill(taken);
   await page.getByLabel("소개 (선택)").fill("e2e로 신청한 동아리");
   await page.getByLabel("학교 이름").fill("스테이지대학교");
@@ -69,6 +72,7 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   await page.getByRole("button", { name: "등록 신청" }).click();
   await expect(alertWith(page, "이미 사용 중인 동아리 주소입니다.")).toBeVisible();
   await expect(page.getByLabel("동아리 이름")).toHaveValue(name);
+  await expect(genre).toHaveValue("BAND");
   await page.getByLabel("동아리 주소").fill(slug.toUpperCase());
   await page.getByRole("button", { name: "등록 신청" }).click();
 
@@ -96,6 +100,8 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   const facts = adminPage.locator("dl.facts");
   await expect(facts).toContainText(schoolEmail);
   await expect(facts).toContainText(slug);
+  // 정할 것 26: the genre stays once approved, so the admin sees it with the rest.
+  await expect(facts).toContainText("밴드");
   await expect(facts).toContainText("회장, 2027년 1학기");
   await expect(facts).toContainText(applicant.email);
   // Guard against unreadable text (#91), including a light box reappearing behind white text.

@@ -2,11 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
 import { artists, clubs } from './club.schema.js';
+import type { ClubGenre } from './domain/club-application.js';
 
 export interface ClubSummary {
   clubId: string;
   slug: string;
   name: string;
+  // D34: a show has no genre of its own and shows its club's.
+  genre: ClubGenre;
 }
 
 // An artist as audiences see it: the photo and the bio only with public consent, and never the consent
@@ -49,6 +52,7 @@ const columns = {
   clubId: clubs.id,
   slug: clubs.slug,
   name: clubs.name,
+  genre: clubs.genre,
   description: clubs.description,
   homepageUrl: clubs.homepageUrl,
   instagramUrl: clubs.instagramUrl,
@@ -63,7 +67,7 @@ export class ClubRepository {
     if (clubIds.length === 0) return [];
     return this.transactions
       .executor()
-      .select({ clubId: clubs.id, slug: clubs.slug, name: clubs.name })
+      .select({ clubId: clubs.id, slug: clubs.slug, name: clubs.name, genre: clubs.genre })
       .from(clubs)
       .where(inArray(clubs.id, [...clubIds]));
   }
@@ -71,7 +75,7 @@ export class ClubRepository {
   async bySlug(slug: string): Promise<ClubSummary | undefined> {
     const [row] = await this.transactions
       .executor()
-      .select({ clubId: clubs.id, slug: clubs.slug, name: clubs.name })
+      .select({ clubId: clubs.id, slug: clubs.slug, name: clubs.name, genre: clubs.genre })
       .from(clubs)
       .where(eq(clubs.slug, slug));
     return row;
@@ -170,6 +174,7 @@ export class ClubRepository {
   async create(values: {
     slug: string;
     name: string;
+    genre: ClubGenre;
     description: string | null;
     homepageUrl: string | null;
     instagramUrl: string | null;

@@ -2,6 +2,10 @@
 
 export type ClubApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
+// D34 and openapi.yaml ClubGenre: chosen on the application and kept once approved (정할 것 26).
+export const clubGenres = ['HIP_HOP', 'BAND', 'DANCE', 'CLASSICAL', 'THEATER', 'MUSICAL', 'VOCAL_CHOIR', 'TRADITIONAL'] as const;
+export type ClubGenre = (typeof clubGenres)[number];
+
 // R44: an application is decided once, while it is pending.
 export function decisionRefusal(status: ClubApplicationStatus): 'APPLICATION_DECIDED' | undefined {
   return status === 'PENDING' ? undefined : 'APPLICATION_DECIDED';

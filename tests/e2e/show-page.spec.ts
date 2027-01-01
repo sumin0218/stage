@@ -17,7 +17,7 @@ test("UC-07: set the show page, preview it, and publish once the show is ready",
   const clubSlug = `e2e-${randomBytes(4).toString("hex")}`;
   const showSlug = `page-${randomBytes(4).toString("hex")}`;
   const publicUrl = `http://127.0.0.1:3000/clubs/${clubSlug}/shows/${showSlug}`;
-  const clubId = await registerClub(owner, admin.token, { name: "E2E 페이지 동아리", slug: clubSlug });
+  const clubId = await registerClub(owner, admin.token, { name: "E2E 페이지 동아리", slug: clubSlug, genre: "DANCE" });
   const token = await apiSession(owner);
   const added = await callApi("POST", `/studio/clubs/${clubId}/members`, token, { email: artist.email });
   expect(added.status).toBe(201);
@@ -139,7 +139,9 @@ test("UC-07: set the show page, preview it, and publish once the show is ready",
   });
   await page.goto(publicUrl);
   await expect(page.getByRole("heading", { name: "여름 정기공연" })).toBeVisible();
-  await expect(page.locator(".program-content dt")).toHaveText(["장소", "위치", "일시", "참여 동아리"]);
+  // D34: the show has no genre of its own and shows its club's, last among the facts as in the mockup.
+  await expect(page.locator(".program-content dt")).toHaveText(["장소", "위치", "일시", "참여 동아리", "장르"]);
+  await expect(page.locator("#program-facts dd").nth(4)).toHaveText("댄스");
   await expect(page.locator("#program-facts dd").nth(1)).toHaveText("스테이지대학교 학생회관 2층");
   await expect(page.locator("#program-facts dd").nth(2)).toHaveText("2027년 7월 10일 (토) 18:30");
   const badge = page.locator(".program-phase");

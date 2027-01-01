@@ -50,6 +50,7 @@ function showSummaryResponse({ show, club, phase, booking }: ShowPage, images: P
     showId: show.showId,
     clubSlug: club.slug,
     clubName: club.name,
+    clubGenre: club.genre,
     slug: show.slug,
     name: show.name,
     status: show.status,

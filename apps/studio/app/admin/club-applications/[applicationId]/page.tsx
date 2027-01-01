@@ -1,3 +1,4 @@
+import { clubGenreNames } from "@stage/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { callApi, type AdminClubApplication } from "../../../../lib/api";
@@ -55,6 +56,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ ap
           <div>
             <dt>학교</dt>
             <dd>{application.schoolName}</dd>
+          </div>
+          {/* 정할 것 26: the genre stays once approved, so the admin checks it too. */}
+          <div>
+            <dt>장르</dt>
+            <dd>{clubGenreNames[application.genre]}</dd>
           </div>
           <div className="fact-wide">
             <dt>학교 메일</dt>

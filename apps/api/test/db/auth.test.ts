@@ -363,8 +363,8 @@ test('/studio/me lists clubs by name, the shows where the account has a role and
     const [drama, band] = await db()
       .insert(clubs)
       .values([
-        { slug: `drama-${tag}`, name: '연극부' },
-        { slug: `band-${tag}`, name: '밴드부' },
+        { slug: `drama-${tag}`, name: '연극부', genre: 'THEATER' },
+        { slug: `band-${tag}`, name: '밴드부', genre: 'BAND' },
       ])
       .returning({ id: clubs.id });
     await db().insert(clubMembers).values([
@@ -402,8 +402,8 @@ test('/studio/me lists clubs by name, the shows where the account has a role and
     assert.equal(me.statusCode, 200, me.body);
     const body = me.json();
     assert.deepEqual(body.clubs, [
-      { clubId: band.id, slug: `band-${tag}`, name: '밴드부', role: 'MEMBER' },
-      { clubId: drama.id, slug: `drama-${tag}`, name: '연극부', role: 'OFFICER' },
+      { clubId: band.id, slug: `band-${tag}`, name: '밴드부', genre: 'BAND', role: 'MEMBER' },
+      { clubId: drama.id, slug: `drama-${tag}`, name: '연극부', genre: 'THEATER', role: 'OFFICER' },
     ]);
     assert.deepEqual(body.shows, [
       {

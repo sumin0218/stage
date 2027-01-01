@@ -114,7 +114,7 @@ async function stage(): Promise<Stage> {
   const president = await staff('손수민');
   const officer = await staff('임원');
   const member = await staff('정다온');
-  const [club] = await db().insert(clubs).values({ slug: `lineup-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
+  const [club] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: `lineup-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
   const clubId = club!.id;
   await db().insert(clubMembers).values([
     { clubId, accountId: president.accountId, role: 'PRESIDENT' },
@@ -275,7 +275,7 @@ test('Q7: show participants read the lineup; only officers change it', async () 
     await db().insert(clubMembers).values({ clubId: s.clubId, accountId: crew.accountId, role: 'MEMBER' });
     const granted = await call('PUT', `/studio/shows/${s.showId}/participants/${crew.accountId}/roles/STAFF`, s.officer);
     assert.equal(granted.statusCode, 204, granted.body);
-    const [otherClub] = await db().insert(clubs).values({ slug: `lineup-${hex()}`, name: '다른 동아리' }).returning({ id: clubs.id });
+    const [otherClub] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: `lineup-${hex()}`, name: '다른 동아리' }).returning({ id: clubs.id });
     await db().insert(clubMembers).values({ clubId: otherClub!.id, accountId: outsider.accountId, role: 'PRESIDENT' });
     await assign(s.showId, s.officer, s.nare);
 

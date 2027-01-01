@@ -11,12 +11,14 @@ import type { ClubApplicationRow } from './club-application.repository.js';
 import { ClubApplicationService } from './club-application.service.js';
 import type { ClubRow } from './club.repository.js';
 import { ClubService } from './club.service.js';
-import { isInstagramProfile } from './domain/club-application.js';
+import { clubGenres, isInstagramProfile } from './domain/club-application.js';
 
 // Checked as text first so the stored link starts with https:// exactly (club_applications_homepage_url_check,
 // club_applications_instagram_url_check, club_applications_president_post_link_check).
 const httpsLink = z.string().regex(/^https:\/\//).pipe(z.url({ protocol: /^https$/ }));
 const applicationName = z.string().trim().min(1).max(50);
+// D34. Only an application takes a genre; an approved club keeps it (정할 것 26).
+const clubGenre = z.enum(clubGenres);
 // An empty description is stored as none.
 const applicationDescription = z.string().max(1000).trim().transform((value) => value || null);
 const schoolName = z.string().trim().min(1).max(50);
@@ -36,6 +38,7 @@ const schoolVerificationToken = z.string();
 const clubApplicationRequest = z.object({
   slug: slugField,
   name: applicationName,
+  genre: clubGenre,
   description: applicationDescription.optional().transform((value) => value ?? null),
   schoolName,
   homepageUrl,
@@ -49,6 +52,7 @@ const clubApplicationRequest = z.object({
 const clubReapplyRequest = z.object({
   slug: slugField.optional(),
   name: applicationName.optional(),
+  genre: clubGenre.optional(),
   description: applicationDescription.nullable().optional(),
   schoolName: schoolName.optional(),
   homepageUrl: homepageUrl.optional(),
@@ -325,12 +329,13 @@ export class ClubJoinStudioController {
 // The applicant's own view and the base of the admin view. The school email and the note appear
 // only here and in the admin API (ADR 0008).
 export function myApplicationResponse(application: ClubApplicationRow) {
-  const { applicationId, slug, name, description, schoolName, schoolEmail, homepageUrl, instagramUrl, presidentPostLink, note, status } =
+  const { applicationId, slug, name, genre, description, schoolName, schoolEmail, homepageUrl, instagramUrl, presidentPostLink, note, status } =
     application;
   return {
     applicationId,
     slug,
     name,
+    genre,
     description,
     schoolName,
     schoolEmail,

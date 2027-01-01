@@ -2,8 +2,11 @@ import { sql } from 'drizzle-orm';
 import { boolean, check, foreignKey, index, pgEnum, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { accounts } from '../auth/auth.schema.js';
 import { createdAt, id, slugCheck, timestamptz, updatedAt } from '../database/columns.js';
+import { clubGenres } from './domain/club-application.js';
 
 export const clubApplicationStatus = pgEnum('club_application_status', ['PENDING', 'APPROVED', 'REJECTED']);
+// D34: the kind of shows a club puts on. Chosen on the application and kept once approved (정할 것 26).
+export const clubGenre = pgEnum('club_genre', clubGenres);
 
 export const clubs = pgTable(
   'clubs',
@@ -12,6 +15,8 @@ export const clubs = pgTable(
     slug: text().notNull(),
     name: text().notNull(),
     description: text(),
+    // Copied from the approved application (D34). Migration 0015 gave the clubs before it HIP_HOP.
+    genre: clubGenre().notNull(),
     // Copied from the approved application (D51). Clubs approved before migration 0014 may lack one.
     homepageUrl: text(),
     instagramUrl: text(),
@@ -39,6 +44,8 @@ export const clubApplications = pgTable(
     description: text(),
     schoolName: text().notNull(),
     schoolEmail: text().notNull(),
+    // D34. Migration 0015 gave the applications before it HIP_HOP.
+    genre: clubGenre().notNull(),
     // Both required for a new application (D51). An application filed before migration 0014 had one
     // official link, moved to the column its host fits, so it may lack the other.
     homepageUrl: text(),

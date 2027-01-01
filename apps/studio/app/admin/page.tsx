@@ -1,3 +1,4 @@
+import { clubGenreNames } from "@stage/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { callApi, type AdminClub, type AdminClubApplication, type ClubApplicationStatus } from "../../lib/api";
@@ -99,7 +100,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <li key={club.clubId} className="member">
                 <div className="member-top">
                   <span className="member-name">{club.name}</span>
-                  <span className="tag">구성원 {club.memberCount}명</span>
+                  <span className="tag">{clubGenreNames[club.genre]} · 구성원 {club.memberCount}명</span>
                 </div>
                 <span className="member-email email">/{club.slug}</span>
                 <span className="form-note">대표 {club.president?.name ?? "없음"}</span>

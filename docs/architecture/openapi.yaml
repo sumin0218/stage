@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.12.0
+  version: 0.13.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 공연 일정과 상태의 규칙은 docs/architecture/api.md에 있다.
@@ -3447,6 +3447,13 @@ components:
       type: string
       description: 임원진이 주고 해제하는 공연 역할. 공연 대표는 공연 대표 바꾸기로만 바뀐다. ARTIST는 정리 대상이다(#153, 정할 것 18)
       enum: [STAFF, ARTIST]
+    ClubGenre:
+      type: string
+      description: |
+        동아리 장르(D34). 힙합 HIP_HOP, 밴드 BAND, 댄스 DANCE, 클래식 CLASSICAL, 연극 THEATER, 뮤지컬 MUSICAL,
+        보컬·합창 VOCAL_CHOIR, 전통예술 TRADITIONAL. 등록 신청 때 고르고, 승인한 동아리의 장르는 바꾸지 않는다(정할 것 26).
+        공연은 장르를 따로 두지 않고 주최 동아리의 장르를 쓴다
+      enum: [HIP_HOP, BAND, DANCE, CLASSICAL, THEATER, MUSICAL, VOCAL_CHOIR, TRADITIONAL]
     ClubApplicationStatus:
       type: string
       description: PENDING 대기, APPROVED 승인, REJECTED 반려. 대기에서 한 번만 바뀐다(R44)
@@ -3527,7 +3534,7 @@ components:
           description: 예매 오픈. 정하지 않았으면 null
     ShowSummary:
       type: object
-      required: [showId, clubSlug, clubName, slug, name, status, startsAt, endsAt, phase, venueName, venueLocation, posterUrl, theme, accentColor, ticketingMode, booking]
+      required: [showId, clubSlug, clubName, clubGenre, slug, name, status, startsAt, endsAt, phase, venueName, venueLocation, posterUrl, theme, accentColor, ticketingMode, booking]
       properties:
         showId:
           type: string
@@ -3536,6 +3543,10 @@ components:
           $ref: '#/components/schemas/Slug'
         clubName:
           type: string
+        clubGenre:
+          description: 주최 동아리의 장르(D34). 팸플릿의 정보 칸에 보인다
+          allOf:
+            - $ref: '#/components/schemas/ClubGenre'
         slug:
           $ref: '#/components/schemas/Slug'
         name:
@@ -3930,7 +3941,7 @@ components:
           $ref: '#/components/schemas/Account'
     MyClub:
       type: object
-      required: [clubId, slug, name, role]
+      required: [clubId, slug, name, genre, role]
       properties:
         clubId:
           type: string
@@ -3939,6 +3950,10 @@ components:
           $ref: '#/components/schemas/Slug'
         name:
           type: string
+        genre:
+          description: 공연 만들기 첫 단계(S114)가 주최 동아리의 장르로 보인다
+          allOf:
+            - $ref: '#/components/schemas/ClubGenre'
         role:
           $ref: '#/components/schemas/ClubRole'
     MyShow:
@@ -4052,7 +4067,7 @@ components:
     # 운영 API: 동아리
     ClubApplicationCreateRequest:
       type: object
-      required: [slug, name, schoolName, homepageUrl, instagramUrl, note, schoolVerificationToken]
+      required: [slug, name, genre, schoolName, homepageUrl, instagramUrl, note, schoolVerificationToken]
       properties:
         slug:
           $ref: '#/components/schemas/Slug'
@@ -4060,6 +4075,8 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+        genre:
+          $ref: '#/components/schemas/ClubGenre'
         description:
           type: string
           maxLength: 1000
@@ -4099,6 +4116,8 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+        genre:
+          $ref: '#/components/schemas/ClubGenre'
         description:
           type: string
           nullable: true
@@ -4133,7 +4152,7 @@ components:
     MyClubApplication:
       type: object
       description: 신청자 본인이 보는 신청. 학교 메일과 신청 메모는 신청자와 STAGE 관리자만 본다(ADR 0008)
-      required: [applicationId, slug, name, description, schoolName, schoolEmail, homepageUrl, instagramUrl, presidentPostLink, note, previousApplicationId, status, rejectReason, clubId, createdAt, decidedAt]
+      required: [applicationId, slug, name, genre, description, schoolName, schoolEmail, homepageUrl, instagramUrl, presidentPostLink, note, previousApplicationId, status, rejectReason, clubId, createdAt, decidedAt]
       properties:
         applicationId:
           type: string
@@ -4142,6 +4161,8 @@ components:
           $ref: '#/components/schemas/Slug'
         name:
           type: string
+        genre:
+          $ref: '#/components/schemas/ClubGenre'
         description:
           type: string
           nullable: true
@@ -4223,7 +4244,7 @@ components:
           maxLength: 500
     AdminClub:
       type: object
-      required: [clubId, slug, name, createdAt, memberCount, president]
+      required: [clubId, slug, name, genre, createdAt, memberCount, president]
       properties:
         clubId:
           type: string
@@ -4232,6 +4253,8 @@ components:
           $ref: '#/components/schemas/Slug'
         name:
           type: string
+        genre:
+          $ref: '#/components/schemas/ClubGenre'
         createdAt:
           type: string
           format: date-time
@@ -4245,7 +4268,7 @@ components:
             - $ref: '#/components/schemas/StaffRef'
     Club:
       type: object
-      required: [clubId, slug, name, description, homepageUrl, instagramUrl, createdAt]
+      required: [clubId, slug, name, genre, description, homepageUrl, instagramUrl, createdAt]
       properties:
         clubId:
           type: string
@@ -4254,6 +4277,8 @@ components:
           $ref: '#/components/schemas/Slug'
         name:
           type: string
+        genre:
+          $ref: '#/components/schemas/ClubGenre'
         description:
           type: string
           nullable: true

@@ -107,7 +107,7 @@ async function cast(): Promise<Cast> {
     await staff('마루'),
     await staff('바다'),
   ];
-  const [club] = await db().insert(clubs).values({ slug: `uc06-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
+  const [club] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: `uc06-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
   if (committing) made.clubs.push(club.id);
   await db().insert(clubMembers).values([
     { clubId: club.id, accountId: president.accountId, role: 'PRESIDENT' },

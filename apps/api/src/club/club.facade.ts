@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ClubRepository, type ArtistRef, type ClubSummary, type LineupArtist, type PublicArtist } from './club.repository.js';
 
 export type { ArtistRef, ClubSummary, LineupArtist, PublicArtist } from './club.repository.js';
+export type { ClubGenre } from './domain/club-application.js';
 
 // What other contexts call on club.
 @Injectable()

@@ -7,6 +7,7 @@ import type { Tone } from "./show-look";
 export { Mascot, type MascotName };
 export { ShowScene, showLook, type Scene, type Tone } from "./show-look";
 export { ShowPageView, type ShowPageData } from "./show-page";
+export { clubGenreNames, clubGenres, type ClubGenre } from "./club-genre";
 
 // The logo drawn for the dark page: white letters with the yellow A.
 export function Logo() {

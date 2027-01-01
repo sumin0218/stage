@@ -61,6 +61,6 @@ function adminApplicationResponse(application: AdminClubApplication) {
 }
 
 function adminClubResponse(club: AdminClub) {
-  const { clubId, slug, name, createdAt, memberCount, president } = club;
-  return { clubId, slug, name, createdAt: createdAt.toISOString(), memberCount, president };
+  const { clubId, slug, name, genre, createdAt, memberCount, president } = club;
+  return { clubId, slug, name, genre, createdAt: createdAt.toISOString(), memberCount, president };
 }

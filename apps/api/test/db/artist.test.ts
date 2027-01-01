@@ -93,7 +93,7 @@ interface Term {
 // A club with a president, an officer and a member, as approval and UC-02 leave it.
 async function term(make: (name: string) => Promise<Staff> = staff): Promise<Term> {
   const [president, officer, member] = [await make('손수민'), await make('가람'), await make('나래')];
-  const [club] = await db().insert(clubs).values({ slug: `uc03-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
+  const [club] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: `uc03-${hex()}`, name: '랩인' }).returning({ id: clubs.id });
   await db().insert(clubMembers).values([
     { clubId: club.id, accountId: president.accountId, role: 'PRESIDENT' },
     { clubId: club.id, accountId: officer.accountId, role: 'OFFICER' },

@@ -1,5 +1,6 @@
 "use client";
 
+import { clubGenreNames, type ClubGenre } from "@stage/ui";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
@@ -17,6 +18,7 @@ import { saveDraft, type Draft, type Step } from "./actions";
 export interface Host {
   clubId: string;
   name: string;
+  genre: ClubGenre;
 }
 
 const stepNames = ["기본 정보", "장소와 일시", "예매와 공개 범위"];
@@ -227,7 +229,8 @@ export function CreateWizard({ clubId, hosts, step }: { clubId: string; hosts: H
             <Field label="주최 동아리" value={host.name} readOnly />
           )}
           <Field label="공연 이름" required maxLength={100} {...bind("name")} />
-          <Field label="공연 장르" value="" placeholder="동아리 장르는 준비 중입니다" disabled />
+          {/* D34: the show shows its club's genre, chosen when the club applied, and keeps no genre of its own. */}
+          <Field label="공연 장르" value={clubGenreNames[host.genre]} readOnly />
           <Field
             label="공연 주소" required maxLength={60} pattern={slugPattern} autoCapitalize="none" spellCheck={false}
             placeholder="예: spring-frequency" title="영문 소문자, 숫자, 하이픈(-)으로 60자까지" {...bind("slug")}
