@@ -4,6 +4,8 @@
 
 > **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)은 **정리 대상**이다. 지금 마이그레이션에는 남아 있고 #153의 순서대로 새 마이그레이션으로 지운다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`와 `artists.tagline`은 #154에서 더했다(마이그레이션 0011). 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 각각 "정리 대상", "계획"으로 적었다.
 
+> **2027-01-01 동아리 장르(D34, #177):** 마이그레이션 0015가 열거형 `club_genre`와 `club_applications.genre`, `clubs.genre`를 더했다. 두 열은 NOT NULL이고, 그 전의 행(배포한 DB가 없어 개발·테스트 데이터뿐이다)은 `HIP_HOP`으로 채웠다. 공연은 장르를 저장하지 않는다(R57).
+
 > **2026-12-31 시안 확정(D47, D48, D51):** 마이그레이션 0014(#188)가 입구 테이블 `gates`와 `check_ins.gate_id`, `manual_entries.gate_id`를 지웠다([ADR 0012](../adr/0012-check-in-without-gates.md)). `club_applications.official_link`는 홈페이지 주소 `homepage_url`과 인스타그램 주소 `instagram_url`로 나눴고, 승인하면 두 주소를 `clubs`에 옮긴다. 임원진의 스태프 역할은 행으로 저장하지 않는다([ADR 0013](../adr/0013-officers-are-staff.md)).
 
 ## 표기 규칙
@@ -101,6 +103,7 @@ erDiagram
     uuid account_id FK "신청자"
     text slug "주소"
     text name
+    club_genre genre "동아리 장르"
     text description
     text school_name
     text school_email "소문자, .ac.kr"
@@ -138,6 +141,7 @@ erDiagram
     uuid id PK
     text slug UK "주소"
     text name
+    club_genre genre "승인한 신청에서, 바꾸지 않는다"
     text description
     text homepage_url "승인한 신청에서"
     text instagram_url "승인한 신청에서"
@@ -573,6 +577,7 @@ erDiagram
 | `show_role` | `LEAD`, `STAFF`, `ARTIST` | `show_participants.role` |
 | `verification_purpose` | `ACCOUNT`, `SCHOOL`, `ATTENDEE` | `email_verifications.purpose` |
 | `club_application_status` | `PENDING`, `APPROVED`, `REJECTED` | `club_applications.status` |
+| `club_genre` | `HIP_HOP`, `BAND`, `DANCE`, `CLASSICAL`, `THEATER`, `MUSICAL`, `VOCAL_CHOIR`, `TRADITIONAL` | `club_applications.genre`, `clubs.genre` |
 | `show_status` | `DRAFT`, `PUBLISHED`, `ENDED`(정리 대상) | `shows.status` |
 | `ticketing_mode` | `FREE_GENERAL_ADMISSION`, `NONE` | `shows.ticketing_mode` |
 | `show_theme` | `UNDERGROUND` | `shows.theme` |
@@ -623,6 +628,7 @@ erDiagram
 | R50 | 기본 키(`show_id`, `artist_id`), 같은 `club_id`를 쓰는 두 복합 외래 키 | `show_artists` |
 | R51 (계획, #155) | CHECK(학교가 없으면 학과와 학번도 없다) | `accounts` |
 | R54 | 외래 키 (`previous_application_id`, `account_id`) → `club_applications`(`id`, `account_id`) | `club_applications` |
+| R57 | 열거형 `club_genre`, NOT NULL | `club_applications`, `clubs` |
 
 조건부 UPDATE, 행 잠금, 버전 비교로 지키는 규칙은 아래 열과 행을 쓴다.
 
