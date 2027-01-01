@@ -55,12 +55,6 @@ export function shortShowTime(instant: string): string {
   return `${part.month}.${part.day} (${part.weekday}) ${part.hour}:${part.minute}`;
 }
 
-// The time of day alone, in Korea time, for the setlist: 19:12.
-export function showClock(instant: string): string {
-  const part = Object.fromEntries(shortParts.formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
-  return `${part.hour}:${part.minute}`;
-}
-
 const dayParts = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
   year: "numeric",

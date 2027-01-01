@@ -17,7 +17,6 @@ import {
   artists,
   clubMembers,
   clubs,
-  cueSheets,
   inventories,
   inviteLinks,
   inviteQuotas,
@@ -425,7 +424,6 @@ async function removeCommitted() {
       await db().delete(inviteQuotas).where(inArray(inviteQuotas.showId, showIds));
       await db().delete(ticketAllocations).where(inArray(ticketAllocations.showId, showIds));
       await db().delete(inventories).where(inArray(inventories.showId, showIds));
-      await db().delete(cueSheets).where(inArray(cueSheets.showId, showIds));
     }
     await db().delete(showArtists).where(inArray(showArtists.clubId, clubIds));
     await db().delete(showParticipants).where(inArray(showParticipants.clubId, clubIds));

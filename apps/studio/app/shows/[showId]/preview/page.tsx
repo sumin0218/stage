@@ -48,7 +48,7 @@ export default async function PreviewPage({ params }: { params: Promise<{ showId
       <Crumbs items={[{ href: "/", label: "스튜디오 홈" }, { href: showHref, label: page.data.name }]} />
       <div className="preview-bar" role="note">
         <strong>미리보기</strong>
-        <p>관객에게 보일 공연 페이지예요. {notes[page.data.status]} 비어 있는 칸은 관객 화면에 나오지 않아요.</p>
+        <p>관객에게 보일 공연 페이지예요. {notes[page.data.phase === "ENDED" ? "ENDED" : page.data.status]} 비어 있는 칸은 관객 화면에 나오지 않아요.</p>
       </div>
       <ShowPageView page={page.data} formatTime={formatShowTime} />
       <p><Link href={showHref} className="button button-quiet">공연으로 돌아가기</Link></p>

@@ -4,7 +4,7 @@ import { AppError } from '../common/app-error.js';
 import { slugField } from '../common/validation.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { showPhase, type ShowPhaseName } from './domain/show-phase.js';
-import { bookingInfo, lineupProfiles, pageSetlist, type ArtistProfile, type BookingInfo, type PageSegment } from './domain/show-page.js';
+import { bookingInfo, lineupProfiles, type ArtistProfile, type BookingInfo } from './domain/show-page.js';
 import { ShowAccessService } from './show-access.service.js';
 import { ShowArtistRepository } from './show-artist.repository.js';
 import { ShowRepository, type ShowRow } from './show.repository.js';
@@ -15,8 +15,6 @@ export interface ShowPage {
   // By the API server's clock when the page was read (R49).
   phase: ShowPhaseName | null;
   booking: BookingInfo | null;
-  // Until #153: the cue sheet's segments. Its appearances no longer make performers.
-  setlist: PageSegment[];
   // The lineup, in order (D27).
   performers: ArtistProfile[];
   // The object keys of the show photos, in the order they were added (D35, R60).
@@ -42,7 +40,7 @@ export class ShowPageService {
     @Inject(ClubFacade) private readonly clubs: ClubFacade,
   ) {}
 
-  // No role: a published or ended show. A draft and an address that names nothing are both NOT_FOUND,
+  // No role: a published show, ended or not. A draft and an address that names nothing are both NOT_FOUND,
   // so a draft's address tells nothing about it. A value that is not a slug cannot name anything and
   // never reaches the query.
   published(clubSlug: string, showSlug: string): Promise<ShowPage> {
@@ -82,20 +80,17 @@ export class ShowPageService {
   private async page(show: ShowRow): Promise<ShowPage> {
     const [club] = await this.clubs.summaries([show.clubId]);
     if (!club) throw new Error(`show ${show.showId} has no club`);
-    const [{ segments, appearances }, lineup, photos] = await Promise.all([
-      this.shows.setlist(show.showId),
+    const [lineup, photos] = await Promise.all([
       this.artists.lineup(show.showId),
       this.shows.photos(show.showId),
     ]);
-    const cast = [...new Set(appearances.map((appearance) => appearance.artistId))];
-    const profiles = await this.clubs.publicArtists(show.clubId, [...new Set([...lineup, ...cast])]);
+    const profiles = await this.clubs.publicArtists(show.clubId, lineup);
     const phase = showPhase(show, new Date());
     return {
       show,
       club,
       phase,
       booking: bookingInfo(show, phase),
-      setlist: pageSetlist(show.startsAt, segments, appearances, profiles),
       performers: lineupProfiles(lineup, profiles),
       photoKeys: photos.map((photo) => photo.objectKey),
     };

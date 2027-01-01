@@ -13,10 +13,12 @@ import { requireDatabaseUrl } from '../../src/config.js';
 import {
   accounts,
   accountSessions,
+  artists,
   clubMembers,
   clubs,
   emailVerifications,
   outboxEvents,
+  showArtists,
   shows,
   showParticipants,
 } from '../../src/database/schema.js';
@@ -394,8 +396,13 @@ test('/studio/me lists clubs by name, the shows where the account has a role and
         },
       ])
       .returning({ id: shows.id });
+    // The artist role is never stored: the account's linked profile is in the lineup (decision 18).
+    const [profile] = await db()
+      .insert(artists)
+      .values({ clubId: drama.id, slug: `me-${tag}`, name: '나', accountId: account.accountId })
+      .returning({ id: artists.id });
+    await db().insert(showArtists).values({ showId: spring.id, clubId: drama.id, artistId: profile.id });
     await db().insert(showParticipants).values([
-      { showId: spring.id, clubId: drama.id, accountId: account.accountId, role: 'ARTIST' },
       { showId: spring.id, clubId: drama.id, accountId: account.accountId, role: 'LEAD' },
       { showId: winter.id, clubId: band.id, accountId: account.accountId, role: 'STAFF' },
     ]);
@@ -412,7 +419,7 @@ test('/studio/me lists clubs by name, the shows where the account has a role and
         showId: spring.id, clubId: drama.id, clubSlug: `drama-${tag}`, slug: 'spring', name: '봄 정기공연',
         status: 'DRAFT', startsAt: '2027-04-01T10:00:00.000Z', endsAt: '2027-04-01T12:00:00.000Z', phase: null,
         ticketingMode: 'FREE_GENERAL_ADMISSION', venueName: '학생회관 소극장', accentColor: '#FFB5D6',
-        // R55: an officer is staff in every show of its club, with no stored row.
+        // R55: an officer is staff in every show of its club, with no stored row. ARTIST comes from the lineup.
         roles: ['LEAD', 'STAFF', 'ARTIST'],
       },
       {

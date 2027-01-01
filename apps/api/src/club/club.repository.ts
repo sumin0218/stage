@@ -34,12 +34,6 @@ export interface LineupArtist {
   accountId: string | null;
 }
 
-// An artist as the cue sheet names it (StudioArtistRef).
-export interface ArtistRef {
-  artistId: string;
-  name: string;
-}
-
 export interface ClubRow extends ClubSummary {
   description: string | null;
   // D51. A club approved before migration 0014 may lack one.
@@ -79,16 +73,6 @@ export class ClubRepository {
       .from(clubs)
       .where(eq(clubs.slug, slug));
     return row;
-  }
-
-  // Names of this club's artists among the given ids. Ids of other clubs and unknown ids are left out.
-  async artistRefs(clubId: string, artistIds: readonly string[]): Promise<ArtistRef[]> {
-    if (artistIds.length === 0) return [];
-    return this.transactions
-      .executor()
-      .select({ artistId: artists.id, name: artists.name })
-      .from(artists)
-      .where(and(eq(artists.clubId, clubId), inArray(artists.id, [...artistIds])));
   }
 
   // Artists of this club among the given ids. Ids of other clubs and unknown ids are left out.

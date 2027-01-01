@@ -191,7 +191,7 @@ export class ClubStudioController {
     await this.clubs.expelMember(clubId, account.accountId, accountId);
   }
 
-  // UC-29: one live join link per club, so the path is singular like /cue-sheet (R40).
+  // UC-29: one live join link per club, so the path is singular like /poster (R40).
   @Get(':clubId/join-link')
   async getJoinLink(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
     return joinLinkResponse(await this.clubs.liveJoinLink(clubId, account.accountId));

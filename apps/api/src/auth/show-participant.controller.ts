@@ -7,10 +7,10 @@ import { ShowParticipantService } from './show-participant.service.js';
 
 const uuid = new ZodPipe(z.uuid());
 // The lead is changed with PUT …/lead, never given or taken back here (R3).
-const participantRole = new ZodPipe(z.enum(['STAFF', 'ARTIST']));
+const participantRole = new ZodPipe(z.enum(['STAFF']));
 const showLeadRequest = z.object({ accountId: z.uuid() });
 
-// UC-05. Roles: OFFICER for the list and for staff and artist roles, PRESIDENT for the lead
+// UC-05. Roles: OFFICER for the list and for the staff role, PRESIDENT for the lead
 // (openapi.yaml x-stage-roles). The session guard has already checked the session; the service
 // checks the role in the database.
 @Controller('studio/shows/:showId')

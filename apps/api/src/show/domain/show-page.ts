@@ -3,34 +3,7 @@ import { byPerformerName } from './show-artists.js';
 import type { ShowPhaseName } from './show-phase.js';
 import type { TicketingModeName } from './show-update.js';
 
-export type SegmentStatusName = 'SCHEDULED' | 'LIVE' | 'DONE' | 'SKIPPED';
 export type BookingStatusName = 'NOT_OPEN' | 'OPEN' | 'SOLD_OUT' | 'CLOSED';
-
-export interface TimedSegment {
-  segmentId: string;
-  status: SegmentStatusName;
-  // Seconds (docs/architecture/erd.md, 표기 규칙).
-  expectedDuration: number;
-  changeoverDuration: number;
-}
-
-// Planned start of each segment, in cue sheet order (docs/domain/aggregates.md, 예정 시각). The first
-// segment starts with the show; each later one adds the expected length and changeover of the one
-// before. Skipped segments are left out of the count and have none (D7). Without a show start there
-// is no plan yet.
-export function plannedStarts(startsAt: Date | null, ordered: readonly TimedSegment[]): Map<string, Date | null> {
-  const planned = new Map<string, Date | null>();
-  let next = startsAt?.getTime();
-  for (const segment of ordered) {
-    if (segment.status === 'SKIPPED' || next === undefined) {
-      planned.set(segment.segmentId, null);
-      continue;
-    }
-    planned.set(segment.segmentId, new Date(next));
-    next += (segment.expectedDuration + segment.changeoverDuration) * 1000;
-  }
-  return planned;
-}
 
 export interface BookingInfo {
   status: BookingStatusName;
@@ -55,54 +28,9 @@ export interface ArtistProfile {
   bio: string | null;
 }
 
-export interface SetlistRow extends TimedSegment {
-  position: number;
-  title: string;
-}
-
-export interface PageSegment {
-  segmentId: string;
-  position: number;
-  title: string;
-  status: SegmentStatusName;
-  plannedStartAt: Date | null;
-  artists: { artistId: string; slug: string; name: string }[];
-}
-
-const byName = new Intl.Collator('ko');
-
 // The performers of the show page: the whole lineup by name in 가나다 order (docs/domain/glossary.md,
 // 출연자, D27, D33, decision 28). A profile the club no longer has is left out.
 export function lineupProfiles(lineup: readonly string[], profiles: readonly ArtistProfile[]): ArtistProfile[] {
   const inLineup = new Set(lineup);
   return byPerformerName(profiles.filter((profile) => inLineup.has(profile.artistId)));
-}
-
-// The setlist of the show page, until #153 takes it away. The artists of one segment come by name.
-// Segments keep only what audiences see: no staff notes, lengths or actual times
-// (docs/architecture/api.md, 관객 응답). Appearances no longer make performers: the lineup does.
-export function pageSetlist(
-  startsAt: Date | null,
-  segments: readonly SetlistRow[],
-  appearances: readonly { segmentId: string; artistId: string }[],
-  profiles: readonly ArtistProfile[],
-): PageSegment[] {
-  const ordered = [...segments].sort((a, b) => a.position - b.position);
-  const planned = plannedStarts(startsAt, ordered);
-  const profileOf = new Map(profiles.map((profile) => [profile.artistId, profile]));
-  return ordered.map((segment) => {
-    const artists = appearances
-      .filter((appearance) => appearance.segmentId === segment.segmentId)
-      .map((appearance) => profileOf.get(appearance.artistId))
-      .filter((profile): profile is ArtistProfile => profile !== undefined)
-      .sort((a, b) => byName.compare(a.name, b.name) || a.artistId.localeCompare(b.artistId));
-    return {
-      segmentId: segment.segmentId,
-      position: segment.position,
-      title: segment.title,
-      status: segment.status,
-      plannedStartAt: planned.get(segment.segmentId) ?? null,
-      artists: artists.map(({ artistId, slug, name }) => ({ artistId, slug, name })),
-    };
-  });
 }

@@ -1,10 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
 import { showPublishFields } from './domain/publish.js';
-import type { SetlistRow } from './domain/show-page.js';
 import type { ShowPatch, TicketingModeName, UpdateGuard } from './domain/show-update.js';
-import { appearances, cueSheets, segments, showPhotos, shows, showStatus } from './show.schema.js';
+import { showPhotos, shows, showStatus } from './show.schema.js';
 
 export type ShowStatus = (typeof showStatus.enumValues)[number];
 
@@ -30,7 +29,6 @@ export interface ShowRow extends ShowSummary {
   description: string | null;
   notice: string | null;
   publishedAt: Date | null;
-  endedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -54,7 +52,6 @@ const columns = {
   description: shows.description,
   notice: shows.notice,
   publishedAt: shows.publishedAt,
-  endedAt: shows.endedAt,
   createdAt: shows.createdAt,
   updatedAt: shows.updatedAt,
 };
@@ -145,11 +142,6 @@ export class ShowRepository {
     return row;
   }
 
-  // The cue sheet root is made with the show, at version 0 (docs/architecture/erd.md).
-  async createCueSheet(showId: string): Promise<void> {
-    await this.transactions.executor().insert(cueSheets).values({ showId });
-  }
-
   // R9: a draft that has the show's publish values becomes published, once. Returns nothing otherwise.
   // Call after lock and after checking the booking (R58); the WHERE repeats
   // shows_status_publish_requirements_check, so a change that slipped in is refused here too.
@@ -161,31 +153,6 @@ export class ShowRepository {
       .where(and(eq(shows.id, showId), eq(shows.status, 'DRAFT'), ...showPublishFields.map((field) => isNotNull(shows[field]))))
       .returning(columns);
     return row;
-  }
-
-  // The segments of the show in order and who appears in them, for the show page. Staff-only fields
-  // are not read.
-  async setlist(showId: string): Promise<{ segments: SetlistRow[]; appearances: { segmentId: string; artistId: string }[] }> {
-    const rows = await this.transactions
-      .executor()
-      .select({
-        segmentId: segments.id,
-        position: segments.position,
-        title: segments.title,
-        status: segments.status,
-        expectedDuration: segments.expectedDuration,
-        changeoverDuration: segments.changeoverDuration,
-      })
-      .from(segments)
-      .where(eq(segments.showId, showId))
-      .orderBy(asc(segments.position));
-    if (rows.length === 0) return { segments: [], appearances: [] };
-    const cast = await this.transactions
-      .executor()
-      .select({ segmentId: appearances.segmentId, artistId: appearances.artistId })
-      .from(appearances)
-      .where(inArray(appearances.segmentId, rows.map((row) => row.segmentId)));
-    return { segments: rows, appearances: cast };
   }
 
   // The show, locked until the transaction ends, so show updates and poster changes go one at a time
@@ -243,12 +210,10 @@ export class ShowRepository {
   // Changes the sent fields if the show meets the guard and has not ended. Returns nothing otherwise.
   // Call after lock, so the row the guard refused is the row refusal() explains.
   // A published show is changed only before its end by the request's clock (decision 16), as
-  // showPhase reads it: a draft, and a published show without an end, are never ended. The stored ENDED
-  // is retiring (#153).
+  // showPhase reads it: a draft, and a published show without an end, are never ended.
   async update(showId: string, patch: ShowPatch, guard: UpdateGuard): Promise<ShowRow | undefined> {
     const conditions: SQL[] = [
       eq(shows.id, showId),
-      ne(shows.status, 'ENDED'),
       or(eq(shows.status, 'DRAFT'), isNull(shows.endsAt), gt(shows.endsAt, guard.now))!,
     ];
     if (guard.ticketingMode) {

@@ -2,14 +2,16 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { AccountRepository, type AccountSummary } from './account.repository.js';
 import { ClubMembershipService } from './club-membership.service.js';
-import { heldAccess, sortRoles, withLineupRole, type ShowAccess } from './domain/show-roles.js';
+import { heldAccess, sortRoles, withLineupRole, type ShowAccess, type ShowRoleName } from './domain/show-roles.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { JoinLinkService, type JoinLink, type JoinResult } from './join-link.service.js';
-import { MembershipRepository, type ClubRole, type MemberRow, type ShowRole } from './membership.repository.js';
+import { MembershipRepository, type ClubRole, type MemberRow } from './membership.repository.js';
 import { ShowParticipantService } from './show-participant.service.js';
 import { StageAdminRepository } from './stage-admin.repository.js';
 
-export type { ClubRole, ShowRole } from './membership.repository.js';
+export type { ClubRole } from './membership.repository.js';
+// A show role held or computed: LEAD and STAFF are stored, ARTIST comes from the lineup (ADR 0011).
+export type ShowRole = ShowRoleName;
 export type { ShowAccess } from './domain/show-roles.js';
 export { isOfficer } from './domain/club-roles.js';
 export { withLineupRole, withOfficerStaff } from './domain/show-roles.js';
@@ -25,7 +27,7 @@ export interface ClubLeadership {
 
 export interface Memberships {
   clubs: { clubId: string; role: ClubRole }[];
-  // One entry per show, with every role the account holds there in the order LEAD, STAFF, ARTIST.
+  // One entry per show, with every role stored for the account there in the order LEAD, STAFF.
   shows: { showId: string; clubId: string; roles: ShowRole[] }[];
 }
 

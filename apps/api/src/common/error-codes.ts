@@ -36,13 +36,11 @@ export const errorCatalog = {
   APPLICATION_NOT_REJECTED: { status: 409, title: '반려된 동아리 등록 신청만 고쳐 다시 신청할 수 있습니다.' },
   JOIN_LINK_DISABLED: { status: 410, title: '꺼진 가입 링크입니다.' },
 
-  // 공연과 큐시트
+  // 공연
   INVALID_SHOW_STATUS: { status: 409, title: '지금 공연 상태에서는 할 수 없습니다.' },
   PUBLISH_REQUIREMENTS_MISSING: { status: 422, title: '공개 조건을 채워야 합니다.' },
   TICKETING_MODE_LOCKED: { status: 409, title: '공개한 뒤에는 예매 방식을 바꿀 수 없습니다.' },
   TICKETING_DISABLED: { status: 409, title: '예매가 없는 공연입니다.' },
-  CUE_SHEET_VERSION_CONFLICT: { status: 409, title: '다른 사람이 먼저 큐시트를 저장했습니다.' },
-  SEGMENT_ORDER_LOCKED: { status: 409, title: '공연을 시작한 뒤에는 무대 순서를 바꾸거나 시작한 무대를 지울 수 없습니다.' },
   PERFORMER_NOT_FOUND: { status: 404, title: '이 공연에 출연하지 않는 아티스트입니다.' },
 
   // 이미지
@@ -50,14 +48,6 @@ export const errorCatalog = {
   IMAGE_TYPE_UNSUPPORTED: { status: 415, title: 'JPG, PNG, WebP 이미지만 올릴 수 있습니다.' },
   IMAGE_INVALID: { status: 422, title: '이미지를 읽을 수 없습니다.' },
   SHOW_PHOTO_LIMIT_REACHED: { status: 422, title: '공연 대표 사진은 8장까지 올릴 수 있습니다.' },
-
-  // 실시간 진행
-  NOT_NEXT_SEGMENT: { status: 409, title: '다음 무대만 시작하거나 생략할 수 있습니다.' },
-  LIVE_STATE_CONFLICT: { status: 409, title: '그 사이 진행 상태가 바뀌었습니다.' },
-  SEGMENT_NOT_LIVE: { status: 409, title: '공연 중인 무대가 아닙니다.' },
-  LIVE_SEGMENT_EXISTS: { status: 409, title: '공연 중인 무대를 먼저 종료해 주세요.' },
-  CORRECTION_NOT_ALLOWED: { status: 409, title: '아직 정정하지 않은 가장 최근 기록부터 정정해 주세요.' },
-  CORRECTION_TIME_INVALID: { status: 422, title: '고친 시각이 앞뒤 기록과 맞지 않습니다.' },
 
   // 예매·티켓
   INVENTORY_NOT_CONFIGURED: { status: 409, title: '티켓 배정을 먼저 설정해 주세요.' },

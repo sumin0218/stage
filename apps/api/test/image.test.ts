@@ -215,7 +215,7 @@ test('an image body anywhere else is 400, and other routes keep their JSON bodie
   const cases: ['PATCH' | 'POST' | 'PUT', string][] = [
     ['PATCH', `/studio/shows/${uuidv7()}`],
     ['POST', '/studio/sessions'],
-    ['PUT', `/studio/shows/${uuidv7()}/cue-sheet`],
+    ['PUT', `/studio/shows/${uuidv7()}/inventory`],
   ];
   for (const [method, url] of cases) {
     const response = await app.inject({

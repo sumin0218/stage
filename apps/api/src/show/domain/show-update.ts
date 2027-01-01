@@ -6,7 +6,7 @@
 import { showPublishFields, type ShowPublishField } from './publish.js';
 import { scheduleIsValid, scheduleMessage, showPhase, type ShowPhaseName } from './show-phase.js';
 
-export type ShowStatusName = 'DRAFT' | 'PUBLISHED' | 'ENDED';
+export type ShowStatusName = 'DRAFT' | 'PUBLISHED';
 export type TicketingModeName = 'FREE_GENERAL_ADMISSION' | 'NONE';
 
 // The fields sent, and only those. null clears a value.

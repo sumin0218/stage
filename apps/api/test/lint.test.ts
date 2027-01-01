@@ -16,7 +16,7 @@ test('a context reaches another context only through its facade, module or schem
     "import { ShowRepository } from '../show/show.repository.js';",
     "import { publish } from '../show/publish/publish.service.js';",
     "export * from '../club/club.service.js';",
-    "export async function load() { return import('../live/live.service.js'); }",
+    "export async function load() { return import('../checkin/checkin.service.js'); }",
   ];
   for (const code of blocked) {
     assert.deepEqual(await problems('ticketing/ticketing.service.ts', code), ['stage/context-boundaries'], code);

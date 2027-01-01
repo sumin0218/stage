@@ -69,54 +69,8 @@ export interface paths {
          * 출연자 페이지
          * @description 공연 아티스트(라인업, D27) 한 명의 페이지다. 공연은 공연 페이지와 같은 규칙으로 먼저 찾는다.
          *     라인업에 없는 아티스트와 아무도 가리키지 않는 주소 이름은 PERFORMER_NOT_FOUND로 답하고, 화면은 공연 페이지로 안내한다(UC-20).
-         *     segments는 정리 대상이다(#153). 큐시트의 무대 가운데 그 출연자가 있는 무대이고, 출연자인지와는 상관없다.
          */
         get: operations["getPerformerPage"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/public/shows/{showId}/live": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 진행 상태 한 번 받기
-         * @deprecated
-         * @description 실시간 진행 화면 스트림의 snapshot과 같은 내용이다. 첫 화면을 그리거나 폴링과 비교할 때 쓴다(UC-27).
-         */
-        get: operations["getLiveView"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/public/shows/{showId}/live/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 실시간 진행 화면 SSE
-         * @deprecated
-         * @description `snapshot` 이벤트의 데이터는 LiveView, `ended` 이벤트의 데이터는 LiveEnded다.
-         *     snapshot은 연결 직후, 진행 명령과 큐시트 저장이 커밋된 뒤, 그리고 30초마다 보낸다.
-         *     다시 연결하면 처음 받는 snapshot이 재동기화다. `retry`는 연결마다 2–8초 사이의 임의 값이다.
-         *     45초 동안 이벤트가 없으면 화면은 연결이 끊긴 것으로 보고 다시 연결한다(UC-21, UC-27).
-         */
-        get: operations["streamLiveView"];
         put?: never;
         post?: never;
         delete?: never;
@@ -140,49 +94,6 @@ export interface paths {
          *     같은 클라이언트 주소에서 같은 공연에 1분 동안 20번까지 받는다. 주소는 API 프로세스의 메모리에만 두고, 마지막 요청에서 1분이 지나면 10초 안에 지운다.
          */
         post: operations["recordVisitReferral"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/public/email-verifications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 관객 인증 코드 보내기
-         * @deprecated
-         * @description 인증 메일로 여섯 자리 인증 코드를 보낸다. 그 이메일에 티켓이 있는지와 관계없이 202로 답한다.
-         *     같은 이메일은 60초에 한 번, 24시간에 열 번까지 받고, 새 코드를 보내면 확인 전 코드는 만료된다.
-         */
-        post: operations["requestAttendeeVerification"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/public/email-verifications/{verificationId}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 관객 인증 코드 확인
-         * @deprecated
-         * @description 인증 코드가 맞으면 30분 동안 쓰는 인증 토큰을 준다(R5).
-         */
-        post: operations["confirmAttendeeVerification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -478,10 +389,10 @@ export interface paths {
         };
         /**
          * 공연 참여자 목록
-         * @description 공연 대표를 먼저, 그다음 본명 순으로 담는다. 한 계정의 공연 역할은 LEAD, STAFF, ARTIST 순이다(UC-05).
+         * @description 공연 대표를 먼저, 그다음 본명 순으로 담는다. 한 계정의 공연 역할은 LEAD, STAFF 순이다(UC-05).
          *     그 동아리 임원진은 저장된 역할이 없어도 STAFF로 담는다(D48, R55). clubRole로 임원진과 스태프로 더한 부원을 나눈다.
-         *     여기의 ARTIST는 저장한 아티스트 역할(정리 대상, #153)만이다. 라인업에서 계산하는 아티스트 역할은
-         *     공연 아티스트 목록(GET /studio/shows/{showId}/artists)의 연결된 계정으로 본다(정할 것 18).
+         *     아티스트 역할은 저장하지 않고 라인업에서 계산하므로 여기에 없다. 공연 아티스트 목록(GET /studio/shows/{showId}/artists)의
+         *     연결된 계정으로 본다(정할 것 18, ADR 0011).
          */
         get: operations["listShowParticipants"];
         put?: never;
@@ -525,8 +436,7 @@ export interface paths {
          * 스태프 역할 주기
          * @description 그 동아리 구성원에게만 준다. 이미 있는 역할이면 그대로 둔다(UC-05, R4, D10). 임원진은 모든 공연의 스태프라
          *     STAFF를 주면 저장하지 않고 204다(D48, R55).
-         *     role이 ARTIST인 요청은 정리 대상이다(#153). 아티스트 역할은 공연 아티스트 배정에서 계산하므로(정할 것 18)
-         *     화면은 이 경로로 아티스트 역할을 주지 않는다. 지금은 받은 ARTIST 행도 아티스트 역할로 센다.
+         *     role은 STAFF만 받는다. 아티스트 역할은 공연 아티스트 배정에서 계산한다(정할 것 18, ADR 0011).
          */
         put: operations["grantShowRole"];
         post?: never;
@@ -979,7 +889,7 @@ export interface paths {
         put?: never;
         /**
          * 공연 만들기
-         * @description 대표만 만든다. 작성 중인 공연과 빈 큐시트를 만들고 leadAccountId의 구성원을 공연 대표로 둔다.
+         * @description 대표만 만든다. 작성 중인 공연을 만들고 leadAccountId의 구성원을 공연 대표로 둔다.
          *     leadAccountId를 보내지 않으면 만든 대표가 공연 대표다(UC-04, D9).
          */
         post: operations["createShow"];
@@ -1174,183 +1084,6 @@ export interface paths {
          *     읽으므로, 같은 공연의 티켓 배정 저장과 차례로 처리된다(ADR 0015). 공개한 공연은 409 INVALID_SHOW_STATUS다.
          */
         post: operations["publishShow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/studio/shows/{showId}/end": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 공연 종료
-         * @deprecated
-         * @description 시작하지 않은 무대를 생략으로 바꾸고 예매, 검표, 진행을 닫는다. 실시간 진행 화면에 ended를 보낸다(UC-13, R16).
-         */
-        post: operations["endShow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/studio/shows/{showId}/cue-sheet": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 큐시트 조회
-         * @deprecated
-         */
-        get: operations["getCueSheet"];
-        /**
-         * 큐시트 저장
-         * @deprecated
-         * @description 요청자가 본 큐시트 버전과 무대 전체를 보낸다. 배열 순서가 순번이고, segmentId가 없는 무대는 새 무대,
-         *     보내지 않은 기존 무대는 삭제다. 버전이 최신이면 반영하고 하나 올린다(UC-06, R13, R14).
-         *     시작했거나 생략한 무대가 있으면 무대의 앞뒤를 바꾸지 못한다(SEGMENT_ORDER_LOCKED, D11).
-         *     스태프는 운영 전용 정보만 바꾼다. 무대를 더하거나 지우거나 순서, 제목, 출연, 예상 길이, 전환 시간을 바꾸면 FORBIDDEN이다.
-         */
-        put: operations["saveCueSheet"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/studio/shows/{showId}/live": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 운영 진행 상태
-         * @deprecated
-         * @description 실시간 진행 화면의 스냅숏에 마지막 진행 이력 번호를 더했다. 진행 명령과 정정 요청에 담을 값이 있다.
-         */
-        get: operations["getLiveStatus"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/studio/shows/{showId}/segments/{segmentId}/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 무대 시작
-         * @deprecated
-         * @description 다음 무대를 시작한다. 공연 중이던 무대는 완료가 된다. 이미 공연 중이면 기록을 더하지 않고 지금 상태를 돌려준다.
-         *     요청자가 본 현재 무대가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-14, R12, R15).
-         */
-        post: operations["startSegment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/studio/shows/{showId}/segments/{segmentId}/end": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 무대 종료
-         * @deprecated
-         * @description 공연 중인 무대를 완료로 바꾼다. 이미 완료면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14).
-         */
-        post: operations["endSegment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/studio/shows/{showId}/segments/{segmentId}/skip": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 생략
-         * @deprecated
-         * @description 다음 무대를 생략으로 바꾼다. 이미 생략이면 기록을 더하지 않고 지금 상태를 돌려준다(UC-14, D7, R15).
-         */
-        post: operations["skipSegment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/studio/shows/{showId}/live-logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 진행 이력
-         * @deprecated
-         * @description 진행 이력 번호 순이다(UC-16).
-         */
-        get: operations["listLiveLogs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/studio/shows/{showId}/live-logs/{logId}/correct": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 정정
-         * @deprecated
-         * @description effectiveAt이 없으면 그 기록의 상태를 되돌리고(R20), 있으면 시각만 고친다(R21).
-         *     요청자가 본 마지막 진행 이력 번호가 지금과 다르면 LIVE_STATE_CONFLICT다(UC-16).
-         */
-        post: operations["correctLiveLog"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1613,9 +1346,9 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "PRESIDENT_CANNOT_LEAVE" | "LEAD_CANNOT_LEAVE" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "SHOW_PHOTO_LIMIT_REACHED" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "PRESIDENT_CANNOT_LEAVE" | "LEAD_CANNOT_LEAVE" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "SHOW_PHOTO_LIMIT_REACHED" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
-            /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
+            /** @description 맞지 않는 필드의 경로. 예 allocations[2].allocation */
             field: string;
             message: string;
         };
@@ -1668,16 +1401,12 @@ export interface components {
              * @description ALREADY_CHECKED_IN. 첫 입장 시각
              */
             checkedInAt?: string;
-            /** @description CUE_SHEET_VERSION_CONFLICT(큐시트 저장). 최신 큐시트 */
-            cueSheet?: components["schemas"]["StudioCueSheet"];
-            /** @description 진행 명령의 충돌. 최신 진행 상태 */
-            live?: components["schemas"]["StudioLiveStatus"];
         };
         /**
-         * @description 저장하는 공연 상태. `ENDED`는 정리 대상이다(#153에서 지운다). 공연이 끝났는지는 `ShowPhase`로 본다
+         * @description 저장하는 공연 상태. 작성 중 DRAFT와 공개 PUBLISHED 둘이다. 공연이 끝났는지는 `ShowPhase`로 본다(ADR 0010)
          * @enum {string}
          */
-        ShowStatus: "DRAFT" | "PUBLISHED" | "ENDED";
+        ShowStatus: "DRAFT" | "PUBLISHED";
         /**
          * @description 공연 진행 상태. 저장하지 않고 응답할 때 공연 일정으로 계산한다(R49).
          *     반열린 구간 [startsAt, endsAt)을 UTC 시각으로 비교한다. 시작 전은 SCHEDULED, 시작 정각부터
@@ -1689,16 +1418,6 @@ export interface components {
         TicketingMode: "FREE_GENERAL_ADMISSION" | "NONE";
         /** @enum {string} */
         ShowTheme: "UNDERGROUND";
-        /**
-         * @deprecated
-         * @enum {string}
-         */
-        SegmentStatus: "SCHEDULED" | "LIVE" | "DONE" | "SKIPPED";
-        /**
-         * @deprecated
-         * @enum {string}
-         */
-        LiveLogKind: "START" | "END" | "SKIP" | "CORRECTION";
         /** @enum {string} */
         TicketType: "GENERAL" | "PERFORMER_INVITE" | "GUEST_INVITE" | "WALK_IN";
         /**
@@ -1725,10 +1444,10 @@ export interface components {
          */
         ShowRole: "LEAD" | "STAFF" | "ARTIST";
         /**
-         * @description 임원진이 주고 해제하는 공연 역할. 공연 대표는 공연 대표 바꾸기로만 바뀐다. ARTIST는 정리 대상이다(#153, 정할 것 18)
+         * @description 임원진이 주고 해제하는 공연 역할. 공연 대표는 공연 대표 바꾸기로만 바뀐다. 아티스트 역할은 라인업에서 계산하므로 주고 해제하지 않는다(정할 것 18, ADR 0011)
          * @enum {string}
          */
-        ParticipantRole: "STAFF" | "ARTIST";
+        ParticipantRole: "STAFF";
         /**
          * @description 동아리 장르(D34). 힙합 HIP_HOP, 밴드 BAND, 댄스 DANCE, 클래식 CLASSICAL, 연극 THEATER, 뮤지컬 MUSICAL,
          *     보컬·합창 VOCAL_CHOIR, 전통예술 TRADITIONAL. 등록 신청 때 고르고, 승인한 동아리의 장르는 바꾸지 않는다(정할 것 26).
@@ -1754,7 +1473,7 @@ export interface components {
         SecretToken: string;
         /** @description 포인트 컬러 */
         AccentColor: string;
-        /** @description 무대에 출연하는 아티스트 */
+        /** @description 공연에 출연하는 아티스트의 이름과 주소 이름 */
         PublicArtistRef: {
             /** Format: uuid */
             artistId: string;
@@ -1822,23 +1541,6 @@ export interface components {
             /** @description 티켓 없는 공연이면 null */
             booking: components["schemas"]["BookingInfo"] | null;
         };
-        /**
-         * @deprecated
-         * @description (정리 대상, #153) 셋리스트의 무대. 무대는 범위에서 뺐다(ADR 0010)
-         */
-        SetlistSegment: {
-            /** Format: uuid */
-            segmentId: string;
-            position: number;
-            title: string;
-            artists: components["schemas"]["PublicArtistRef"][];
-            status: components["schemas"]["SegmentStatus"];
-            /**
-             * Format: date-time
-             * @description 예정 시각. 생략한 무대는 null
-             */
-            plannedStartAt: string | null;
-        };
         /** @description 공연 페이지. 운영진 미리보기도 이 스키마를 쓴다 */
         ShowPage: components["schemas"]["ShowSummary"] & {
             /** @description 장소와 교통편 안내 */
@@ -1857,94 +1559,10 @@ export interface components {
              *     나눠 받지 않는다. 한 출연자는 많아야 약 4KB(소개 1,000자와 서명한 사진 주소)다
              */
             performers: components["schemas"]["PublicArtist"][];
-            /**
-             * @deprecated
-             * @description (정리 대상, #153) 순번 순. 라인업은 performers가 대신한다
-             */
-            setlist: components["schemas"]["SetlistSegment"][];
         };
         PerformerPage: {
             show: components["schemas"]["ShowSummary"];
             performer: components["schemas"]["PublicArtist"];
-            /**
-             * @deprecated
-             * @description (정리 대상, #153) 그 출연자의 무대. 순번 순
-             */
-            segments: components["schemas"]["SetlistSegment"][];
-        };
-        /**
-         * @deprecated
-         * @description 실시간 진행 화면의 무대
-         */
-        LiveSegment: {
-            /** Format: uuid */
-            segmentId: string;
-            position: number;
-            title: string;
-            artists: components["schemas"]["PublicArtistRef"][];
-            status: components["schemas"]["SegmentStatus"];
-            /**
-             * Format: date-time
-             * @description 예정 시각. 생략한 무대는 null
-             */
-            plannedStartAt: string | null;
-            /**
-             * Format: date-time
-             * @description 예상 시각. 시작한 무대는 실제 시작 기록이고 생략한 무대는 null
-             */
-            estimatedStartAt: string | null;
-        };
-        /**
-         * @deprecated
-         * @description 실시간 진행 화면의 스냅숏. 지금 진행 상태 전체다
-         */
-        LiveView: {
-            /** Format: uuid */
-            showId: string;
-            showStatus: components["schemas"]["ShowStatus"];
-            cueSheetVersion: number;
-            /**
-             * Format: uuid
-             * @description 현재 무대. 공연 중인 무대가 없으면 null
-             */
-            currentSegmentId: string | null;
-            /**
-             * Format: uuid
-             * @description 다음 무대(무대 대기). 남은 무대가 없으면 null
-             */
-            nextSegmentId: string | null;
-            /** @description 다음 무대의 지연(초). 늦지 않았거나 다음 무대가 없으면 0 */
-            delay: number;
-            /**
-             * Format: date-time
-             * @description 서버가 이 스냅숏을 만든 시각. 화면은 마지막 갱신 시각으로 보여 준다
-             */
-            generatedAt: string;
-            /** @description 순번 순 */
-            segments: components["schemas"]["LiveSegment"][];
-        };
-        /**
-         * @deprecated
-         * @description 실시간 진행 화면 스트림의 이벤트 하나. event 줄이 이름이고 data 줄이 JSON이다
-         */
-        LiveStreamEvent: {
-            /** @enum {string} */
-            event: "snapshot";
-            data: components["schemas"]["LiveView"];
-        } | {
-            /** @enum {string} */
-            event: "ended";
-            data: components["schemas"]["LiveEnded"];
-        };
-        /**
-         * @deprecated
-         * @description 실시간 진행 화면 스트림의 ended 이벤트
-         */
-        LiveEnded: {
-            /** Format: uuid */
-            showId: string;
-            /** Format: date-time */
-            endedAt: string;
         };
         VisitReferralRequest: {
             /**
@@ -2353,7 +1971,7 @@ export interface components {
             /** Format: uuid */
             artistId: string;
             slug: components["schemas"]["Slug"];
-            /** @description 아티스트 이름. 무대에서 쓰는 이름이다 */
+            /** @description 아티스트 이름. 공연에서 쓰는 이름이다 */
             name: string;
             /** @description 한 줄 소개(예 보컬, 재즈 밴드). 라인업과 출연자 페이지에서 이름 옆에 보인다(정할 것 19) */
             tagline: string | null;
@@ -2459,12 +2077,6 @@ export interface components {
             notice: string | null;
             /** Format: date-time */
             publishedAt: string | null;
-            /**
-             * Format: date-time
-             * @deprecated
-             * @description (정리 대상) 공연 종료 명령의 시각. 종료 명령은 만들지 않았고 #153에서 지운다
-             */
-            endedAt: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2510,138 +2122,6 @@ export interface components {
             remaining: number;
             /** @description 첫 빠진 항목. 다음 할 일이다. 모두 완료면 null */
             next: (string & components["schemas"]["ReadinessItemKey"]) | null;
-        };
-        StudioArtistRef: {
-            /** Format: uuid */
-            artistId: string;
-            name: string;
-        };
-        /**
-         * @deprecated
-         * @description 큐시트의 무대. 운영 전용 정보를 담는다
-         */
-        StudioSegment: {
-            /** Format: uuid */
-            segmentId: string;
-            position: number;
-            title: string;
-            artists: components["schemas"]["StudioArtistRef"][];
-            /** @description 예상 길이(초) */
-            expectedDuration: number;
-            /** @description 전환 시간(초) */
-            changeoverDuration: number;
-            status: components["schemas"]["SegmentStatus"];
-            /**
-             * Format: date-time
-             * @description 예정 시각. 공연 시작 시각이 없거나 생략한 무대는 null
-             */
-            plannedStartAt: string | null;
-            /**
-             * Format: date-time
-             * @description 실제 시작 기록
-             */
-            startedAt: string | null;
-            /** Format: date-time */
-            endedAt: string | null;
-            micCount: number | null;
-            soundFileName: string | null;
-            lightingRequest: string | null;
-            changeoverNote: string | null;
-            staffNote: string | null;
-            rehearsalPosition: number | null;
-            performerReady: boolean;
-        };
-        /** @deprecated */
-        StudioCueSheet: {
-            /** Format: uuid */
-            showId: string;
-            cueSheetVersion: number;
-            /** Format: date-time */
-            updatedAt: string;
-            /** @description 순번 순 */
-            segments: components["schemas"]["StudioSegment"][];
-        };
-        /**
-         * @deprecated
-         * @description 저장할 무대. 상태와 실제 기록은 진행 명령으로만 바뀐다. 운영 전용 정보는 빼면 비운다
-         */
-        SegmentInput: {
-            /**
-             * Format: uuid
-             * @description 기존 무대의 무대 ID. 빼면 새 무대다
-             */
-            segmentId?: string;
-            title: string;
-            /** @description 출연하는 아티스트. 출연이 없는 무대는 빈 배열이다(D2) */
-            artistIds: string[];
-            expectedDuration: number;
-            changeoverDuration: number;
-            micCount?: number | null;
-            soundFileName?: string | null;
-            lightingRequest?: string | null;
-            changeoverNote?: string | null;
-            staffNote?: string | null;
-            rehearsalPosition?: number | null;
-            performerReady: boolean;
-        };
-        /** @deprecated */
-        CueSheetSaveRequest: {
-            /** @description 요청자가 본 큐시트 버전 */
-            cueSheetVersion: number;
-            /** @description 배열 순서가 순번이다. 무대 ID는 한 번씩만 쓴다 */
-            segments: components["schemas"]["SegmentInput"][];
-        };
-        /**
-         * @deprecated
-         * @description 운영 화면의 진행 상태. 관객 스냅숏에 마지막 진행 이력 번호를 더했다
-         */
-        StudioLiveStatus: components["schemas"]["LiveView"] & {
-            /** @description 마지막 진행 이력 번호. 진행 이력이 없으면 0 */
-            lastSequence: number;
-        };
-        /** @deprecated */
-        SegmentStartRequest: {
-            /**
-             * Format: uuid
-             * @description 요청자가 본 현재 무대. 없었으면 null
-             */
-            currentSegmentId: string | null;
-        };
-        /** @deprecated */
-        LiveLog: {
-            /** Format: uuid */
-            logId: string;
-            sequence: number;
-            kind: components["schemas"]["LiveLogKind"];
-            /** Format: uuid */
-            segmentId: string | null;
-            /**
-             * Format: uuid
-             * @description START가 완료로 바꾼 무대
-             */
-            completedSegmentId: string | null;
-            /**
-             * Format: date-time
-             * @description 실제 시각이나 고친 시각
-             */
-            effectiveAt: string | null;
-            /** Format: uuid */
-            correctsLogId: string | null;
-            actor: components["schemas"]["StaffRef"];
-            /** Format: date-time */
-            recordedAt: string;
-            /** @description 상태를 되돌리는 정정이 이 기록을 가리킨다 */
-            reverted: boolean;
-        };
-        /** @deprecated */
-        LiveCorrectionRequest: {
-            /** @description 요청자가 본 마지막 진행 이력 번호 */
-            lastSequence: number;
-            /**
-             * Format: date-time
-             * @description 넣으면 시각만 고친다. 빼면 상태를 되돌린다
-             */
-            effectiveAt?: string;
         };
         AllocationInput: {
             ticketType: components["schemas"]["TicketType"];
@@ -2961,8 +2441,6 @@ export interface components {
         /** @description 공연 대표 사진 ID */
         PhotoId: string;
         ArtistId: string;
-        SegmentId: string;
-        LogId: string;
         InviteLinkId: string;
         TicketId: string;
         ApplicationId: string;
@@ -3101,59 +2579,6 @@ export interface operations {
             };
         };
     };
-    getLiveView: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 지금 진행 상태 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiveView"];
-                };
-            };
-            404: components["responses"]["NotFound"];
-        };
-    };
-    streamLiveView: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 이벤트 스트림 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": components["schemas"]["LiveStreamEvent"];
-                };
-            };
-            /** @description 종료된 공연이다. EventSource가 다시 연결하지 않는다 */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: components["responses"]["NotFound"];
-        };
-    };
     recordVisitReferral: {
         parameters: {
             query?: never;
@@ -3188,78 +2613,6 @@ export interface operations {
                 };
             };
             429: components["responses"]["RateLimited"];
-        };
-    };
-    requestAttendeeVerification: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailVerificationRequest"];
-            };
-        };
-        responses: {
-            /** @description 인증 메일을 보낼 발송 대기 이벤트를 기록했다 */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EmailVerificationStarted"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            429: components["responses"]["RateLimited"];
-        };
-    };
-    confirmAttendeeVerification: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                verificationId: components["parameters"]["VerificationId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailVerificationConfirmRequest"];
-            };
-        };
-        responses: {
-            /** @description 인증 토큰 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VerificationToken"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            404: components["responses"]["NotFound"];
-            /** @description VERIFICATION_EXPIRED */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description VERIFICATION_CODE_MISMATCH */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
         };
     };
     createBooking: {
@@ -5315,322 +4668,6 @@ export interface operations {
                 };
             };
             /** @description PUBLISH_REQUIREMENTS_MISSING */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-        };
-    };
-    endShow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 종료한 공연 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioShow"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description LIVE_SEGMENT_EXISTS, INVALID_SHOW_STATUS */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-        };
-    };
-    getCueSheet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 큐시트와 큐시트 버전 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioCueSheet"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    saveCueSheet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CueSheetSaveRequest"];
-            };
-        };
-        responses: {
-            /** @description 저장한 큐시트 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioCueSheet"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description CUE_SHEET_VERSION_CONFLICT(cueSheet), SEGMENT_ORDER_LOCKED, INVALID_SHOW_STATUS */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-            /** @description REFERENCE_NOT_FOUND(동아리에 없는 아티스트, 공연에 없는 무대 ID) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-        };
-    };
-    getLiveStatus: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 진행 상태 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioLiveStatus"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    startSegment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-                segmentId: components["parameters"]["SegmentId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SegmentStartRequest"];
-            };
-        };
-        responses: {
-            /** @description 최신 진행 상태 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioLiveStatus"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description LIVE_STATE_CONFLICT(live), NOT_NEXT_SEGMENT(live), INVALID_SHOW_STATUS */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-        };
-    };
-    endSegment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-                segmentId: components["parameters"]["SegmentId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 최신 진행 상태 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioLiveStatus"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description SEGMENT_NOT_LIVE(live), INVALID_SHOW_STATUS */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-        };
-    };
-    skipSegment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-                segmentId: components["parameters"]["SegmentId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 최신 진행 상태 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioLiveStatus"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description NOT_NEXT_SEGMENT(live), INVALID_SHOW_STATUS */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-        };
-    };
-    listLiveLogs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 진행 이력 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiveLog"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    correctLiveLog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                showId: components["parameters"]["ShowId"];
-                logId: components["parameters"]["LogId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LiveCorrectionRequest"];
-            };
-        };
-        responses: {
-            /** @description 최신 진행 상태 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioLiveStatus"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description LIVE_STATE_CONFLICT(live), CORRECTION_NOT_ALLOWED(live), INVALID_SHOW_STATUS */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["StudioProblem"];
-                };
-            };
-            /** @description CORRECTION_TIME_INVALID */
             422: {
                 headers: {
                     [name: string]: unknown;

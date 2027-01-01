@@ -18,12 +18,10 @@ import { violation } from '../../src/database/constraint.js';
 import {
   accounts,
   accountSessions,
-  appearances,
   artists,
   clubMembers,
   clubs,
-  cueSheets,
-  segments,
+  showArtists,
   shows,
 } from '../../src/database/schema.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
@@ -408,15 +406,13 @@ test('R59: the CHECK constraints keep a linked profile without a type and the sc
   });
 });
 
-test('R7: an artist with an appearance stays; one without is deleted', async () => {
+test('R7: an artist in a lineup stays; one in none is deleted', async () => {
   await rolledBack(async () => {
     const { clubId, officer } = await term();
     const performer = await create(clubId, officer, { slug: 'performer', name: '출연자' });
-    const unused = await create(clubId, officer, { slug: 'unused', name: '아직 출연 없음' });
+    const unused = await create(clubId, officer, { slug: 'unused', name: '아직 라인업 없음' });
     const [show] = await db().insert(shows).values({ clubId, slug: `show-${hex()}`, name: '정기 공연', ticketingMode: 'NONE' }).returning({ id: shows.id });
-    await db().insert(cueSheets).values({ showId: show.id });
-    const [segment] = await db().insert(segments).values({ showId: show.id, position: 1, title: '첫 무대', expectedDuration: 300 }).returning({ id: segments.id });
-    await db().insert(appearances).values({ segmentId: segment.id, artistId: performer.artistId });
+    await db().insert(showArtists).values({ showId: show.id, clubId, artistId: performer.artistId });
 
     expectProblem(await call('DELETE', artistUrl(clubId, performer.artistId), officer), 409, 'ARTIST_IN_USE');
     assert.ok(await stored(performer.artistId));

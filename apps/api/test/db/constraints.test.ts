@@ -13,12 +13,9 @@ import {
   clubJoinLinks,
   clubMembers,
   clubs,
-  cueSheets,
   idempotencyKeys,
   inventories,
   inviteLinks,
-  liveLogs,
-  segments,
   showParticipants,
   showPhotos,
   shows,
@@ -75,7 +72,6 @@ async function seedShow(tx: Tx, prefix: string) {
     .insert(shows)
     .values({ clubId: club.id, slug: `${prefix}-show`, name: 'Show', ticketingMode: 'FREE_GENERAL_ADMISSION' })
     .returning();
-  await tx.insert(cueSheets).values({ showId: show.id });
   await tx.insert(inventories).values({ showId: show.id, capacity: 40 });
   await tx
     .insert(ticketAllocations)
@@ -388,7 +384,7 @@ describe('show and live progress', () => {
       );
     }));
 
-  test('a show has at most one lead; the lead may also be an artist (R3, D10)', () =>
+  test('a show has at most one lead; the lead may also be staff (R3, D10)', () =>
     inRollback(async (tx) => {
       const a = await seedShow(tx, 'a');
       const b = await seedShow(tx, 'b');
@@ -399,9 +395,8 @@ describe('show and live progress', () => {
       await tx.insert(clubMembers).values({ clubId: a.clubId, accountId: other.id, role: 'MEMBER' });
       await tx.insert(showParticipants).values([
         { showId: a.showId, accountId: a.leadId, clubId: a.clubId, role: 'LEAD' },
-        { showId: a.showId, accountId: a.leadId, clubId: a.clubId, role: 'ARTIST' },
+        { showId: a.showId, accountId: a.leadId, clubId: a.clubId, role: 'STAFF' },
         { showId: a.showId, accountId: other.id, clubId: a.clubId, role: 'STAFF' },
-        { showId: a.showId, accountId: other.id, clubId: a.clubId, role: 'ARTIST' },
         { showId: b.showId, accountId: b.leadId, clubId: b.clubId, role: 'LEAD' },
       ]);
 
@@ -470,66 +465,28 @@ describe('show and live progress', () => {
       await tx.insert(showPhotos).values({ showId: other.showId, objectKey: `shows/${other.showId}/photos/a.jpg`, position: 1 });
     }));
 
-  test('segment positions are unique at commit and one segment is live (R11, R12)', () =>
+  // ADR 0010, ADR 0011: the artist role is computed from the lineup and the show phase from the schedule,
+  // so neither is a stored value any more (migration 0019).
+  test('a stored show role is LEAD or STAFF and a stored show status DRAFT or PUBLISHED', () =>
     inRollback(async (tx) => {
-      const { showId } = await seedShow(tx, 'a');
-      const [first, second] = await tx
-        .insert(segments)
-        .values([
-          { showId, position: 1, title: 'Opening', expectedDuration: 600 },
-          { showId, position: 2, title: 'Closing', expectedDuration: 600 },
-        ])
-        .returning();
-
-      // Swapping positions overlaps for a moment; the deferred constraint checks the final state.
-      await tx.update(segments).set({ position: 2 }).where(eq(segments.id, first.id));
-      await tx.update(segments).set({ position: 1 }).where(eq(segments.id, second.id));
-      await tx.execute(sql`SET CONSTRAINTS segments_show_id_position_key IMMEDIATE`);
-      await tx.execute(sql`SET CONSTRAINTS segments_show_id_position_key DEFERRED`);
-
-      await rejects(tx, 'segments_show_id_position_key', async (sp) => {
-        await sp.update(segments).set({ position: 1 }).where(eq(segments.id, first.id));
-        await sp.execute(sql`SET CONSTRAINTS segments_show_id_position_key IMMEDIATE`);
-      });
-
-      const live = { status: 'LIVE' as const, startedAt: sql`statement_timestamp()` };
-      await tx.update(segments).set(live).where(eq(segments.id, first.id));
-      await rejects(tx, 'segments_show_id_key', (sp) => sp.update(segments).set(live).where(eq(segments.id, second.id)));
-    }));
-
-  test('live logs reject update, delete and truncate (R18)', () =>
-    inRollback(async (tx) => {
-      const { showId, leadId } = await seedShow(tx, 'a');
-      const [log] = await tx
-        .insert(liveLogs)
-        .values({
-          showId,
-          sequence: 1,
-          kind: 'START',
-          segmentId: randomUUID(),
-          effectiveAt: sql`statement_timestamp()`,
-          actorAccountId: leadId,
-        })
-        .returning();
-
-      for (const [operation, run] of [
-        ['UPDATE', (sp: Tx) => sp.update(liveLogs).set({ sequence: 2 }).where(eq(liveLogs.id, log.id))],
-        ['DELETE', (sp: Tx) => sp.delete(liveLogs).where(eq(liveLogs.id, log.id))],
-        ['TRUNCATE', (sp: Tx) => sp.execute(sql`TRUNCATE live_logs`)],
-      ] as const) {
+      const { showId, leadId, clubId } = await seedShow(tx, 'retired');
+      for (const statement of [
+        sql`INSERT INTO show_participants (show_id, account_id, club_id, role) VALUES (${showId}, ${leadId}, ${clubId}, 'ARTIST')`,
+        sql`UPDATE shows SET status = 'ENDED' WHERE id = ${showId}`,
+      ]) {
         await assert.rejects(
           tx.transaction(async (sp) => {
-            await run(sp);
+            await sp.execute(statement);
           }),
           (error) => {
-            assert.equal(causeOf(error).message, `live_logs is append-only: ${operation} rejected`);
+            assert.equal(causeOf(error).code, '22P02');
             return true;
           },
         );
       }
-
-      await rejects(tx, 'live_logs_show_id_sequence_key', (sp) =>
-        sp.insert(liveLogs).values({ showId, sequence: 1, kind: 'SKIP', segmentId: log.segmentId, actorAccountId: leadId }),
-      );
+      const columns = await tx.execute(sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'shows' AND column_name = 'ended_at'`);
+      assert.equal(columns.rows.length, 0);
+      const tables = await tx.execute(sql`SELECT to_regclass('cue_sheets') AS c, to_regclass('segments') AS s, to_regclass('appearances') AS a, to_regclass('live_logs') AS l`);
+      assert.deepEqual(tables.rows, [{ c: null, s: null, a: null, l: null }]);
     }));
 });

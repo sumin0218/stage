@@ -2,10 +2,12 @@
 // are listed (UC-05). No Nest, Drizzle or pg here.
 import { isOfficer, type ClubRoleName } from './club-roles.js';
 
-// LEAD 공연 대표, STAFF 스태프, ARTIST 아티스트 (D10).
+// LEAD 공연 대표, STAFF 스태프, ARTIST 아티스트 (D10). LEAD and STAFF are stored; ARTIST is computed
+// from the lineup (decision 18, ADR 0011).
 export type ShowRoleName = 'LEAD' | 'STAFF' | 'ARTIST';
-// The roles officers give and take back. The lead changes only by a lead change (R3).
-export type ParticipantRoleName = Exclude<ShowRoleName, 'LEAD'>;
+export type StoredShowRoleName = Exclude<ShowRoleName, 'ARTIST'>;
+// The role officers give and take back. The lead changes only by a lead change (R3).
+export type ParticipantRoleName = Exclude<StoredShowRoleName, 'LEAD'>;
 // The show values of x-stage-roles in openapi.yaml. SHOW_PARTICIPANT is any show role. OFFICER and
 // PRESIDENT are club roles in the club that runs the show; OFFICER includes the president.
 export type ShowAccess = 'SHOW_PARTICIPANT' | 'OFFICER' | 'PRESIDENT' | ShowRoleName;
@@ -22,7 +24,7 @@ export function allowsShow(
 }
 
 // The required values the account holds, in the order given. A route that lets several roles do
-// different things, such as the cue sheet (UC-06), looks at which ones.
+// different things looks at which ones.
 export function heldAccess(
   held: readonly ShowRoleName[],
   clubRole: ClubRoleName | undefined,
@@ -40,11 +42,10 @@ export function heldAccess(
 const roleOrder: readonly ShowRoleName[] = ['LEAD', 'STAFF', 'ARTIST'];
 
 // Decision 18: a member whose linked artist profile is in the show's lineup holds the artist role
-// there. show reads the lineup on every request and passes it in; the role is never stored for it, so
-// assigning, removing and linking take effect at once. A stored ARTIST role (show_participants) still
-// counts until #153 takes those rows away.
-export function withLineupRole(stored: readonly ShowRoleName[], inLineup: boolean): ShowRoleName[] {
-  return sortRoles(inLineup && !stored.includes('ARTIST') ? [...stored, 'ARTIST'] : stored);
+// there. show reads the lineup on every request and passes it in; the role is never stored, so
+// assigning, removing and linking take effect at once.
+export function withLineupRole(roles: readonly ShowRoleName[], inLineup: boolean): ShowRoleName[] {
+  return sortRoles(inLineup && !roles.includes('ARTIST') ? [...roles, 'ARTIST'] : roles);
 }
 
 // D48, R55: an officer of the club that runs the show is its staff. The role is computed from the club
@@ -72,7 +73,7 @@ export function sortRoles(roles: readonly ShowRoleName[]): ShowRoleName[] {
 // A stored show role.
 export interface ParticipantRole {
   accountId: string;
-  role: ShowRoleName;
+  role: StoredShowRoleName;
 }
 
 // A member of the club that runs the show.

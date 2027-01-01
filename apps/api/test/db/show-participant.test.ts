@@ -15,7 +15,7 @@ import { createApp } from '../../src/app.js';
 import { ClubMembershipService } from '../../src/auth/club-membership.service.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
-import { accounts, accountSessions, artists, clubMembers, clubs, cueSheets, showArtists, showParticipants, shows } from '../../src/database/schema.js';
+import { accounts, accountSessions, artists, clubMembers, clubs, showArtists, showParticipants, shows } from '../../src/database/schema.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 
 requireDatabaseUrl();
@@ -95,7 +95,7 @@ async function promote(clubId: string, president: Staff, who: Staff) {
   assert.equal(response.statusCode, 200, response.body);
 }
 
-// UC-04 through the route, so the show has its cue sheet and its lead.
+// UC-04 through the route, so the show has its lead.
 async function createShow(clubId: string, president: Staff, lead?: Staff) {
   const response = await call('POST', `/studio/clubs/${clubId}/shows`, president, {
     slug: `show-${hex()}`,
@@ -128,13 +128,12 @@ test('UC-05: officers list the participants, the lead first and then by real nam
     const officer = await staff('임원');
     const lead = await staff('하늘');
     const staffer = await staff('가람');
-    const artist = await staff('나래');
     const member = await staff('부원');
-    const clubId = await club(president, officer, lead, staffer, artist, member);
+    const clubId = await club(president, officer, lead, staffer, member);
     await promote(clubId, president, officer);
     const showId = await createShow(clubId, president, lead);
 
-    for (const [who, role] of [[staffer, 'STAFF'], [artist, 'ARTIST'], [lead, 'ARTIST'], [staffer, 'ARTIST']] as const) {
+    for (const [who, role] of [[staffer, 'STAFF'], [lead, 'STAFF']] as const) {
       const granted = await call('PUT', roleUrl(showId, who, role), officer);
       assert.equal(granted.statusCode, 204, granted.body);
       assert.equal(granted.body, '');
@@ -143,9 +142,8 @@ test('UC-05: officers list the participants, the lead first and then by real nam
     assert.equal(listed.statusCode, 200, listed.body);
     // R55: the president and the officer are staff with no stored row; clubRole tells them apart.
     assert.deepEqual(listed.json(), [
-      { accountId: lead.accountId, email: lead.email, name: '하늘', clubRole: 'MEMBER', roles: ['LEAD', 'ARTIST'] },
-      { accountId: staffer.accountId, email: staffer.email, name: '가람', clubRole: 'MEMBER', roles: ['STAFF', 'ARTIST'] },
-      { accountId: artist.accountId, email: artist.email, name: '나래', clubRole: 'MEMBER', roles: ['ARTIST'] },
+      { accountId: lead.accountId, email: lead.email, name: '하늘', clubRole: 'MEMBER', roles: ['LEAD', 'STAFF'] },
+      { accountId: staffer.accountId, email: staffer.email, name: '가람', clubRole: 'MEMBER', roles: ['STAFF'] },
       { accountId: president.accountId, email: president.email, name: '손수민', clubRole: 'PRESIDENT', roles: ['STAFF'] },
       { accountId: officer.accountId, email: officer.email, name: '임원', clubRole: 'OFFICER', roles: ['STAFF'] },
     ]);
@@ -159,7 +157,7 @@ test('UC-05: officers list the participants, the lead first and then by real nam
   });
 });
 
-test('D10: officers give and take back staff and artist roles; the next request reads them again', async () => {
+test('D10, ADR 0011: officers give and take back the staff role, never the artist role; the next request reads it again', async () => {
   await rolledBack(async () => {
     const president = await staff('손수민');
     const officer = await staff('임원');
@@ -173,17 +171,18 @@ test('D10: officers give and take back staff and artist roles; the next request 
     assert.equal((await call('PUT', roleUrl(showId, member, 'STAFF'), officer)).statusCode, 204);
     // Giving a role held already changes nothing.
     assert.equal((await call('PUT', roleUrl(showId, member, 'STAFF'), officer)).statusCode, 204);
-    assert.equal((await call('PUT', roleUrl(showId, member, 'ARTIST'), officer)).statusCode, 204);
-    assert.deepEqual(await rolesIn(showId), [`${lead.accountId}:LEAD`, `${member.accountId}:ARTIST`, `${member.accountId}:STAFF`].sort());
+    assert.deepEqual(await rolesIn(showId), [`${lead.accountId}:LEAD`, `${member.accountId}:STAFF`].sort());
     assert.equal((await call('GET', `/studio/shows/${showId}`, member)).statusCode, 200);
+    // The artist role comes from the lineup, so this route takes STAFF only.
+    for (const method of ['PUT', 'DELETE'] as const) {
+      expectProblem(await call(method, roleUrl(showId, member, 'ARTIST'), officer), 400, 'VALIDATION_FAILED');
+    }
 
-    // Taking back one role leaves the other; taking back both closes the show to the member.
+    // Taking the role back closes the show to the member.
     assert.equal((await call('DELETE', roleUrl(showId, member, 'STAFF'), officer)).statusCode, 204);
-    assert.equal((await call('GET', `/studio/shows/${showId}`, member)).statusCode, 200);
-    assert.equal((await call('DELETE', roleUrl(showId, member, 'ARTIST'), officer)).statusCode, 204);
     expectProblem(await call('GET', `/studio/shows/${showId}`, member), 403, 'FORBIDDEN');
     // Taking back a role nobody holds changes nothing.
-    assert.equal((await call('DELETE', roleUrl(showId, member, 'ARTIST'), officer)).statusCode, 204);
+    assert.equal((await call('DELETE', roleUrl(showId, member, 'STAFF'), officer)).statusCode, 204);
     assert.deepEqual(await rolesIn(showId), [`${lead.accountId}:LEAD`]);
   });
 });
@@ -264,7 +263,7 @@ test('R3, R4: the lead is not given or taken back as a role, and a role goes to 
   });
 });
 
-test('R38: only the president changes the lead; the old lead keeps its staff and artist roles', async () => {
+test('R38: only the president changes the lead; the old lead keeps its staff role', async () => {
   await rolledBack(async () => {
     const president = await staff('손수민');
     const officer = await staff('임원');
@@ -275,7 +274,7 @@ test('R38: only the president changes the lead; the old lead keeps its staff and
     await club(outsider);
     await promote(clubId, president, officer);
     const showId = await createShow(clubId, president, first);
-    assert.equal((await call('PUT', roleUrl(showId, first, 'ARTIST'), officer)).statusCode, 204);
+    assert.equal((await call('PUT', roleUrl(showId, first, 'STAFF'), officer)).statusCode, 204);
     assert.equal((await call('PATCH', `/studio/shows/${showId}`, first, { name: '하늘의 공연' })).statusCode, 200);
 
     for (const who of [officer, first, next, outsider]) {
@@ -293,10 +292,10 @@ test('R38: only the president changes the lead; the old lead keeps its staff and
         [next.accountId, ['LEAD']],
         [president.accountId, ['STAFF']],
         [officer.accountId, ['STAFF']],
-        [first.accountId, ['ARTIST']],
+        [first.accountId, ['STAFF']],
       ],
     );
-    // The old lead lost the lead's routes on its next request and still sees the show as an artist.
+    // The old lead lost the lead's routes on its next request and still sees the show as staff.
     expectProblem(await call('PATCH', `/studio/shows/${showId}`, first, { name: '바뀐 뒤' }), 403, 'FORBIDDEN');
     assert.equal((await call('GET', `/studio/shows/${showId}`, first)).statusCode, 200);
     assert.equal((await call('PATCH', `/studio/shows/${showId}`, next, { name: '가람의 공연' })).statusCode, 200);
@@ -304,7 +303,7 @@ test('R38: only the president changes the lead; the old lead keeps its staff and
     // Naming the lead again changes nothing; the president may name itself.
     assert.equal((await call('PUT', leadUrl(showId), president, { accountId: next.accountId })).statusCode, 200);
     assert.equal((await call('PUT', leadUrl(showId), president, { accountId: president.accountId })).statusCode, 200);
-    assert.deepEqual(await rolesIn(showId), [`${president.accountId}:LEAD`, `${first.accountId}:ARTIST`].sort());
+    assert.deepEqual(await rolesIn(showId), [`${president.accountId}:LEAD`, `${first.accountId}:STAFF`].sort());
   });
 });
 
@@ -336,8 +335,6 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     'changeShowLead',
     'grantShowRole',
     'removeShowRole',
-    'getCueSheet',
-    'saveCueSheet',
     'putShowPoster',
     'deleteShowPoster',
     'addShowPhoto',
@@ -360,9 +357,9 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     const otherClubId = await club(otherPresident, otherOfficer);
     await promote(otherClubId, otherPresident, otherOfficer);
     const showId = await createShow(clubId, president);
-    // elsewhere holds every role, in another show of the same club.
+    // elsewhere holds the staff role in another show of the same club...
     const otherShowId = await createShow(clubId, president, elsewhere);
-    for (const role of ['STAFF', 'ARTIST']) assert.equal((await call('PUT', roleUrl(otherShowId, elsewhere, role), president)).statusCode, 204);
+    assert.equal((await call('PUT', roleUrl(otherShowId, elsewhere, 'STAFF'), president)).statusCode, 204);
     // ...and is in the other show's lineup by its linked profile, which gives the artist role there only.
     const [profile] = await db()
       .insert(artists)
@@ -373,7 +370,6 @@ test('Q7: show routes refuse accounts without a role in this show, other shows\'
     const bodies: Record<string, object> = {
       updateShow: { name: '바꾼 이름' },
       changeShowLead: { accountId: member.accountId },
-      saveCueSheet: { cueSheetVersion: 0, segments: [] },
       saveInventory: {
         capacity: 0,
         bookingOpensAt: null,
@@ -434,9 +430,7 @@ async function committedClub(owner: Staff, ...members: Staff[]) {
 async function removeCommitted() {
   const clubIds = made.clubs.splice(0);
   if (clubIds.length > 0) {
-    const showIds = (await db().select({ id: shows.id }).from(shows).where(inArray(shows.clubId, clubIds))).map((row) => row.id);
     await db().delete(showParticipants).where(inArray(showParticipants.clubId, clubIds));
-    if (showIds.length > 0) await db().delete(cueSheets).where(inArray(cueSheets.showId, showIds));
     await db().delete(shows).where(inArray(shows.clubId, clubIds));
     await db().delete(clubMembers).where(inArray(clubMembers.clubId, clubIds));
     await db().delete(clubs).where(inArray(clubs.id, clubIds));

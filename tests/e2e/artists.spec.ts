@@ -98,12 +98,8 @@ test("UC-03: search, browse and manage a 60-artist directory", async ({ page }) 
   await expect(page.getByRole("heading", { name: "아티스트 목록 60개" })).toBeVisible();
 
   const { artistId } = await linked.json() as { artistId: string };
-  const cue = await callApi("PUT", `/studio/shows/${showId}/cue-sheet`, token, {
-    cueSheetVersion: 0, segments: [{
-      title: "오프닝", artistIds: [artistId], expectedDuration: 300, changeoverDuration: 0, performerReady: true,
-    }],
-  });
-  expect(cue.status).toBe(200);
+  // In a lineup, the profile keeps a record of the show (R7).
+  expect((await callApi("PUT", `/studio/shows/${showId}/artists/${artistId}`, token)).status).toBe(200);
   await search.fill("하늘 트리오");
   await list.getByRole("link", { name: /하늘 트리오/ }).click();
   await page.getByRole("link", { name: "삭제", exact: true }).click();

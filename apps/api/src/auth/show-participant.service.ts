@@ -32,7 +32,7 @@ export class ShowParticipantService {
     });
   }
 
-  // PRESIDENT (R38). The old lead loses only the lead role; its staff and artist roles stay. The old
+  // PRESIDENT (R38). The old lead loses only the lead role; its staff role stays. The old
   // lead row goes before the new one is inserted, because show_participants_show_id_key is checked on
   // every row (R3).
   changeLead(showId: string, actorId: string, accountId: string): Promise<Participant[]> {
@@ -49,7 +49,7 @@ export class ShowParticipantService {
     });
   }
 
-  // OFFICER. Giving a role the member holds already changes nothing (D10: staff and artist may go together).
+  // OFFICER. Giving a role the member holds already changes nothing.
   // An officer holds the staff role in every show already, so giving it stores no row (R55). The
   // target's club role is read under the member lock, so a naming or taking back of officers at the
   // same time runs before or after this one.

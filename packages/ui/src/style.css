@@ -1306,7 +1306,6 @@ select:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.setlist,
 .performers {
   display: grid;
   gap: 10px;
@@ -1315,53 +1314,9 @@ select:focus-visible {
   list-style: none;
 }
 
-.setlist-item {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.setlist-item[data-status="SKIPPED"] .setlist-title {
-  text-decoration: line-through;
-}
-
-.setlist-position {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  background: var(--on-bg);
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 900;
-}
-
-.setlist-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.setlist-title,
 .performer-name {
   font-size: 17px;
   font-weight: 900;
-}
-
-.setlist-artists {
-  color: var(--muted);
-  font-size: 15px;
-}
-
-.setlist-time {
-  font-size: 15px;
-  font-weight: 800;
-  white-space: nowrap;
 }
 
 .performer {
@@ -1524,7 +1479,7 @@ select:focus-visible {
 .club-head { min-height: 196px; }
 .club-head .lead { color: white; }
 .club-slug, .tag { background: #2e2e37; color: white; border: 0; }
-.member, .club-card, .setlist-item, .performer {
+.member, .club-card, .performer {
   padding: 16px 0;
   border: 0;
   border-bottom: 1px solid var(--divider);

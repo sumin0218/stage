@@ -12,7 +12,8 @@ export function rolesToName(roles: readonly ShowRole[], clubRole: ClubRole | und
   return isOfficer(clubRole) ? roles.filter((role) => role !== "STAFF") : [...roles];
 }
 
-export const showStatuses: Record<ShowStatus, string> = { DRAFT: "작성 중", PUBLISHED: "공개", ENDED: "종료" };
+// ENDED is not a stored status: a published show past its end (phase ENDED) shows it instead.
+export const showStatuses: Record<ShowStatus | "ENDED", string> = { DRAFT: "작성 중", PUBLISHED: "공개", ENDED: "종료" };
 
 export const applicationStatuses: Record<ClubApplicationStatus, string> = { PENDING: "대기", APPROVED: "승인", REJECTED: "반려" };
 

@@ -29,7 +29,11 @@ test("UC-07: set the show page, preview it, and publish once the show is ready",
   expect(made.status).toBe(201);
   const { showId } = (await made.json()) as { showId: string };
   const { accountId } = (await added.json()) as { accountId: string };
-  expect((await callApi("PUT", `/studio/shows/${showId}/participants/${accountId}/roles/ARTIST`, token)).status).toBe(204);
+  // The member is an artist of the show once its linked profile is in the lineup (ADR 0011).
+  const profile = await callApi("POST", `/studio/clubs/${clubId}/artists`, token, { name: "무대 아티스트", slug: "stage-artist", accountId });
+  expect(profile.status).toBe(201);
+  const { artistId } = (await profile.json()) as { artistId: string };
+  expect((await callApi("PUT", `/studio/shows/${showId}/artists/${artistId}`, token)).status).toBe(200);
   const showUrl = `${studio}/shows/${showId}`;
 
   await page.goto(publicUrl);
@@ -66,8 +70,8 @@ test("UC-07: set the show page, preview it, and publish once the show is ready",
   // No venue location yet, so the row is not drawn (venueLocation null).
   await expect(audience.locator("dl.facts dt").filter({ hasText: "위치" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "유의사항" })).toContainText("음식물은 가지고 들어올 수 없어요.");
-  // No segments yet, so no setlist or performers; nothing names the club's members.
-  await expect(page.getByRole("region", { name: "셋리스트" })).toHaveCount(0);
+  // The lineup names the artist by its profile; nothing names the member's account.
+  await expect(page.getByRole("region", { name: "라인업" })).toContainText("무대 아티스트");
   await expect(audience).not.toContainText(artist.email);
   await noSideScroll(page);
   const previewUrl = page.url();

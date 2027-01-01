@@ -29,8 +29,8 @@ export class VisitReferralService implements OnModuleInit, OnModuleDestroy {
     clearInterval(this.sweeping);
   }
 
-  // A show audiences can open (404 otherwise, a draft included) and an artist on one of its segments
-  // (422). An artist taken off the show at the same time may still be counted once: the count is a
+  // A show audiences can open (404 otherwise, a draft included) and an artist in its lineup
+  // (422, D27). An artist taken off the show at the same time may still be counted once: the count is a
   // guide, not a record anything else depends on. Past the limit for this client and show it is 429,
   // before the database is asked anything; the address stays in memory only.
   async record(showId: string, artistId: string, client: string): Promise<void> {
