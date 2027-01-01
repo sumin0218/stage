@@ -21,10 +21,12 @@ import {
   clubMembers,
   clubs,
   cueSheets,
+  inventories,
   segments,
   showArtists,
   showParticipants,
   shows,
+  ticketAllocations,
 } from '../../src/database/schema.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
@@ -87,6 +89,8 @@ async function removeMade() {
     if (showIds.length > 0) {
       await db().delete(segments).where(inArray(segments.showId, showIds));
       await db().delete(cueSheets).where(inArray(cueSheets.showId, showIds));
+      await db().delete(ticketAllocations).where(inArray(ticketAllocations.showId, showIds));
+      await db().delete(inventories).where(inArray(inventories.showId, showIds));
     }
     await db().delete(showArtists).where(inArray(showArtists.clubId, clubIds));
     await db().delete(showParticipants).where(inArray(showParticipants.clubId, clubIds));
@@ -185,6 +189,31 @@ async function createShow(clubId: string, president: Staff): Promise<{ showId: s
   return { showId: ok<{ showId: string }>(response, 201).showId, slug };
 }
 
+// Gives a draft made with a start and a venue the rest of what publishing needs (R58), then publishes
+// it: the end and the page texts, and the booking of its free tickets.
+async function publish(showId: string, president: Staff) {
+  const page = await call('PATCH', `/studio/shows/${showId}`, president, {
+    endsAt: '2027-03-14T21:00:00+09:00',
+    description: '봄을 여는 무대',
+    venueGuide: '정문에서 오른쪽',
+    notice: '음식물 반입 금지',
+  });
+  assert.equal(page.statusCode, 200, page.body);
+  const booking = await call('PUT', `/studio/shows/${showId}/inventory`, president, {
+    capacity: 120,
+    bookingOpensAt: '2027-03-01T12:00:00+09:00',
+    allocations: [
+      { ticketType: 'GENERAL', allocation: 120 },
+      { ticketType: 'PERFORMER_INVITE', allocation: 0 },
+      { ticketType: 'GUEST_INVITE', allocation: 0 },
+      { ticketType: 'WALK_IN', allocation: 0 },
+    ],
+    inviteQuotas: [],
+  });
+  assert.equal(booking.statusCode, 200, booking.body);
+  return call('POST', `/studio/shows/${showId}/publish`, president);
+}
+
 async function showRow(showId: string) {
   const [row] = await db()
     .select({ posterKey: shows.posterKey, posterColor: shows.posterColor, accentColor: shows.accentColor })
@@ -274,7 +303,7 @@ test('UC-04: a refused poster upload stores nothing', async (t) => {
   expectProblem(await upload(posterUrl(showId), president, jpeg), 503, 'SERVICE_UNAVAILABLE');
   storage.failPuts = false;
   // A show that has ended by its schedule keeps its poster (decision 16). Only a published show ends.
-  ok(await call('POST', `/studio/shows/${showId}/publish`, president));
+  ok(await publish(showId, president));
   await db().update(shows).set({ startsAt: sql`now() - interval '3 hours'`, endsAt: sql`now() - interval '1 hour'` }).where(eq(shows.id, showId));
   const ended = expectProblem(await upload(posterUrl(showId), president, jpeg), 409, 'INVALID_SHOW_STATUS');
   assert.deepEqual([ended.showStatus, ended.showPhase], ['PUBLISHED', 'ENDED']);
@@ -417,7 +446,7 @@ test('UC-20, UC-22: the show and performer pages show the poster, and an artist 
   }
   const poster = ok<StudioShow>(await upload(posterUrl(showId), president, await picture('#c0392b')));
   for (const artistId of [shown, hidden]) ok(await call('PUT', `/studio/shows/${showId}/artists/${artistId}`, president));
-  ok(await call('POST', `/studio/shows/${showId}/publish`, president));
+  ok(await publish(showId, president));
 
   const page = ok<{ posterUrl: string | null; performers: { artistId: string; slug: string; photoUrl: string | null }[] }>(
     await app.inject({ method: 'GET', url: `/public/clubs/${clubSlug}/shows/${slug}` }),

@@ -6,7 +6,7 @@ import { allocationOf, readInventory, readLineup, readParticipants, staffCounts 
 import { ShowFrame, ShowRefused } from "./frame";
 import { loadShow, programUrl, type ShowContext } from "./load";
 import { CopyLink, ReadyActions, Rows, type RowItem } from "./parts";
-import { counted, readiness } from "./readiness";
+import { readiness } from "./readiness";
 
 export const metadata = { title: "공연 관리 | STAGE Studio" };
 export const dynamic = "force-dynamic";
@@ -27,13 +27,12 @@ export default async function OverviewPage({ params }: { params: Promise<{ showI
 
   if (!context.published) {
     const items = readiness(context.show, inventory, context.href, context.officer);
-    const known = counted(items);
-    const done = known.filter((item) => item.done).length;
-    const ready = done === known.length;
+    const done = items.filter((item) => item.done).length;
+    const ready = context.show.readiness.remaining === 0;
     return (
       <ShowFrame context={context} tab="overview" ready={ready}>
         <div className="s-body s-two">
-          <Ready context={context} items={items} done={done} total={known.length} ready={ready} />
+          <Ready context={context} items={items} done={done} total={items.length} ready={ready} />
           <aside className="s-side" aria-label="참여자와 공개 뒤 메뉴">
             <PeopleRows context={context} lineup={lineup} participants={participants} />
             <p className="s-hint">참여자는 공개 조건이 아닙니다. 공개한 뒤에도 바꿀 수 있습니다.</p>

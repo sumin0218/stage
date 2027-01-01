@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
+import { showPublishFields } from './domain/publish.js';
 import type { SetlistRow } from './domain/show-page.js';
 import type { ShowPatch, TicketingModeName, UpdateGuard } from './domain/show-update.js';
 import { appearances, cueSheets, segments, shows, showStatus } from './show.schema.js';
@@ -108,6 +109,14 @@ export class ShowRepository {
     return row;
   }
 
+  // The show, share-locked until the transaction ends. A ticket allocation save takes it before the
+  // inventory root, so it waits for a publish holding the row and a publish waits for it (R58). Shares
+  // do not block each other.
+  async findShared(showId: string): Promise<ShowRow | undefined> {
+    const [row] = await this.transactions.executor().select(columns).from(shows).where(eq(shows.id, showId)).for('share');
+    return row;
+  }
+
   // The show a page address names: its slug is one per club (R8).
   async bySlug(clubId: string, slug: string): Promise<ShowRow | undefined> {
     const [row] = await this.transactions
@@ -135,15 +144,15 @@ export class ShowRepository {
     await this.transactions.executor().insert(cueSheets).values({ showId });
   }
 
-  // R9: a draft with a date and a venue becomes published, once. Returns nothing otherwise. A publish
-  // waiting behind a change that clears the date sees the row as it is after that change, and a
-  // change waiting behind the publish sees it published (READ COMMITTED checks WHERE again).
+  // R9: a draft that has the show's publish values becomes published, once. Returns nothing otherwise.
+  // Call after lock and after checking the booking (R58); the WHERE repeats
+  // shows_status_publish_requirements_check, so a change that slipped in is refused here too.
   async publish(showId: string): Promise<ShowRow | undefined> {
     const [row] = await this.transactions
       .executor()
       .update(shows)
       .set({ status: 'PUBLISHED', publishedAt: sql`now()`, updatedAt: sql`now()` })
-      .where(and(eq(shows.id, showId), eq(shows.status, 'DRAFT'), isNotNull(shows.startsAt), isNotNull(shows.venueName)))
+      .where(and(eq(shows.id, showId), eq(shows.status, 'DRAFT'), ...showPublishFields.map((field) => isNotNull(shows[field]))))
       .returning(columns);
     return row;
   }

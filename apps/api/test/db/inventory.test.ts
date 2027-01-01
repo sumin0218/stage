@@ -242,7 +242,14 @@ test('UC-08: only officers of the club that runs a show with tickets set its inv
     await save(s, payload, s.president);
     await db()
       .update(shows)
-      .set({ status: 'PUBLISHED', venueName: '학생회관 대강당', publishedAt: sql`now() - interval '1 day'`, startsAt: sql`now() - interval '3 hours'`, endsAt: sql`now() - interval '1 hour'` })
+      .set({
+        status: 'PUBLISHED',
+        venueName: '학생회관 대강당',
+        publishedAt: sql`now() - interval '1 day'`,
+        startsAt: sql`now() - interval '3 hours'`,
+        endsAt: sql`now() - interval '1 hour'`,
+        description: '봄을 여는 무대', venueGuide: '정문에서 오른쪽', notice: '음식물 반입 금지',
+      })
       .where(eq(shows.id, s.showId));
     const refused = expectProblem(await call('PUT', inventoryUrl(s.showId), s.officer, body([50, 20, 10, 10])), 409, 'INVALID_SHOW_STATUS');
     assert.deepEqual([refused.showStatus, refused.showPhase], ['PUBLISHED', 'ENDED']);

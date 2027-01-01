@@ -425,6 +425,31 @@ describe('show and live progress', () => {
       await tx.update(shows).set({ endsAt: null, startsAt }).where(eq(shows.id, showId));
     }));
 
+  test('a show out of draft has every publish value of its own; a draft may lack any (R58)', () =>
+    inRollback(async (tx) => {
+      const { showId } = await seedShow(tx, 'publish');
+      const values = {
+        startsAt: new Date('2027-03-14T10:00:00Z'),
+        endsAt: new Date('2027-03-14T12:00:00Z'),
+        venueName: '학생회관',
+        description: '봄을 여는 무대',
+        venueGuide: '정문에서 오른쪽',
+        notice: '음식물 반입 금지',
+      };
+      const published = { status: 'PUBLISHED' as const, publishedAt: new Date('2027-03-01T00:00:00Z') };
+      for (const field of Object.keys(values) as (keyof typeof values)[]) {
+        await rejects(tx, 'shows_status_publish_requirements_check', (sp) =>
+          sp.update(shows).set({ ...values, [field]: null, ...published }).where(eq(shows.id, showId)),
+        );
+      }
+      await tx.update(shows).set({ ...values, ...published }).where(eq(shows.id, showId));
+      await rejects(tx, 'shows_status_publish_requirements_check', (sp) =>
+        sp.update(shows).set({ notice: null }).where(eq(shows.id, showId)),
+      );
+      // The booking is another table, so the check does not see it: the lock order and the services keep it.
+      await tx.update(inventories).set({ capacity: 0, bookingOpensAt: null }).where(eq(inventories.showId, showId));
+    }));
+
   test('segment positions are unique at commit and one segment is live (R11, R12)', () =>
     inRollback(async (tx) => {
       const { showId } = await seedShow(tx, 'a');

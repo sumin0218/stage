@@ -977,7 +977,9 @@ export interface paths {
         head?: never;
         /**
          * 공연 정보와 공연 페이지 설정 수정
-         * @description 보낸 필드만 바꾼다. 공개한 뒤에는 예매 방식을 바꾸지 않고(R10) 공연 일정과 공연장을 비우지 않는다.
+         * @description 보낸 필드만 바꾼다. 공개한 뒤에는 예매 방식을 바꾸지 않고(R10) 공개 조건의 값(시작·종료 예정 시각,
+         *     공연장 이름, 공연 소개, 안내, 유의사항)을 비우지 않는다(R58). 비우면 422 PUBLISH_REQUIREMENTS_MISSING이고
+         *     missingFields에 비운 필드가 온다. 작성 중인 공연은 비울 수 있다.
          *     종료 예정 시각은 시작 예정 시각보다 늦어야 하고, 한쪽만 보내면 저장된 다른 쪽과 비교한다(R48).
          *     공개한 공연은 공연 진행 상태가 ENDED가 되면(종료 예정 시각 정각부터) 고치지 않는다(정할 것 16). 409
          *     INVALID_SHOW_STATUS에 showPhase가 ENDED로 온다. 종료 예정 시각을 지금보다 이르게 저장하면 그때부터
@@ -1093,9 +1095,11 @@ export interface paths {
         put?: never;
         /**
          * 공개
-         * @description 공연 페이지와 출연자 페이지를 연다. 예매 방식이 고정된다(UC-07, R9, R10). 시작 예정 시각과 공연장이
-         *     있어야 하고, 빠진 것은 422 PUBLISH_REQUIREMENTS_MISSING의 missingFields로 온다. 종료 예정 시각은
-         *     STUDIO가 그 입력을 갖춘 뒤 공개 조건에 더한다(정할 것 15, #167).
+         * @description 공연 페이지와 출연자 페이지를 연다. 예매 방식이 고정된다(UC-07, R9, R10). 공개 조건(R58, D41)은 시작·종료
+         *     예정 시각, 공연장 이름, 공연 소개, 안내, 유의사항이고, 무료 티켓 공연은 정원(1 이상)과 예매 오픈 시각도
+         *     있어야 한다. 빠진 것은 422 PUBLISH_REQUIREMENTS_MISSING의 missingFields로 모두 온다. 공연 값이 먼저이고 예매
+         *     준비가 뒤다. 포스터, 공연 대표 사진, 공연 위치, 공연 참여자는 조건이 아니다. 공연 행을 잠근 뒤 예매 준비를
+         *     읽으므로, 같은 공연의 티켓 배정 저장과 차례로 처리된다(ADR 0015). 공개한 공연은 409 INVALID_SHOW_STATUS다.
          */
         post: operations["publishShow"];
         delete?: never;
@@ -1300,7 +1304,9 @@ export interface paths {
          * 티켓 배정 설정
          * @description 정원, 네 유형의 배정량, 초대 한도, 예매 오픈을 한 번에 저장한다. 처음 저장할 때 재고를 만든다(UC-08, R22–R24).
          *     재고 루트와 네 유형 행을 잠근 뒤 판단하므로, 같은 공연의 예매·초대 링크 만들기·회수와 차례로 처리된다.
+         *     공연 행을 먼저 공유 잠금하므로 같은 공연의 공개와도 차례로 처리된다(R58, ADR 0015).
          *     판단 순서: 공연(404), 역할(403), 티켓 있는 공연인지(409 TICKETING_DISABLED), 공연 종료가 아닌지(409 INVALID_SHOW_STATUS),
+         *     공개한 공연이면 정원이 1 이상이고 예매 오픈 시각이 있는지(422 PUBLISH_REQUIREMENTS_MISSING, `missingFields`에 `capacity`, `bookingOpensAt`),
          *     초대 한도의 아티스트(422 REFERENCE_NOT_FOUND, `field = artistId`와 그 `artistId`), 배정량 합(422 CAPACITY_EXCEEDED),
          *     초대 한도 합(422 INVITE_QUOTA_OVER_ALLOCATION), 유형별 사용량(409 ALLOCATION_BELOW_USAGE, `ticketType`, `minimum`).
          *     새로 한도를 주는 아티스트는 라인업에 있어야 한다. 라인업에서 빠진 아티스트도 한도 행이 남아 있으면 보낼 수 있다.
@@ -1583,8 +1589,8 @@ export interface components {
             artistId?: string;
             /** @description TARGET_IS_LEAD. 그 계정이 공연 대표인 공연 */
             showIds?: string[];
-            /** @description PUBLISH_REQUIREMENTS_MISSING. 공개에 필요한데 비어 있는 필드 */
-            missingFields?: ("startsAt" | "venueName")[];
+            /** @description PUBLISH_REQUIREMENTS_MISSING. 공개에 필요한데 비어 있거나, 공개한 공연에서 비우려 한 값(R58) */
+            missingFields?: components["schemas"]["PublishField"][];
             /**
              * Format: date-time
              * @description ALREADY_CHECKED_IN. 첫 입장 시각
@@ -2363,6 +2369,37 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            readiness: components["schemas"]["PublishReadiness"];
+        };
+        /**
+         * @description 공개 조건의 값(R58). 앞의 여섯은 공연 값이고, capacity(정원, 1 이상)와 bookingOpensAt(예매 오픈 시각)은
+         *     무료 티켓 공연의 예매 준비다.
+         * @enum {string}
+         */
+        PublishField: "startsAt" | "endsAt" | "venueName" | "description" | "venueGuide" | "notice" | "capacity" | "bookingOpensAt";
+        /**
+         * @description 공개 준비 항목. 공연 기본 정보, 장소·일시, 공연 소개, 안내·유의사항, 예매 준비 순서다(D41)
+         * @enum {string}
+         */
+        ReadinessItemKey: "BASIC" | "SCHEDULE" | "DESCRIPTION" | "GUIDE" | "BOOKING";
+        PublishReadinessItem: {
+            key: components["schemas"]["ReadinessItemKey"];
+            done: boolean;
+            /** @description 이 항목에서 빠진 값. 완료면 비어 있다. BASIC은 늘 완료다(이름과 주소는 비울 수 없다) */
+            missingFields: components["schemas"]["PublishField"][];
+        };
+        /**
+         * @description 공개 준비 항목(D41). 저장하지 않고 응답을 만들 때 공연 값과 예매 준비로 계산한다. 공개할 때 서버가 같은
+         *     함수로 판단하므로, 모든 항목이 완료면 공개된다. 티켓 없는 공연은 BOOKING이 늘 완료다. 공개한 공연은
+         *     모든 항목이 완료다.
+         */
+        PublishReadiness: {
+            /** @description 다섯 항목, ReadinessItemKey 순서 */
+            items: components["schemas"]["PublishReadinessItem"][];
+            /** @description 완료하지 않은 항목 수 */
+            remaining: number;
+            /** @description 첫 빠진 항목. 다음 할 일이다. 모두 완료면 null */
+            next: (string & components["schemas"]["ReadinessItemKey"]) | null;
         };
         StudioArtistRef: {
             /** Format: uuid */
@@ -5447,7 +5484,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
-            /** @description CAPACITY_EXCEEDED, INVITE_QUOTA_OVER_ALLOCATION, REFERENCE_NOT_FOUND(출연자가 아닌 아티스트) */
+            /** @description CAPACITY_EXCEEDED, INVITE_QUOTA_OVER_ALLOCATION, REFERENCE_NOT_FOUND(출연자가 아닌 아티스트), PUBLISH_REQUIREMENTS_MISSING(공개한 공연의 예매 준비를 비움) */
             422: {
                 headers: {
                     [name: string]: unknown;

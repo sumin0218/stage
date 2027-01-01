@@ -25,7 +25,8 @@ export interface StudioProblemFields extends PublicProblemFields {
   minimum?: number;
   artistId?: string;
   showIds?: string[];
-  missingFields?: ('startsAt' | 'venueName')[];
+  // PublishField in openapi.yaml: show/domain/publish.ts names them (R58).
+  missingFields?: string[];
   checkedInAt?: string;
   cueSheet?: object;
   live?: object;

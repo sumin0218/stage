@@ -117,6 +117,18 @@ export async function saveBooking(
     case "TICKETING_DISABLED":
       redraw(showId);
       return { error: "티켓 없는 공연에는 예매 설정이 없습니다.", values };
+    case "PUBLISH_REQUIREMENTS_MISSING": {
+      // R58: a published show keeps a capacity and a booking opening.
+      const missing = problem.missingFields ?? [];
+      return {
+        error: "공개한 공연은 정원과 예매 오픈 시각을 비울 수 없습니다.",
+        fields: {
+          ...(missing.includes("capacity") ? { capacity: "정원을 1명 이상으로 정해 주세요." } : {}),
+          ...(missing.includes("bookingOpensAt") ? { bookingOpensAt: "예매 오픈 시각을 정해 주세요." } : {}),
+        },
+        values,
+      };
+    }
     case "INVALID_SHOW_STATUS":
       redraw(showId);
       return { error: "종료된 공연은 바꿀 수 없습니다.", values };

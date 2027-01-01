@@ -55,9 +55,11 @@ export const shows = pgTable(
     // Target of show_participants (show_id, club_id), which keeps a show role inside the show's club (R4).
     unique('shows_id_club_id_key').on(t.id, t.clubId),
     slugCheck('shows_slug_check', t.slug),
+    // R58: a published show has the values publishing needs. The booking of a show with free tickets is
+    // another context's table, kept by the publish lock and service code (ADR 0015).
     check(
-      'shows_status_starts_at_venue_name_check',
-      sql`${t.status} = 'DRAFT' OR (${t.startsAt} IS NOT NULL AND ${t.venueName} IS NOT NULL)`,
+      'shows_status_publish_requirements_check',
+      sql`${t.status} = 'DRAFT' OR (${t.startsAt} IS NOT NULL AND ${t.endsAt} IS NOT NULL AND ${t.venueName} IS NOT NULL AND ${t.description} IS NOT NULL AND ${t.venueGuide} IS NOT NULL AND ${t.notice} IS NOT NULL)`,
     ),
     // R48: the end comes after the start. The same instant is refused.
     check('shows_ends_at_check', sql`${t.endsAt} IS NULL OR ${t.endsAt} > ${t.startsAt}`),

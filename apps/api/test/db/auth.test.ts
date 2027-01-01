@@ -389,6 +389,8 @@ test('/studio/me lists clubs by name, the shows where the account has a role and
         {
           clubId: drama.id, slug: 'past', name: '가을 공연', ticketingMode: 'NONE', status: 'PUBLISHED',
           publishedAt: new Date(pastStart.getTime() - 24 * hour), startsAt: pastStart, endsAt: pastEnd, venueName: '강당',
+          // What publishing needs (R58).
+          description: '봄을 여는 무대', venueGuide: '정문에서 오른쪽', notice: '음식물 반입 금지',
         },
       ])
       .returning({ id: shows.id });

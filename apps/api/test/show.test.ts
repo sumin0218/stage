@@ -1,5 +1,5 @@
 // UC-04–UC-07 without a database: who may use a show route, how participants are listed, why a show
-// update or a publish is refused (R9, R10), what a cue sheet save changes (R13, D9–D11) and how the show
+// update or a publish is refused (R9, R10, R58), the publish readiness (D41), what a cue sheet save changes (R13, D9–D11) and how the show
 // page and the cue sheet are put together. test/db/show.test.ts, show-participant.test.ts,
 // show-page.test.ts and cue-sheet.test.ts cover the routes against PostgreSQL, races included.
 import assert from 'node:assert/strict';
@@ -22,7 +22,8 @@ import {
 } from '../src/show/domain/cue-sheet.js';
 import { scheduleIsValid, showPhase } from '../src/show/domain/show-phase.js';
 import { byPerformerName } from '../src/show/domain/show-artists.js';
-import { bookingInfo, lineupProfiles, pageSetlist, plannedStarts, publishRefusal } from '../src/show/domain/show-page.js';
+import { bookingInfo, lineupProfiles, pageSetlist, plannedStarts } from '../src/show/domain/show-page.js';
+import { missingBooking, publishRefusal, readiness, type PublishValues } from '../src/show/domain/publish.js';
 import { refusal, updateGuard } from '../src/show/domain/show-update.js';
 
 test('a show route needs one of its x-stage-roles in this show; SHOW_PARTICIPANT is any show role', () => {
@@ -150,24 +151,27 @@ test('R48: the end is after the start; the same instant is refused; a half not s
   assert.equal(scheduleIsValid(showStart, null), true);
 });
 
-test('clearing the date or the venue limits an update to drafts; one half of the schedule is judged with the stored other', () => {
+test('clearing a publish value limits an update to drafts (R58); one half of the schedule is judged with the stored other', () => {
   const now = new Date('2027-02-01T00:00:00Z');
   const guard = (over: object) => ({ now, ticketingMode: undefined, draftOnly: false, startsBefore: undefined, endsAfter: undefined, ...over });
   assert.deepEqual(updateGuard({ name: '정기공연' }, now), guard({}));
   assert.deepEqual(updateGuard({ startsAt: null }, now), guard({ draftOnly: true }));
-  // The end may be cleared until publishing needs it (decision 15).
-  assert.deepEqual(updateGuard({ endsAt: null }, now), guard({}));
-  assert.deepEqual(updateGuard({ venueName: null }, now), guard({ draftOnly: true }));
+  // Every value publishing needs, the end included (decision 15), and none it does not.
+  for (const field of ['endsAt', 'venueName', 'description', 'venueGuide', 'notice'] as const) {
+    assert.deepEqual(updateGuard({ [field]: null }, now), guard({ draftOnly: true }), field);
+  }
+  assert.deepEqual(updateGuard({ venueLocation: null, accentColor: null }, now), guard({}));
+  assert.deepEqual(updateGuard({ description: '새 소개' }, now), guard({}));
   assert.deepEqual(updateGuard({ ticketingMode: 'NONE' }, now), guard({ ticketingMode: 'NONE' }));
   // Only the start sent: the stored end must come after it. Only the end sent: the stored start before it.
   assert.deepEqual(updateGuard({ startsAt: showStart }, now), guard({ endsAfter: showStart }));
   assert.deepEqual(updateGuard({ endsAt: showEnd }, now), guard({ startsBefore: showEnd }));
   // Both sent: the request is checked on its own.
   assert.deepEqual(updateGuard({ venueName: '학생회관', startsAt: showStart, endsAt: showEnd }, now), guard({}));
-  assert.deepEqual(updateGuard({ startsAt: showStart, endsAt: null }, now), guard({}));
+  assert.deepEqual(updateGuard({ startsAt: showStart, endsAt: null }, now), guard({ draftOnly: true }));
 });
 
-test('R10, R48, decision 16: a published show keeps its mode, date and venue; an ended show takes no change', () => {
+test('R10, R48, R58, decision 16: a published show keeps its mode and publish values; an ended show takes no change', () => {
   const before = second(-1, showStart);
   const draft = { status: 'DRAFT', ticketingMode: 'FREE_GENERAL_ADMISSION', startsAt: null, endsAt: null } as const;
   const published = { status: 'PUBLISHED', ticketingMode: 'FREE_GENERAL_ADMISSION', startsAt: showStart, endsAt: showEnd } as const;
@@ -180,9 +184,17 @@ test('R10, R48, decision 16: a published show keeps its mode, date and venue; an
   // missingFields names what the patch clears (docs/architecture/api.md, 오류 코드).
   const missing = (...missingFields: string[]) => ({ code: 'PUBLISH_REQUIREMENTS_MISSING', missingFields });
   assert.deepEqual(refusal(published, { startsAt: null }, before), missing('startsAt'));
-  assert.equal(refusal(published, { endsAt: null }, before), undefined);
+  assert.deepEqual(refusal(published, { endsAt: null }, before), missing('endsAt'));
   assert.deepEqual(refusal(published, { venueName: null, startsAt: showStart }, before), missing('venueName'));
   assert.deepEqual(refusal(published, { venueName: null, startsAt: null }, before), missing('startsAt', 'venueName'));
+  // In the order publishing lists them, whatever order the patch sends.
+  assert.deepEqual(
+    refusal(published, { notice: null, description: null, venueGuide: null }, before),
+    missing('description', 'venueGuide', 'notice'),
+  );
+  assert.equal(refusal(published, { venueLocation: null, description: '새 소개' }, before), undefined);
+  // A draft clears them.
+  assert.equal(refusal(draft, { description: null, notice: null, endsAt: null }, before), undefined);
   assert.deepEqual(refusal(published, { ticketingMode: 'NONE', venueName: null }, before), locked);
 
   // R48 with the stored half: moving the start to the stored end, or the end to the stored start.
@@ -204,20 +216,72 @@ test('R10, R48, decision 16: a published show keeps its mode, date and venue; an
   assert.deepEqual(refusal({ ...published, status: 'ENDED' }, { name: '새 이름' }, before), { ...ended, showStatus: 'ENDED' });
 });
 
-test('R9: only a draft with a date and a venue is published', () => {
-  assert.equal(publishRefusal({ status: 'DRAFT', startsAt: showStart, venueName: '학생회관' }), undefined);
-  assert.deepEqual(publishRefusal({ status: 'DRAFT', startsAt: null, venueName: null }), {
-    code: 'PUBLISH_REQUIREMENTS_MISSING',
-    missingFields: ['startsAt', 'venueName'],
-  });
-  assert.deepEqual(publishRefusal({ status: 'DRAFT', startsAt: showStart, venueName: null }), {
-    code: 'PUBLISH_REQUIREMENTS_MISSING',
-    missingFields: ['venueName'],
-  });
+// A show that meets every condition but its booking (D41).
+const ready: PublishValues = {
+  ticketingMode: 'NONE',
+  startsAt: showStart,
+  endsAt: showEnd,
+  venueName: '학생회관',
+  description: '정기공연',
+  venueGuide: '정문 오른쪽 계단',
+  notice: '음식물 반입 금지',
+};
+const booked = { capacity: 120, bookingOpensAt: new Date('2027-02-20T03:00:00Z') };
+
+test('R58: a draft is published with the schedule, venue, description, guide and notice, and a free show with its booking', () => {
+  const missing = (...missingFields: string[]) => ({ code: 'PUBLISH_REQUIREMENTS_MISSING', missingFields });
+  assert.equal(publishRefusal({ ...ready, status: 'DRAFT' }, undefined), undefined);
+  // Each show value on its own, then all of them in publishing's order.
+  for (const field of ['startsAt', 'endsAt', 'venueName', 'description', 'venueGuide', 'notice'] as const) {
+    assert.deepEqual(publishRefusal({ ...ready, status: 'DRAFT', [field]: null }, undefined), missing(field), field);
+  }
+  const empty = { ...ready, startsAt: null, endsAt: null, venueName: null, description: null, venueGuide: null, notice: null };
+  assert.deepEqual(
+    publishRefusal({ ...empty, status: 'DRAFT', ticketingMode: 'FREE_GENERAL_ADMISSION' }, undefined),
+    missing('startsAt', 'endsAt', 'venueName', 'description', 'venueGuide', 'notice', 'capacity', 'bookingOpensAt'),
+  );
+  // A show without tickets needs no booking, even one that is set (left from before a mode change).
+  assert.equal(publishRefusal({ ...ready, status: 'DRAFT' }, { capacity: 0, bookingOpensAt: null }), undefined);
   // The status comes first: a published show is not published again, whatever it lacks.
   for (const status of ['PUBLISHED', 'ENDED'] as const) {
-    assert.deepEqual(publishRefusal({ status, startsAt: null, venueName: null }), { code: 'INVALID_SHOW_STATUS', showStatus: status });
+    assert.deepEqual(publishRefusal({ ...empty, status }, undefined), { code: 'INVALID_SHOW_STATUS', showStatus: status });
   }
+});
+
+test('R58: a free show needs a capacity of one or more and a booking opening', () => {
+  const free = 'FREE_GENERAL_ADMISSION';
+  assert.deepEqual(missingBooking('NONE', undefined), []);
+  assert.deepEqual(missingBooking(free, undefined), ['capacity', 'bookingOpensAt']);
+  assert.deepEqual(missingBooking(free, booked), []);
+  assert.deepEqual(missingBooking(free, { ...booked, capacity: 0 }), ['capacity']);
+  assert.deepEqual(missingBooking(free, { ...booked, capacity: 1 }), []);
+  assert.deepEqual(missingBooking(free, { ...booked, bookingOpensAt: null }), ['bookingOpensAt']);
+  assert.deepEqual(missingBooking(free, { capacity: 0, bookingOpensAt: null }), ['capacity', 'bookingOpensAt']);
+});
+
+test('D41: the five readiness items, what each lacks, how many remain and the next one', () => {
+  const keys = ['BASIC', 'SCHEDULE', 'DESCRIPTION', 'GUIDE', 'BOOKING'];
+  const all = readiness(ready, undefined);
+  assert.deepEqual(all.items.map((item) => [item.key, item.done, item.missingFields]), keys.map((key) => [key, true, []]));
+  assert.deepEqual([all.remaining, all.next], [0, null]);
+
+  const draft = readiness({ ...ready, ticketingMode: 'FREE_GENERAL_ADMISSION', endsAt: null, description: null, notice: null }, undefined);
+  assert.deepEqual(
+    draft.items.map((item) => [item.key, item.done, item.missingFields]),
+    [
+      ['BASIC', true, []],
+      ['SCHEDULE', false, ['endsAt']],
+      ['DESCRIPTION', false, ['description']],
+      ['GUIDE', false, ['notice']],
+      ['BOOKING', false, ['capacity', 'bookingOpensAt']],
+    ],
+  );
+  assert.deepEqual([draft.remaining, draft.next], [4, 'SCHEDULE']);
+
+  // The next item is the first open one in the page's order, not the first value missing.
+  const late = readiness({ ...ready, ticketingMode: 'FREE_GENERAL_ADMISSION', notice: null }, { capacity: 0, bookingOpensAt: null });
+  assert.deepEqual([late.remaining, late.next], [2, 'GUIDE']);
+  assert.deepEqual(readiness({ ...ready, ticketingMode: 'FREE_GENERAL_ADMISSION' }, booked).next, null);
 });
 
 test('booking stays closed until tickets are allocated (UC-08) and closes when the show ends; a show without booking says nothing', () => {
