@@ -14,7 +14,7 @@ export function mayAct(actor: ClubRoleName | undefined, needs: 'OFFICER' | 'PRES
   return needs === 'PRESIDENT' ? actor === 'PRESIDENT' : isOfficer(actor);
 }
 
-export type RoleRefusal = 'TARGET_IS_PRESIDENT' | 'TARGET_IS_OFFICER' | 'TARGET_NOT_OFFICER';
+export type RoleRefusal = 'TARGET_IS_PRESIDENT' | 'TARGET_IS_OFFICER' | 'TARGET_NOT_OFFICER' | 'PRESIDENT_CANNOT_LEAVE';
 
 // Naming an officer or taking it back. The president's row changes only by a hand-over (R2).
 export function setRoleRefusal(target: ClubRoleName): RoleRefusal | undefined {
@@ -27,6 +27,11 @@ export function expelRefusal(target: ClubRoleName): RoleRefusal | undefined {
   if (target === 'PRESIDENT') return 'TARGET_IS_PRESIDENT';
   if (target === 'OFFICER') return 'TARGET_IS_OFFICER';
   return undefined;
+}
+
+// Leaving (D43): officers and members leave on their own; the president hands over first (R2).
+export function leaveRefusal(own: ClubRoleName): RoleRefusal | undefined {
+  return own === 'PRESIDENT' ? 'PRESIDENT_CANNOT_LEAVE' : undefined;
 }
 
 // The president hands over only to an officer (R38). The president itself is not an officer here.

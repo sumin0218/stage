@@ -823,6 +823,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/studio/me/clubs/{clubId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 동아리 나가기
+         * @description 요청한 계정이 스스로 동아리를 나간다(D43, UC-02). 방출과 같은 구성원 변경 잠금을 얻고, 이 동아리 공연의
+         *     스태프 역할을 같은 트랜잭션에서 해제하며 연결된 아티스트 프로필의 연결을 끊는다(R4, R41). 대표는
+         *     PRESIDENT_CANNOT_LEAVE, 공연 대표인 공연이 있으면 아무것도 바꾸지 않고 LEAD_CANNOT_LEAVE와 showIds다(R2, R3).
+         *     구성원이 아니거나 없는 동아리는 404다. 기록은 지우지 않는다.
+         */
+        delete: operations["leaveClub"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/studio/me/artists/{artistId}/photo": {
         parameters: {
             query?: never;
@@ -1546,7 +1569,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "PRESIDENT_CANNOT_LEAVE" | "LEAD_CANNOT_LEAVE" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "CUE_SHEET_VERSION_CONFLICT" | "SEGMENT_ORDER_LOCKED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "NOT_NEXT_SEGMENT" | "LIVE_STATE_CONFLICT" | "SEGMENT_NOT_LIVE" | "LIVE_SEGMENT_EXISTS" | "CORRECTION_NOT_ALLOWED" | "CORRECTION_TIME_INVALID" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 segments[2].title */
             field: string;
@@ -1592,7 +1615,7 @@ export interface components {
              * @description INVITE_QUOTA_EXCEEDED. 한도를 넘은 출연자
              */
             artistId?: string;
-            /** @description TARGET_IS_LEAD. 그 계정이 공연 대표인 공연 */
+            /** @description TARGET_IS_LEAD, LEAD_CANNOT_LEAVE. 그 계정이 공연 대표인 공연 */
             showIds?: string[];
             /** @description PUBLISH_REQUIREMENTS_MISSING. 공개에 필요한데 비어 있거나, 공개한 공연에서 비우려 한 값(R58) */
             missingFields?: components["schemas"]["PublishField"][];
@@ -4564,6 +4587,38 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    leaveClub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 나갔다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description PRESIDENT_CANNOT_LEAVE, LEAD_CANNOT_LEAVE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
         };
     };
     putMyArtistPhoto: {

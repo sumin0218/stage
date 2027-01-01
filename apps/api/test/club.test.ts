@@ -7,6 +7,7 @@ import {
   expelRefusal,
   handOverRefusal,
   isOfficer,
+  leaveRefusal,
   mayAct,
   memberListFor,
   setRoleRefusal,
@@ -52,6 +53,12 @@ test('R38: the president hands over only to an officer', () => {
 test('R39: expelling reaches members only; an officer is taken back first', () => {
   assert.equal(expelRefusal('OFFICER'), 'TARGET_IS_OFFICER');
   assert.equal(expelRefusal('MEMBER'), undefined);
+});
+
+test('D43, R2: members and officers leave on their own; the president hands over first', () => {
+  assert.equal(leaveRefusal('PRESIDENT'), 'PRESIDENT_CANNOT_LEAVE');
+  assert.equal(leaveRefusal('OFFICER'), undefined);
+  assert.equal(leaveRefusal('MEMBER'), undefined);
 });
 
 test('members list the president, then officers, then members, each by Korean name and account', () => {

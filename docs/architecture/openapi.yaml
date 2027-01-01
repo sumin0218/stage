@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.15.0
+  version: 0.16.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 공연 일정과 상태의 규칙은 docs/architecture/api.md에 있다.
@@ -1570,6 +1570,37 @@ paths:
                 $ref: '#/components/schemas/StudioProblem'
         '404':
           $ref: '#/components/responses/NotFound'
+  /studio/me/clubs/{clubId}:
+    delete:
+      tags: [club]
+      operationId: leaveClub
+      x-stage-status: implemented
+      summary: 동아리 나가기
+      description: |
+        요청한 계정이 스스로 동아리를 나간다(D43, UC-02). 방출과 같은 구성원 변경 잠금을 얻고, 이 동아리 공연의
+        스태프 역할을 같은 트랜잭션에서 해제하며 연결된 아티스트 프로필의 연결을 끊는다(R4, R41). 대표는
+        PRESIDENT_CANNOT_LEAVE, 공연 대표인 공연이 있으면 아무것도 바꾸지 않고 LEAD_CANNOT_LEAVE와 showIds다(R2, R3).
+        구성원이 아니거나 없는 동아리는 404다. 기록은 지우지 않는다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+      responses:
+        '204':
+          description: 나갔다
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: PRESIDENT_CANNOT_LEAVE, LEAD_CANNOT_LEAVE
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
   /studio/me/artists/{artistId}/photo:
     put:
       tags: [club]
@@ -3260,6 +3291,8 @@ components:
         - TARGET_IS_OFFICER
         - TARGET_NOT_OFFICER
         - TARGET_IS_LEAD
+        - PRESIDENT_CANNOT_LEAVE
+        - LEAD_CANNOT_LEAVE
         - OFFICER_IS_STAFF
         - ARTIST_IN_USE
         - ARTIST_LINKED
@@ -3378,7 +3411,7 @@ components:
               description: INVITE_QUOTA_EXCEEDED. 한도를 넘은 출연자
             showIds:
               type: array
-              description: TARGET_IS_LEAD. 그 계정이 공연 대표인 공연
+              description: TARGET_IS_LEAD, LEAD_CANNOT_LEAVE. 그 계정이 공연 대표인 공연
               items:
                 type: string
                 format: uuid

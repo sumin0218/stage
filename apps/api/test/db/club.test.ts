@@ -11,7 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import { createApp } from '../../src/app.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
-import { accounts, accountSessions, clubMembers, clubs, shows, showParticipants } from '../../src/database/schema.js';
+import { accounts, accountSessions, artists, clubMembers, clubs, shows, showParticipants } from '../../src/database/schema.js';
 import { MembershipRepository } from '../../src/auth/membership.repository.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
@@ -72,6 +72,7 @@ const clubUrl = (clubId: string) => `/studio/clubs/${clubId}`;
 const membersUrl = (clubId: string) => `/studio/clubs/${clubId}/members`;
 const memberUrl = (clubId: string, accountId: string) => `/studio/clubs/${clubId}/members/${accountId}`;
 const handOverUrl = (clubId: string, accountId: string) => `${memberUrl(clubId, accountId)}/hand-over`;
+const leaveUrl = (clubId: string) => `/studio/me/clubs/${clubId}`;
 
 // A club with owner as its president, as an approved application leaves it (D13).
 async function createClub(owner: Staff, name = '랩인', slug = `rap-in-${hex()}`) {
@@ -421,6 +422,88 @@ test('R3: a show lead is not expelled; TARGET_IS_LEAD names those shows and noth
   });
 });
 
+test('D43, R4, R41: a member and an officer leave on their own; roles in this club go and links come off', async () => {
+  await rolledBack(async () => {
+    const owner = await staff('손수민');
+    const officer = await staff('가람');
+    const member = await staff('나래');
+    const club = await createClub(owner, '랩인');
+    const otherClub = await createClub(member, '밴드부');
+    await addMember(club.clubId, owner, officer);
+    await promote(club.clubId, owner, officer);
+    await addMember(club.clubId, owner, member);
+    const spring = await show(club.clubId);
+    const elsewhere = await show(otherClub.clubId);
+    await grant(spring, club.clubId, owner, 'LEAD');
+    await grant(spring, club.clubId, member, 'STAFF', 'ARTIST');
+    await grant(spring, club.clubId, officer, 'ARTIST');
+    await grant(elsewhere, otherClub.clubId, member, 'LEAD');
+    const [profile] = await db()
+      .insert(artists)
+      .values({ clubId: club.clubId, accountId: member.accountId, slug: `naerae-${hex()}`, name: '엠씨 나래', bio: '소개' })
+      .returning({ id: artists.id });
+
+    const left = await call('DELETE', leaveUrl(club.clubId), member);
+    assert.equal(left.statusCode, 204, left.body);
+    assert.equal(left.body, '');
+    // Its roles in this club's shows went; the club where it is president is untouched (R4).
+    assert.deepEqual(await rolesOf(member), [`${elsewhere}:LEAD`]);
+    assert.equal((await rolesInClub(club.clubId))[member.accountId], undefined);
+    // The profile stays with its bio, without the link (R41).
+    const [row] = await db().select({ accountId: artists.accountId, bio: artists.bio }).from(artists).where(eq(artists.id, profile.id));
+    assert.deepEqual(row, { accountId: null, bio: '소개' });
+    // The club is closed to it now; its other club and the account stay.
+    expectProblem(await call('GET', clubUrl(club.clubId), member), 403, 'FORBIDDEN');
+    const home = (await call('GET', '/studio/me', member)).json();
+    assert.deepEqual(home.clubs.map((c: { clubId: string }) => c.clubId), [otherClub.clubId]);
+    // Leaving again finds no membership.
+    expectProblem(await call('DELETE', leaveUrl(club.clubId), member), 404, 'NOT_FOUND');
+
+    // An officer leaves too; the president stays the only president (R2).
+    assert.equal((await call('DELETE', leaveUrl(club.clubId), officer)).statusCode, 204);
+    assert.deepEqual(await rolesOf(officer), []);
+    assert.deepEqual(await rolesInClub(club.clubId), { [owner.accountId]: 'PRESIDENT' });
+    // Added back, a member starts with no show roles.
+    await addMember(club.clubId, owner, member);
+    assert.deepEqual(await rolesOf(member), [`${elsewhere}:LEAD`]);
+  });
+});
+
+test('R2, R3: the president and a show lead do not leave; the lead learns its shows and nothing changes', async () => {
+  await rolledBack(async () => {
+    const owner = await staff('손수민');
+    const member = await staff('가람');
+    const outsider = await staff('다온');
+    const club = await createClub(owner);
+    await addMember(club.clubId, owner, member);
+    expectProblem(await call('DELETE', leaveUrl(club.clubId), owner), 409, 'PRESIDENT_CANNOT_LEAVE');
+    assert.equal((await rolesInClub(club.clubId))[owner.accountId], 'PRESIDENT');
+
+    const [first, second] = [await show(club.clubId), await show(club.clubId)];
+    await grant(first, club.clubId, member, 'LEAD', 'STAFF');
+    await grant(second, club.clubId, member, 'LEAD');
+    const before = await rolesOf(member);
+    const refused = expectProblem(await call('DELETE', leaveUrl(club.clubId), member), 409, 'LEAD_CANNOT_LEAVE');
+    assert.deepEqual(refused.showIds, [first, second].sort());
+    assert.deepEqual(await rolesOf(member), before);
+    assert.equal((await call('GET', clubUrl(club.clubId), member)).statusCode, 200);
+
+    // Once the president names other leads (UC-05), the member leaves with its staff role.
+    for (const showId of [first, second]) {
+      assert.equal((await call('PUT', `/studio/shows/${showId}/lead`, owner, { accountId: owner.accountId })).statusCode, 200);
+    }
+    assert.equal((await call('DELETE', leaveUrl(club.clubId), member)).statusCode, 204);
+    assert.deepEqual(await rolesOf(member), []);
+
+    // Not a member, an unknown club and a malformed id.
+    expectProblem(await call('DELETE', leaveUrl(club.clubId), outsider), 404, 'NOT_FOUND');
+    expectProblem(await call('DELETE', leaveUrl(uuidv7()), outsider), 404, 'NOT_FOUND');
+    expectProblem(await call('DELETE', leaveUrl('not-a-uuid'), outsider), 400, 'VALIDATION_FAILED');
+    const anonymous = await app.inject({ method: 'DELETE', url: leaveUrl(club.clubId) });
+    assert.equal(anonymous.statusCode, 401, anonymous.body);
+  });
+});
+
 // The races below commit, so they make their own rows and delete them afterwards.
 const made = { accounts: [] as string[], clubs: [] as string[] };
 
@@ -560,6 +643,27 @@ function holdChange(clubId: string, change: (memberships: MembershipRepository) 
     await change(memberships);
   });
 }
+
+test('scenario "임원진이 나가는 사이 대표를 넘겨받는다": one side wins and the club keeps one president', async (t) => {
+  t.after(removeCommitted);
+  for (let round = 0; round < 8; round++) {
+    const { club, president, a: officer } = await committedTerm();
+    const [left, handed] = await Promise.all([
+      call('DELETE', `/studio/me/clubs/${club.clubId}`, officer),
+      call('POST', handOverUrl(club.clubId, officer.accountId), president),
+    ]);
+    const outcome = `${left.statusCode} ${handed.statusCode}`;
+    assert.ok(['409 200', '204 404'].includes(outcome), `round ${round}: ${outcome} ${left.body} ${handed.body}`);
+    const roles = await rolesInClub(club.clubId);
+    if (outcome === '409 200') {
+      expectProblem(left, 409, 'PRESIDENT_CANNOT_LEAVE');
+      assert.deepEqual([roles[officer.accountId], roles[president.accountId]], ['PRESIDENT', 'OFFICER']);
+    } else {
+      assert.deepEqual([roles[officer.accountId], roles[president.accountId]], [undefined, 'PRESIDENT']);
+    }
+  }
+  assert.deepEqual(await clubsWithoutOnePresident(made.clubs), []);
+});
 
 test('R39: an expel waiting behind the officer\'s demotion sees it committed and is refused', async (t) => {
   t.after(removeCommitted);

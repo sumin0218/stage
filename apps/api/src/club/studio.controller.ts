@@ -279,6 +279,18 @@ export class ArtistStudioController {
   }
 }
 
+// D43 for any signed-in account (ACCOUNT): leave one of its clubs. Not a member is 404.
+@Controller('studio/me/clubs')
+export class MyClubStudioController {
+  constructor(@Inject(ClubService) private readonly clubs: ClubService) {}
+
+  @Delete(':clubId')
+  @HttpCode(204)
+  async leaveClub(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
+    await this.clubs.leave(clubId, account.accountId);
+  }
+}
+
 // UC-31 for any signed-in account (ACCOUNT): the photo of a profile linked to it, in any of its clubs.
 @Controller('studio/me/artists/:artistId/photo')
 export class MyArtistStudioController {
