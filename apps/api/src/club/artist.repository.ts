@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { AppError } from '../common/app-error.js';
 import { foreignKeyViolation, uniqueViolation, violation } from '../database/constraint.js';
 import { TransactionService } from '../database/transaction.service.js';
-import { artists } from './club.schema.js';
+import { artists, clubs } from './club.schema.js';
 import type { GuestType } from './domain/artist.js';
 
 // An artist profile as the studio sees it, consent and link included (UC-03).
@@ -16,17 +16,37 @@ export interface ArtistRow {
   name: string;
   tagline: string | null;
   photoKey: string | null;
-  photoPublicConsent: boolean;
   bio: string | null;
-  bioPublicConsent: boolean;
+  profilePublicConsent: boolean;
+  instagramHandle: string | null;
+  instagramPublicConsent: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
 
 export type ArtistValues = Pick<
   ArtistRow,
-  'accountId' | 'guestType' | 'schoolName' | 'slug' | 'name' | 'tagline' | 'bio' | 'photoPublicConsent' | 'bioPublicConsent'
+  | 'accountId'
+  | 'guestType'
+  | 'schoolName'
+  | 'slug'
+  | 'name'
+  | 'tagline'
+  | 'bio'
+  | 'profilePublicConsent'
+  | 'instagramHandle'
+  | 'instagramPublicConsent'
 >;
+
+// ArtistClub in openapi.yaml: the club a member's own profile belongs to (UC-31).
+export interface ArtistClub {
+  clubId: string;
+  slug: string;
+  name: string;
+}
+
+// The fields the linked account sets on its own profile (R45).
+export type OwnerValues = Partial<Pick<ArtistRow, 'bio' | 'profilePublicConsent' | 'instagramHandle' | 'instagramPublicConsent'>>;
 
 const columns = {
   artistId: artists.id,
@@ -37,9 +57,10 @@ const columns = {
   name: artists.name,
   tagline: artists.tagline,
   photoKey: artists.photoKey,
-  photoPublicConsent: artists.photoPublicConsent,
   bio: artists.bio,
-  bioPublicConsent: artists.bioPublicConsent,
+  profilePublicConsent: artists.profilePublicConsent,
+  instagramHandle: artists.instagramHandle,
+  instagramPublicConsent: artists.instagramPublicConsent,
   createdAt: artists.createdAt,
   updatedAt: artists.updatedAt,
 };
@@ -89,6 +110,28 @@ export class ArtistRepository {
       .where(and(eq(artists.id, artistId), eq(artists.accountId, accountId)));
     const [row] = lock ? await query.for('no key update') : await query;
     return row;
+  }
+
+  // UC-31: the profiles linked to the account, each with its club; one a club (R41). With an artist id,
+  // only that one, if it is linked to the account.
+  async linkedWithClubs(accountId: string, artistId?: string): Promise<(ArtistRow & { club: ArtistClub })[]> {
+    const rows = await this.transactions
+      .executor()
+      .select({ ...columns, clubId: clubs.id, clubSlug: clubs.slug, clubName: clubs.name })
+      .from(artists)
+      .innerJoin(clubs, eq(clubs.id, artists.clubId))
+      .where(and(eq(artists.accountId, accountId), artistId === undefined ? undefined : eq(artists.id, artistId)));
+    return rows.map(({ clubId, clubSlug, clubName, ...row }) => ({ ...row, club: { clubId, slug: clubSlug, name: clubName } }));
+  }
+
+  // UC-31: call after findLinked with the lock. Only the owner's fields change, so no constraint but the
+  // handle format can break, and the request has checked that.
+  async updateOwned(artistId: string, patch: OwnerValues): Promise<void> {
+    await this.transactions
+      .executor()
+      .update(artists)
+      .set({ ...patch, updatedAt: sql`now()` })
+      .where(eq(artists.id, artistId));
   }
 
   // Locks the profile before an edit reads its link, so two edits run one after the other and the

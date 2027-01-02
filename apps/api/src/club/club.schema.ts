@@ -132,9 +132,12 @@ export const artists = pgTable(
     slug: text().notNull(),
     name: text().notNull(),
     photoKey: text(),
-    photoPublicConsent: boolean().notNull().default(false),
     bio: text(),
-    bioPublicConsent: boolean().notNull().default(false),
+    // 사진·소개 공개: one consent for the photo and the bio (decision 12, R45).
+    profilePublicConsent: boolean().notNull().default(false),
+    // @ left off, lowercase (decision 20). Audiences see it only with 인스타그램 공개.
+    instagramHandle: text(),
+    instagramPublicConsent: boolean().notNull().default(false),
     // The short line beside the name in a lineup and on the performer page, such as 보컬 or 재즈 밴드
     // (decision 19). Officers set it like the name, and audiences see it without consent.
     tagline: text(),
@@ -154,5 +157,6 @@ export const artists = pgTable(
       'artists_school_name_check',
       sql`coalesce(${t.guestType} = 'OTHER_SCHOOL', false) = (${t.schoolName} IS NOT NULL)`,
     ),
+    check('artists_instagram_handle_check', sql`${t.instagramHandle} ~ '^[a-z0-9._]{1,30}$'`),
   ],
 );

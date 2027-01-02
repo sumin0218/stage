@@ -2,6 +2,8 @@
 
 [Aggregate와 비즈니스 규칙](../domain/aggregates.md)의 규칙을 PostgreSQL 테이블, 키, 제약조건으로 옮긴다. 테이블은 [컨텍스트](contexts.md#컨텍스트-목록)별로 나눠 적었다. 테이블마다 쓰는 컨텍스트는 그 데이터를 가진 컨텍스트 하나다. 용어는 [도메인 용어 사전](../domain/glossary.md)을 따르고, 결정 이유와 검토한 대안은 [ADR 0005](../adr/0005-data-model.md)에 있다. [Drizzle 스키마](#drizzle-스키마)는 이 문서를 그대로 옮긴다.
 
+> **2027-01-02 아티스트 공개 동의와 인스타그램 아이디(R45, #85):** 마이그레이션 0023이 `artists.photo_public_consent`와 `bio_public_consent`를 사진·소개 공개 `profile_public_consent` 하나로 합치고, `instagram_handle`, `instagram_public_consent`와 CHECK `artists_instagram_handle_check`를 더했다(정할 것 12, 20). 있던 행은 두 동의가 모두 있을 때만 사진·소개 공개로 옮겼다. 하나만 동의한 사진이나 소개가 새로 공개되지 않게 하기 위해서다.
+
 > **2027-01-02 계정 프로필과 휴대전화 인증(R51, R56, R64, R65, #155):** 마이그레이션 0022가 `accounts`에 `phone`, `birth_date`, `campus_id`, `department`, `admission_year`, `updated_at`을 더하고 `phone_verifications`를 만들었다. 기존 계정은 휴대전화 번호와 생년월일이 비어 보완 필요다([ADR 0018](../adr/0018-phone-verification.md)).
 
 > **2027-01-02 학과 목록(R63, #155):** 마이그레이션 0021이 `departments`를 더하고 공공 데이터 시드(학과 13,640개, 캠퍼스 410개)를 넣었다. 기본 키는 (`campus_id`, `name`)이다. 계정의 학교 소속 열은 0022에서 더했다([ADR 0017](../adr/0017-department-list.md)).
@@ -240,9 +242,10 @@ erDiagram
     text name
     text tagline "한 줄 소개"
     text photo_key "S3 객체 키"
-    boolean photo_public_consent
     text bio "소개"
-    boolean bio_public_consent
+    boolean profile_public_consent "사진·소개 공개"
+    text instagram_handle "인스타그램 아이디"
+    boolean instagram_public_consent "인스타그램 공개"
     timestamptz created_at
     timestamptz updated_at
   }
@@ -282,12 +285,14 @@ erDiagram
 | `artists` | UNIQUE `artists_id_club_id_key`(`id`, `club_id`). `show_artists`의 복합 외래 키가 가리킨다 | R50 |
 | `artists` | 외래 키 (`club_id`, `account_id`) → `club_members` ON DELETE SET NULL (`account_id`), UNIQUE(`club_id`, `account_id`) | R41 |
 | `artists` | CHECK `artists_guest_type_check`(`account_id`가 있으면 `guest_type`과 `school_name`이 없다), CHECK `artists_school_name_check`(`guest_type`이 `OTHER_SCHOOL`일 때만 `school_name`이 있다) | R59 |
+| `artists` | CHECK `artists_instagram_handle_check`(`instagram_handle`은 영문 소문자, 숫자, 마침표, 밑줄로 1–30자) | — |
 
 - 주소는 `^[a-z0-9]+(-[a-z0-9]+)*$` 형식에 60자 이하다. 소문자만 받으므로 대소문자만 다른 주소가 생기지 않는다. 동아리, 아티스트, 공연이 같은 형식을 쓴다.
 - 대표와 공연 대표가 한 명 이상인지는 제약조건으로 나타낼 수 없다. 신청 승인과 공연 만들기가 대표 행과 공연 대표 행을 함께 넣고, 넘기기와 바꾸기가 한 트랜잭션에서 행을 옮긴다. 한 명을 넘지 않는 것은 부분 UNIQUE가 막는다(R2, R3). 둘 다 [정합성 점검 쿼리](#정합성-점검-쿼리)로 본다.
 - 공연 참여자 한 행은 역할 하나다. 한 계정이 한 공연에서 스태프와 아티스트를 함께 맡으면 행이 둘이다(UC-05, D10). 임원진의 스태프 역할은 행이 없어도 계산되므로 스태프 행은 부원에게만 새로 만든다(D48, R55).
 - `show_participants.club_id`는 공연을 연 동아리다. (`show_id`, `club_id`) 외래 키가 이 값을 공연과 맞추고, (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받는다. 공연 역할을 남긴 채 방출하면 이 외래 키가 막는다(R4).
 - `artists.account_id`는 그 프로필에 연결한 부원의 계정이다. 외부 아티스트의 프로필은 비워 둔다. (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받고, 방출로 구성원 행이 지워지면 `account_id`만 비운다. UNIQUE(`club_id`, `account_id`)는 비운 값끼리 겹쳐도 통과하므로 연결한 계정만 한 프로필에 묶는다(R41).
+- `artists.profile_public_consent`는 사진과 소개를, `instagram_public_consent`는 인스타그램 아이디를 관객에게 보여도 된다는 동의다(정할 것 12). 둘 다 기본값은 거짓이다. 인스타그램 아이디는 `@` 없이 소문자로 저장하고, API가 앞의 `@`와 공백을 지운 뒤 형식 CHECK가 한 번 더 막는다(정할 것 20). 계정에 연결한 프로필의 세 열과 소개는 연결된 계정만 바꾼다(R45).
 - `artists.guest_type`은 외부 아티스트 유형이고 `school_name`은 다른 대학의 학교 이름이다(R59). 연결한 프로필은 둘 다 비운다. 방출로 `account_id`가 비면 유형도 빈 채로 남는다. 외래 키의 SET NULL은 다른 열을 채울 수 없고, 그 사람이 다른 대학 소속인지 학교 밖인지도 알 수 없기 때문이다. 그래서 CHECK는 연결이 없는 프로필에 유형을 강제하지 않고, 새 외부 아티스트의 유형은 API가 채운다.
 - 가입 링크는 끄면 `disabled_at`을 적고 지우지 않는다. 새로 만들 때는 같은 트랜잭션에서 켜진 링크를 먼저 끈다(R40).
 - 휴대전화 인증은 이메일 인증과 같은 조건부 UPDATE를 쓴다. 코드는 3분, 인증 토큰은 30분이다(R56). `email`은 인증을 요청한 계정의 이메일이나 가입 중인 이메일이고, 토큰은 그 이메일의 계정에만 쓴다. 보내기 제한은 번호와 이메일마다 지난 하루의 행을 센다(R65).
@@ -702,7 +707,7 @@ erDiagram
 | `phone_verifications` | `email`, `phone` | 계정을 만드는 사람, 번호를 바꾸는 계정 주인 | 응답과 로그에 넣지 않는다. 인증 비밀값은 해시만 저장한다. 보관 기간은 #184에서 정한다 |
 | `tickets` | `verified_email` | 관객 | 관객 API와 QR에 넣지 않는다. 운영 API에서는 그 동아리 임원진의 예매 명단에만 나온다 |
 | `outbox_events` | `payload` | 관객, 계정을 만드는 사람, 동아리 등록 신청자 | 알림 작업자만 읽고, 처리를 마치면 비운다 |
-| `artists` | `name`, `photo_key`, `bio`, `account_id` | 출연자 | 사진과 소개는 공개 동의가 있을 때만 관객 API에 넣는다. 연결한 계정은 운영 API에만 쓴다 |
+| `artists` | `name`, `photo_key`, `bio`, `instagram_handle`, `account_id` | 출연자 | 사진과 소개는 사진·소개 공개가, 인스타그램 아이디는 인스타그램 공개가 있을 때만 관객 API에 넣는다. 연결한 계정은 운영 API에만 쓴다 |
 
 - IP와 기기 식별자는 어느 테이블에도 저장하지 않는다. 인증 문자의 접속 주소 제한(R65)도 API 프로세스 메모리에서만 센다. 관객도 회원 계정으로 예매하게 되면(D16, #35) 관객의 본명과 휴대전화 번호는 계정 프로필에만 있고 티켓에는 복사하지 않는다. 그 전까지 관객은 인증 이메일로만 구분한다.
 - 이미지는 메타데이터 없이 다시 저장한다. 휴대폰 사진에 담긴 위치(GPS)와 기기 정보는 이미지 저장소에 남지 않는다. 버킷은 공개하지 않고, 응답에는 두 시간 뒤 만료되는 서명된 주소만 담는다([ADR 0009](../adr/0009-image-upload.md)).
@@ -783,7 +788,7 @@ WHERE (t.status = 'CHECKED_IN') <> (c.ticket_id IS NOT NULL);
 | 테이블과 열거형 | 그 데이터를 가진 컨텍스트 폴더의 `{컨텍스트}.schema.ts`. 예매·티켓은 `src/ticketing/ticketing.schema.ts`다. `src/database/schema.ts`가 모아 내보낸다 |
 | 공통 열과 CHECK | `src/database/columns.ts`. 식별자, 시각, 주소 형식, 소문자 이메일 |
 | 생성한 마이그레이션 | `drizzle/0000_initial_schema.sql`, `drizzle/0002_account_sessions.sql` |
-| 직접 고친 마이그레이션 | `drizzle/0020_school_list.sql`. 생성한 DDL 뒤에 `scripts/school-seed.ts`로 만든 학교 시드를 붙였다. `drizzle/0021_departments.sql`. 생성한 DDL 뒤에 `scripts/department-seed.ts`로 만든 학과 시드를 붙였다. `drizzle/0019_retire_cue_sheet.sql`. 지우기 전에 저장한 아티스트 역할을 라인업으로, 저장한 `ENDED`를 `PUBLISHED`로 옮긴다. 0001이 만든 무대 순번 제약조건과 진행 이력 트리거는 0019가 테이블과 함께 지웠다 |
+| 직접 고친 마이그레이션 | `drizzle/0023_artist_consents.sql`. 두 공개 동의 열을 지우기 전에 둘 다 참인 행만 사진·소개 공개로 옮긴다. `drizzle/0020_school_list.sql`. 생성한 DDL 뒤에 `scripts/school-seed.ts`로 만든 학교 시드를 붙였다. `drizzle/0021_departments.sql`. 생성한 DDL 뒤에 `scripts/department-seed.ts`로 만든 학과 시드를 붙였다. `drizzle/0019_retire_cue_sheet.sql`. 지우기 전에 저장한 아티스트 역할을 라인업으로, 저장한 `ENDED`를 `PUBLISHED`로 옮긴다. 0001이 만든 무대 순번 제약조건과 진행 이력 트리거는 0019가 테이블과 함께 지웠다 |
 | 제약조건 테스트 | `test/db/constraints.test.ts`. 트랜잭션마다 롤백한다 |
 
 - 그림에 적지 않은 NULL 허용은 이렇게 정했다. 조건이 붙은 열(공개할 때 필요, 출연자 초대만, 현장 발급은 없음, 초대권의 `invite_link_id`), 선택 입력(소개, 장소 안내, 유의사항, 포스터, 사진, 포인트 컬러), 나중에 채우거나 비우는 열(`verified_at`, `published_at`, `used_at`, `revoked_at`, `canceled_at`, `processed_at`, `booking_opens_at`, `last_error_code`, `payload`)과 요청 키의 `ticket_id`는 NULL을 허용한다. 나머지는 NOT NULL이다.

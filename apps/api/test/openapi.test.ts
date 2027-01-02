@@ -48,7 +48,7 @@ const fieldsHiddenFromAttendees = [
   'phone', 'birthDate', 'school', 'department', 'admissionYear', 'needsProfileSetup',
   'capacity', 'allocation', 'allocations', 'validCount', 'held', 'remaining', 'quota', 'inviteQuotas',
   'issuedCount', 'canceledCount', 'checkedInCount', 'noShowRate', 'visitCount', 'bookingCount',
-  'photoPublicConsent', 'bioPublicConsent', 'photoKey', 'posterKey', 'checkedInAt', 'gateName',
+  'profilePublicConsent', 'instagramPublicConsent', 'photoKey', 'posterKey', 'checkedInAt', 'gateName',
 ];
 const roles = new Set(['ACCOUNT', 'CLUB_MEMBER', 'PRESIDENT', 'OFFICER', 'SHOW_PARTICIPANT', 'LEAD', 'STAFF', 'ARTIST']);
 // Sign-up runs before a session exists, so its phone verification and the affiliation picker's lists

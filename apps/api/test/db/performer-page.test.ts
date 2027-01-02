@@ -112,9 +112,10 @@ async function stage(): Promise<Stage> {
     const [row] = await db().insert(artists).values({ clubId, slug, name, ...values }).returning({ artistId: artists.id });
     return { artistId: row!.artistId, slug };
   };
-  const nare = await profile('나래', { tagline: '보컬', bio: '나래 소개', bioPublicConsent: true });
+  const nare = await profile('나래', { tagline: '보컬', bio: '나래 소개', profilePublicConsent: true, instagramHandle: 'na.rae', instagramPublicConsent: true });
   const secret = `하늘의 비공개 소개-${hex()}`;
-  const sky = await profile('하늘', { bio: secret, bioPublicConsent: false });
+  // 하늘's handle is there but not consented, so it stays out too (decision 12).
+  const sky = await profile('하늘', { bio: secret, profilePublicConsent: false, instagramHandle: 'sky.hidden', instagramPublicConsent: false });
   const guest = await profile('게스트');
   for (const { artistId } of [nare, sky]) {
     const assigned = await call('PUT', `/studio/shows/${showId}/artists/${artistId}`, president);
@@ -158,7 +159,7 @@ const performerUrl = (s: Stage, artistSlug: string) => `${showPageUrl(s)}/perfor
 
 interface PerformerPage {
   show: Record<string, unknown>;
-  performer: { artistId: string; slug: string; name: string; tagline: string | null; photoUrl: string | null; bio: string | null };
+  performer: { artistId: string; slug: string; name: string; tagline: string | null; photoUrl: string | null; bio: string | null; instagramHandle: string | null };
 }
 
 const summaryKeys = [
@@ -197,13 +198,16 @@ test('UC-20, UC-22: a performer page holds the show and the performer only', asy
     // The same show as the show page, seen from one performer.
     const showPage = (await anonymous(showPageUrl(s))).json() as Record<string, unknown>;
     assert.deepEqual(page.show, Object.fromEntries(summaryKeys.map((key) => [key, showPage[key]])));
-    assert.deepEqual(page.performer, { artistId: s.nare.artistId, slug: s.nare.slug, name: '나래', tagline: '보컬', photoUrl: null, bio: '나래 소개' });
+    assert.deepEqual(page.performer, {
+      artistId: s.nare.artistId, slug: s.nare.slug, name: '나래', tagline: '보컬', photoUrl: null, bio: '나래 소개', instagramHandle: 'na.rae',
+    });
 
-    // Without consent there is no bio (R45).
+    // Without consent there is no bio and no handle (R45, decision 12).
     const skyPage = await anonymous(performerUrl(s, s.sky.slug));
     const sky = skyPage.json() as PerformerPage;
-    assert.equal(sky.performer.bio, null);
+    assert.deepEqual([sky.performer.bio, sky.performer.instagramHandle], [null, null]);
     assert.ok(!skyPage.body.includes(s.secret), 'no bio without consent');
+    assert.ok(!skyPage.body.includes('sky.hidden'), 'no handle without consent');
   });
 });
 

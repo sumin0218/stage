@@ -17,7 +17,14 @@ import {
   type ClubRoleName,
 } from '../src/auth/domain/club-roles.js';
 import { needsSession } from '../src/auth/session.guard.js';
-import { compareArtists, guestFieldsAfter, ownerFieldsIn, ownerFieldsRefusal } from '../src/club/domain/artist.js';
+import {
+  compareArtists,
+  guestFieldsAfter,
+  instagramHandleOf,
+  instagramHandlePattern,
+  ownerFieldsIn,
+  ownerFieldsRefusal,
+} from '../src/club/domain/artist.js';
 import { compareClubs, decisionRefusal, isInstagramProfile, reapplyRefusal } from '../src/club/domain/club-application.js';
 import { emailField, slugField } from '../src/common/validation.js';
 
@@ -179,8 +186,8 @@ test('studio and admin routes need a session; public and health routes do not', 
   }
 });
 
-test('R45: an officer sets the bio and consent of a profile linked to no one or to itself, not to another account', () => {
-  const all = ['bio', 'photoPublicConsent', 'bioPublicConsent'] as const;
+test('R45: an officer sets the bio, handle and consents of a profile linked to no one or to itself, not to another account', () => {
+  const all = ['bio', 'profilePublicConsent', 'instagramHandle', 'instagramPublicConsent'] as const;
   // A guest profile is the officers' to fill in.
   assert.equal(ownerFieldsRefusal(null, 'officer', all), undefined);
   // The linked account sets its own fields, also when it is an officer.
@@ -191,9 +198,22 @@ test('R45: an officer sets the bio and consent of a profile linked to no one or 
 });
 
 test('R45: a field sent as null or false counts as sent; one left out does not', () => {
-  assert.deepEqual(ownerFieldsIn({ bio: null, photoPublicConsent: false }), ['bio', 'photoPublicConsent']);
-  assert.deepEqual(ownerFieldsIn({ bio: undefined, bioPublicConsent: true }), ['bioPublicConsent']);
+  assert.deepEqual(ownerFieldsIn({ bio: null, profilePublicConsent: false }), ['bio', 'profilePublicConsent']);
+  assert.deepEqual(ownerFieldsIn({ bio: undefined, instagramHandle: null, instagramPublicConsent: true }), ['instagramHandle', 'instagramPublicConsent']);
   assert.deepEqual(ownerFieldsIn({}), []);
+});
+
+test('decision 20: an Instagram handle is stored without one @ and spaces, in lowercase; empty is none', () => {
+  assert.equal(instagramHandleOf(' @Na.Rae_02 '), 'na.rae_02');
+  assert.equal(instagramHandleOf('na.rae'), 'na.rae');
+  assert.equal(instagramHandleOf('   '), null);
+  assert.equal(instagramHandleOf('@'), null);
+  // Only one @ goes, so "@@x" keeps one and then breaks the pattern.
+  assert.equal(instagramHandleOf('@@x'), '@x');
+  for (const handle of ['na.rae', 'a', '_x_', 'a'.repeat(30), 'rap.in_2027']) assert.ok(instagramHandlePattern.test(handle), handle);
+  for (const handle of ['', 'a'.repeat(31), 'na rae', 'na-rae', '나래', '@x', 'Na.Rae', 'https://instagram.com/x']) {
+    assert.ok(!instagramHandlePattern.test(handle), handle);
+  }
 });
 
 test('R59: a new guest is from outside unless it names another school; a new linked profile has neither', () => {

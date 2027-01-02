@@ -6,12 +6,12 @@ import { CurrentAccount, type SignedInAccount } from '../common/current-account.
 import { emailField, slugField, ZodPipe } from '../common/validation.js';
 import { uploadedImage } from '../storage/image-body.js';
 import { ImageStorage } from '../storage/image-storage.js';
-import { ArtistService, type StudioArtist } from './artist.service.js';
+import { ArtistService, type MyArtist, type StudioArtist } from './artist.service.js';
 import { ClubApplicationService, type ClubApplicationView } from './club-application.service.js';
 import type { ClubRow } from './club.repository.js';
 import { ClubService } from './club.service.js';
 import { campusResponse } from '../school/school.facade.js';
-import { guestTypes } from './domain/artist.js';
+import { guestTypes, instagramHandleOf, instagramHandlePattern } from './domain/artist.js';
 import { clubGenres, isInstagramProfile } from './domain/club-application.js';
 
 // Checked as text first so the stored link starts with https:// exactly (club_applications_homepage_url_check,
@@ -85,6 +85,14 @@ const artistName = z.string().trim().min(1).max(50);
 const artistBio = z.string().max(1000).trim().transform((value) => value || null);
 // The short line beside the name in a lineup, such as 보컬 (decision 19). Empty is stored as none.
 const artistTagline = z.string().max(30).trim().transform((value) => value || null);
+// Decision 20: one leading @ may come along; empty is none (instagramHandleOf).
+const instagramHandle = z
+  .string()
+  .max(31)
+  .transform(instagramHandleOf)
+  .refine((handle) => handle === null || instagramHandlePattern.test(handle), {
+    message: '인스타그램 아이디는 영문, 숫자, 마침표, 밑줄로 30자까지 적어 주세요.',
+  });
 const artistCreateRequest = z.object({
   slug: slugField,
   name: artistName,
@@ -93,8 +101,9 @@ const artistCreateRequest = z.object({
   guestType: z.enum(guestTypes).optional(),
   schoolName: schoolName.optional(),
   bio: artistBio.optional(),
-  photoPublicConsent: z.boolean().optional(),
-  bioPublicConsent: z.boolean().optional(),
+  profilePublicConsent: z.boolean().optional(),
+  instagramHandle: instagramHandle.nullable().optional(),
+  instagramPublicConsent: z.boolean().optional(),
 });
 // Only the fields sent change (openapi.yaml ArtistUpdateRequest, minProperties 1). accountId null
 // takes the link off.
@@ -107,8 +116,19 @@ const artistUpdateRequest = z
     guestType: z.enum(guestTypes).optional(),
     schoolName: schoolName.nullable().optional(),
     bio: artistBio.nullable().optional(),
-    photoPublicConsent: z.boolean().optional(),
-    bioPublicConsent: z.boolean().optional(),
+    profilePublicConsent: z.boolean().optional(),
+    instagramHandle: instagramHandle.nullable().optional(),
+    instagramPublicConsent: z.boolean().optional(),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), { message: '바꿀 필드를 하나 이상 보내 주세요.' });
+// UC-31: the linked account's own fields only (openapi.yaml MyArtistUpdateRequest). The name, slug,
+// tagline and link stay with officers, so any other key is 400 (R45).
+const myArtistUpdateRequest = z
+  .strictObject({
+    bio: artistBio.nullable().optional(),
+    profilePublicConsent: z.boolean().optional(),
+    instagramHandle: instagramHandle.nullable().optional(),
+    instagramPublicConsent: z.boolean().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), { message: '바꿀 필드를 하나 이상 보내 주세요.' });
 const uuid = new ZodPipe(z.uuid());
@@ -313,15 +333,31 @@ export class MyClubStudioController {
   }
 }
 
-// UC-31 for any signed-in account (ACCOUNT): the photo of a profile linked to it, in any of its clubs.
-@Controller('studio/me/artists/:artistId/photo')
+// UC-31 for any signed-in account (ACCOUNT): the profiles linked to it, in any of its clubs, with the
+// fields it sets on them and their photos (R45). A profile not linked to it is 404.
+@Controller('studio/me/artists')
 export class MyArtistStudioController {
   constructor(
     @Inject(ArtistService) private readonly artists: ArtistService,
     @Inject(ImageStorage) private readonly storage: ImageStorage,
   ) {}
 
-  @Put()
+  @Get()
+  async listMyArtists(@CurrentAccount() account: SignedInAccount) {
+    const mine = await this.artists.listMine(account.accountId);
+    return Promise.all(mine.map((artist) => myArtistResponse(this.storage, artist)));
+  }
+
+  @Patch(':artistId')
+  async updateMyArtist(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('artistId', uuid) artistId: string,
+    @Body(new ZodPipe(myArtistUpdateRequest)) body: z.output<typeof myArtistUpdateRequest>,
+  ) {
+    return myArtistResponse(this.storage, await this.artists.updateMine(account.accountId, artistId, body));
+  }
+
+  @Put(':artistId/photo')
   async putMyArtistPhoto(
     @CurrentAccount() account: SignedInAccount,
     @Param('artistId', uuid) artistId: string,
@@ -330,7 +366,7 @@ export class MyArtistStudioController {
     return artistResponse(this.storage, await this.artists.setOwnPhoto(account.accountId, artistId, uploadedImage(body)));
   }
 
-  @Delete()
+  @Delete(':artistId/photo')
   async deleteMyArtistPhoto(@CurrentAccount() account: SignedInAccount, @Param('artistId', uuid) artistId: string) {
     return artistResponse(this.storage, await this.artists.removeOwnPhoto(account.accountId, artistId));
   }
@@ -394,7 +430,8 @@ export function myApplicationResponse(application: ClubApplicationView) {
 
 // Club members see the photo whatever the consent, which decides only what audiences see (R45).
 async function artistResponse(storage: ImageStorage, artist: StudioArtist) {
-  const { artistId, slug, name, tagline, account, guestType, schoolName, photoPublicConsent, bio, bioPublicConsent } = artist;
+  const { artistId, slug, name, tagline, account, guestType, schoolName, bio } = artist;
+  const { profilePublicConsent, instagramHandle, instagramPublicConsent } = artist;
   return {
     artistId,
     slug,
@@ -404,12 +441,19 @@ async function artistResponse(storage: ImageStorage, artist: StudioArtist) {
     guestType,
     schoolName,
     photoUrl: await storage.urlOf(artist.photoKey),
-    photoPublicConsent,
     bio,
-    bioPublicConsent,
+    profilePublicConsent,
+    instagramHandle,
+    instagramPublicConsent,
     createdAt: artist.createdAt.toISOString(),
     updatedAt: artist.updatedAt.toISOString(),
   };
+}
+
+// MyArtist: the studio artist and its club.
+async function myArtistResponse(storage: ImageStorage, artist: MyArtist) {
+  const { clubId, slug, name } = artist.club;
+  return { ...(await artistResponse(storage, artist)), club: { clubId, slug, name } };
 }
 
 // Club in openapi.yaml. The campus link stays out until the club screens show the school (#133).

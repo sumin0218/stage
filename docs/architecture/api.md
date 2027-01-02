@@ -172,7 +172,7 @@ sequenceDiagram
 | `LEAD_CANNOT_LEAVE` | 409 | 공연 대표인 구성원이 동아리를 나가려 한다. 대표가 먼저 공연 대표를 바꾼다(R3) | `showIds` |
 | `OFFICER_IS_STAFF` | 409 | 임원진의 스태프 역할을 빼려 한다. 임원진은 모든 공연의 스태프다(D48, R55) | — |
 | `ARTIST_IN_USE` | 409 | 라인업, 초대 한도, 초대 링크, 유입이 남은 아티스트를 지우려 한다(R7) | — |
-| `ARTIST_LINKED` | 403 | 다른 계정에 연결한 아티스트 프로필의 소개나 공개 동의를 임원진이 바꾸려 한다. 연결된 계정만 바꾼다(R45) | — |
+| `ARTIST_LINKED` | 403 | 다른 계정에 연결한 아티스트 프로필의 소개, 인스타그램 아이디, 공개 동의를 임원진이 바꾸려 한다. 연결된 계정만 바꾼다(R45) | — |
 | `NOT_SCHOOL_EMAIL` | 422 | 학교 목록에 없는 메일 도메인으로 학교 메일 인증을 요청한다(UC-30, R61) | — |
 | `SCHOOL_EMAIL_MISMATCH` | 422 | 동아리 등록 신청의 학교 메일이 고른 캠퍼스의 메일 도메인과 맞지 않는다(R61) | — |
 | `DEPARTMENT_IN_USE` | 409 | 계정이 학교 소속으로 고른 학과를 STAGE 관리자가 빼려 한다(R63) | — |
@@ -295,7 +295,7 @@ sequenceDiagram
 | 스키마 | 쓰는 곳 | 빼는 것 |
 | --- | --- | --- |
 | `ShowPage`, `ShowSummary` | 공연 페이지, 출연자 페이지, 초대 링크 확인 | 정원, 배정량, 확보분, 잔량, 초대 한도, 공연 스태프. 예매는 `BookingStatus`로만 알린다 |
-| `PublicArtist`, `PublicArtistRef` | 출연자 | 공개 동의가 없는 사진과 소개(null), 동의 여부, 연결된 계정 |
+| `PublicArtist`, `PublicArtistRef` | 출연자 | 사진·소개 공개가 없는 사진과 소개(null), 인스타그램 공개가 없는 인스타그램 아이디(null), 동의 여부, 연결된 계정 |
 | `AttendeeTicket` | 예매, 초대 링크 사용, 다시 열기, 취소 | 인증 이메일. QR 토큰은 발급 상태일 때만 담는다 |
 | `Problem` | 관객 API의 오류 | 운영 오류 필드 |
 
@@ -316,7 +316,7 @@ sequenceDiagram
 - 응답의 `posterUrl`, `photoUrl`은 비공개 버킷의 서명된 GET 주소다. 정시를 기준으로 한 시간 동안 같은 주소가 나오고 두 시간 뒤 만료된다. 웹은 이 주소가 담긴 응답을 한 시간보다 오래 캐시하지 않는다. 이미지 저장소를 설정하지 않은 서버에서는 주소가 `null`이다.
 - 공연 대표 사진은 공연마다 8장까지다(R60, D35). `POST /studio/shows/{showId}/photos`가 한 장을 더하고 201과 `StudioShow`를 돌려준다. 이미 8장이면 422 `SHOW_PHOTO_LIMIT_REACHED`다. 이미지를 읽기 전에 한 번, 공연 행을 잠근 뒤 한 번 더 센다. `DELETE /studio/shows/{showId}/photos/{photoId}`는 그 사진을 지우고 `StudioShow`를 돌려준다. 그 공연에 없는 사진이면 바꾸지 않고 200이다. 공연 종료가 된 공연은 사진을 더하거나 지우지 않는다(409 `INVALID_SHOW_STATUS`).
 - 운영 응답 `StudioShow.photos`는 사진 ID와 서명된 주소를, 관객 응답 `ShowPage.photoUrls`는 서명된 주소만 올린 순서대로 담는다. 사진이 없으면 빈 배열이다. 이미지 저장소를 설정하지 않은 서버에서는 운영 응답의 주소가 `null`이고 관객 응답에는 사진이 빠진다. 포스터가 없어도 사진을 포스터 자리에 쓰지 않는다. 공연 대표 사진은 공개 조건이 아니다.
-- 아티스트 사진은 관객 응답에 공개 동의(`photoPublicConsent`)가 있을 때만 담는다. 동의를 거두면 다음 응답부터 빠지고, 이미 받은 주소는 만료될 때까지 열린다.
+- 아티스트 사진과 소개는 관객 응답에 사진·소개 공개(`profilePublicConsent`)가 있을 때만 담고, 인스타그램 아이디는 인스타그램 공개(`instagramPublicConsent`)가 있을 때만 담는다(정할 것 12). 동의를 거두면 다음 응답부터 빠지고, 이미 받은 사진 주소는 만료될 때까지 열린다.
 - 포스터를 올리면 서버가 포스터 색 `posterColor`를 고른다. 포인트 컬러가 비었거나 이전 포스터 색과 같으면 포인트 컬러를 자동으로 둔 것으로 보고 `accentColor`도 새 포스터 색으로 바꾼다. 무채색 포스터면 둘 다 비운다. 직접 고른 색은 그대로 둔다(R47). 포스터를 지우면 포스터 색을 비우고, 포인트 컬러가 자동이었으면 그것도 비운다. 공연 종료가 된 공연(`phase` = `ENDED`)의 포스터는 바꾸지 않는다.
 
 ## 경로 목록
@@ -396,6 +396,8 @@ sequenceDiagram
 | `DELETE /studio/clubs/{clubId}/artists/{artistId}` | 아티스트 삭제 | `OFFICER` | UC-03 | 구현됨 |
 | `PUT /studio/clubs/{clubId}/artists/{artistId}/photo` | 아티스트 사진 올리기([이미지](#이미지)) | `OFFICER` | UC-03 | 구현됨 |
 | `DELETE /studio/clubs/{clubId}/artists/{artistId}/photo` | 아티스트 사진 지우기 | `OFFICER` | UC-03 | 구현됨 |
+| `GET /studio/me/artists` | 내 계정에 연결된 아티스트 프로필 목록(동아리와 함께) | `ACCOUNT` | UC-31 | 구현됨 |
+| `PATCH /studio/me/artists/{artistId}` | 내 계정에 연결된 아티스트 프로필의 소개, 인스타그램 아이디, 공개 동의 고치기 | `ACCOUNT` | UC-31 | 구현됨 |
 | `PUT /studio/me/artists/{artistId}/photo` | 내 계정에 연결된 아티스트 프로필의 사진 올리기 | `ACCOUNT` | UC-31 | 구현됨 |
 | `DELETE /studio/me/artists/{artistId}/photo` | 내 계정에 연결된 아티스트 프로필의 사진 지우기 | `ACCOUNT` | UC-31 | 구현됨 |
 
@@ -418,7 +420,9 @@ sequenceDiagram
 - 아티스트 목록은 이름 순이고 구성원이면 누구나 본다. 프로필에 연결한 계정은 본명과 함께 `account`에 담고, 외부 아티스트의 프로필은 `null`이다(D12, D15).
 - 아티스트 목록은 나누지 않고 동아리의 아티스트를 모두 준다. 공연 참여자 화면(S116)의 아티스트 찾기는 이 응답 하나로 전체 수, 활동명·팀명과 본명 검색, 라인업에 있음·계정 연결·외부 아티스트 필터, 열 개씩 더 보기를 한다(D52). 아티스트 관리 화면(S102)은 없앴다. 한 동아리의 아티스트는 수십 개라 한 번에 받아도 되고, 수백 개가 되면 쪽 나누기를 다시 본다. 연결된 계정의 학교, 학과, 학번은 `account.school`에 담고, 학교를 고르지 않은 계정과 외부 아티스트(`account`가 `null`)에는 없다. 공연 라인업의 `account`도 같다(R51).
 - 아티스트에 계정을 연결할 때는 그 구성원 행을 `FOR KEY SHARE`로 잠근 뒤 구성원인지 본다. 구성원이 아니면 `NOT_CLUB_MEMBER`, 이미 다른 프로필에 연결한 계정이면 `ALREADY_EXISTS`(`accountId`)다(R41, [동아리 역할과 공연 역할 변경](../domain/aggregates.md#동아리-역할과-공연-역할-변경)). `accountId`에 `null`을 보내면 연결을 끊는다.
-- 고친 뒤에도 다른 계정에 연결된 프로필이면 임원진은 이름, 주소, 계정 연결만 바꾼다. `bio`, `photoPublicConsent`, `bioPublicConsent`를 보내면 `ARTIST_LINKED`다. 연결된 계정 본인이 임원진이면 이 경로로도 바꾼다(R45). 부원은 마이페이지에서 고친다(UC-31).
+- 고친 뒤에도 다른 계정에 연결된 프로필이면 임원진은 이름, 주소, 계정 연결만 바꾼다. `bio`, `profilePublicConsent`, `instagramHandle`, `instagramPublicConsent`를 보내면 `ARTIST_LINKED`다. 연결된 계정 본인이 임원진이면 이 경로로도 바꾼다(R45). 부원은 마이페이지의 아티스트 공개(S087)에서 `PATCH /studio/me/artists/{artistId}`로 고친다(UC-31).
+- 인스타그램 아이디는 앞의 `@` 하나와 앞뒤 공백을 지우고 소문자로 저장한다. 영문, 숫자, 마침표, 밑줄로 30자까지이고 아니면 400 `VALIDATION_FAILED`(`instagramHandle`)다. 빈 문자열과 `null`은 비운다. 외부 아티스트의 아이디는 임원진이 적는다(정할 것 20).
+- `GET /studio/me/artists`는 동아리 이름 가나다 순으로 내 프로필과 그 동아리(`club`)를 준다. `PATCH /studio/me/artists/{artistId}`는 프로필 행을 잠근 뒤 연결을 읽어, 그 사이 연결이 끊겼으면 404다. 이름, 주소 이름, 한 줄 소개, 계정 연결은 받지 않는다(400).
 - 외부 아티스트 유형 `guestType`과 학교 이름 `schoolName`은 계정을 연결하지 않은 프로필에만 있다(R59). 만들 때 `accountId`도 `guestType`도 보내지 않으면 학교 밖 `EXTERNAL`이다. `accountId`와 함께 `guestType`이나 `schoolName`을 보내거나, 다른 대학 `OTHER_SCHOOL`에 `schoolName`이 없거나, 학교 밖에 `schoolName`을 보내면 400 `VALIDATION_FAILED`이고 `errors`에 그 필드를 담는다.
 - 수정은 잠근 프로필에 요청을 적용한 결과로 같은 규칙을 본다. 계정을 연결하면 두 값을 비우고, 학교 밖으로 바꾸면 학교 이름을 비운다. 연결을 끊거나 방출로 연결이 끊긴 프로필은 `guestType`이 `null`이고 임원진이 나중에 정한다. 연결된 프로필에 `guestType`이나 `schoolName`을 보내면 400이다.
 - 두 값은 운영 응답(`StudioArtist`)에만 담고 관객 응답에는 넣지 않는다. 외부 아티스트의 학교 이름은 본인에게 공개 동의를 받지 않은 값이기 때문이다. 관객에게 보이려면 공개 동의를 먼저 정한다.

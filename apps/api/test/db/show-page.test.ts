@@ -364,13 +364,20 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
     };
     assert.equal((await call('PATCH', showUrl(showId), president, page)).statusCode, 200);
 
-    // An unconsented photo and bio, to show neither comes out.
+    // An unconsented photo, bio and handle, to show none comes out (decision 12).
     const secret = `운영진만-${hex()}`;
+    const hiddenHandle = `hidden_${hex()}`;
     const [sky, nare] = await db()
       .insert(artists)
       .values([
-        { clubId, slug: `sky-${hex()}`, name: '하늘', tagline: '재즈 밴드', photoKey: `photo-${secret}`, photoPublicConsent: false, bio: '소개 공개', bioPublicConsent: true },
-        { clubId, accountId: artist.accountId, slug: `nare-${hex()}`, name: '나래', photoKey: `photo-${secret}`, photoPublicConsent: true, bio: secret, bioPublicConsent: false },
+        {
+          clubId, slug: `sky-${hex()}`, name: '하늘', tagline: '재즈 밴드', photoKey: 'photo-sky', profilePublicConsent: true, bio: '소개 공개',
+          instagramHandle: hiddenHandle, instagramPublicConsent: false,
+        },
+        {
+          clubId, accountId: artist.accountId, slug: `nare-${hex()}`, name: '나래', photoKey: `photo-${secret}`, profilePublicConsent: false, bio: secret,
+          instagramHandle: 'na.rae', instagramPublicConsent: true,
+        },
       ])
       .returning({ id: artists.id });
     // The lineup is nare then sky, so nare's linked account holds the artist role (decision 18).
@@ -387,6 +394,7 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
     const body = response.json() as Page;
     assert.deepEqual(Object.keys(body).sort(), pageKeys);
     assert.ok(!response.body.includes(secret), 'no staff-only text, unconsented photo or bio');
+    assert.ok(!response.body.includes(hiddenHandle), 'no unconsented Instagram handle');
     for (const who of [president, officer, crew, artist, member]) assert.ok(!response.body.includes(who.email));
     const [clubRow] = await db().select().from(clubs).where(eq(clubs.id, clubId));
     assert.deepEqual(
@@ -415,13 +423,13 @@ test('UC-07 step 2: the preview is the audience page, with nothing staff-only, f
       },
     );
     // The performers are the lineup by name (D27, D33), never the linked account. Photos come with
-    // uploads (#29); a bio only with consent; the tagline without (decision 19).
-    assert.deepEqual(Object.keys(body.performers[0]!).sort(), ['artistId', 'bio', 'name', 'photoUrl', 'slug', 'tagline']);
+    // uploads (#29); a bio only with 사진·소개 공개, a handle only with 인스타그램 공개; the tagline without (decisions 12, 19).
+    assert.deepEqual(Object.keys(body.performers[0]!).sort(), ['artistId', 'bio', 'instagramHandle', 'name', 'photoUrl', 'slug', 'tagline']);
     assert.deepEqual(
-      body.performers.map(({ artistId, name, tagline, photoUrl, bio }) => ({ artistId, name, tagline, photoUrl, bio })),
+      body.performers.map(({ artistId, name, tagline, photoUrl, bio, instagramHandle }) => ({ artistId, name, tagline, photoUrl, bio, instagramHandle })),
       [
-        { artistId: nare.id, name: '나래', tagline: null, photoUrl: null, bio: null },
-        { artistId: sky.id, name: '하늘', tagline: '재즈 밴드', photoUrl: null, bio: '소개 공개' },
+        { artistId: nare.id, name: '나래', tagline: null, photoUrl: null, bio: null, instagramHandle: 'na.rae' },
+        { artistId: sky.id, name: '하늘', tagline: '재즈 밴드', photoUrl: null, bio: '소개 공개', instagramHandle: null },
       ],
     );
 

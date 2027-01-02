@@ -26,6 +26,7 @@ export interface ArtistProfile {
   tagline: string | null;
   photoKey: string | null;
   bio: string | null;
+  instagramHandle: string | null;
 }
 
 // The performers of the show page: the whole lineup by name in 가나다 order (docs/domain/glossary.md,

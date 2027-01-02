@@ -162,6 +162,13 @@
       "when": 1798884006495,
       "tag": "0022_phone_profile",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798891697156,
+      "tag": "0023_artist_consents",
+      "breakpoints": true
     }
   ]
 }

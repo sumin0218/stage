@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.22.0
+  version: 0.23.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 공연 일정과 상태의 규칙은 docs/architecture/api.md에 있다.
@@ -1563,9 +1563,9 @@ paths:
       x-stage-status: implemented
       summary: 아티스트 등록
       description: |
-        accountId를 보내면 그 동아리 구성원의 계정을 연결한다(D12, R41). 연결한 프로필의 소개와 공개 동의는
-        연결된 계정만 정하므로, 다른 계정을 연결하면서 bio, photoPublicConsent, bioPublicConsent를 함께 보내면
-        ARTIST_LINKED다(R45). accountId가 없으면 외부 아티스트이고, guestType을 보내지 않으면 EXTERNAL이다.
+        accountId를 보내면 그 동아리 구성원의 계정을 연결한다(D12, R41). 연결한 프로필의 소개, 인스타그램 아이디,
+        공개 동의는 연결된 계정만 정하므로, 다른 계정을 연결하면서 bio, profilePublicConsent, instagramHandle,
+        instagramPublicConsent를 함께 보내면 ARTIST_LINKED다(R45). accountId가 없으면 외부 아티스트이고, guestType을 보내지 않으면 EXTERNAL이다.
         accountId와 guestType이나 schoolName을 함께 보내거나, OTHER_SCHOOL에 schoolName이 없거나, EXTERNAL에
         schoolName을 보내면 400 VALIDATION_FAILED다(R59). 라인업에도 넣으려면 만든 뒤 PUT
         /studio/shows/{showId}/artists/{artistId}를 따로 부른다.
@@ -1619,7 +1619,8 @@ paths:
       summary: 아티스트 수정
       description: |
         accountId에 null을 보내면 연결을 끊는다. 고친 뒤에도 다른 계정에 연결된 프로필이면 bio,
-        photoPublicConsent, bioPublicConsent를 보낼 때 ARTIST_LINKED다(R45). 연결된 부원은 마이페이지에서 고친다(UC-31).
+        profilePublicConsent, instagramHandle, instagramPublicConsent를 보낼 때 ARTIST_LINKED다(R45). 연결된 부원은
+        PATCH /studio/me/artists/{artistId}로 고친다(UC-31).
         guestType과 schoolName은 요청을 적용한 뒤의 프로필로 R59를 본다. 계정을 연결하면 둘 다 비우고, EXTERNAL로
         바꾸면 schoolName을 비운다. 연결된 프로필에 보내거나 OTHER_SCHOOL에 학교 이름이 없으면 400 VALIDATION_FAILED다.
       security:
@@ -1699,7 +1700,7 @@ paths:
       summary: 아티스트 사진 올리기
       description: |
         다른 계정에 연결된 프로필의 사진은 연결된 계정만 바꾸므로 ARTIST_LINKED다(R45). 연결된 부원은
-        /studio/me/artists/{artistId}/photo로 올린다. 관객에게는 photoPublicConsent가 true일 때만 보인다.
+        /studio/me/artists/{artistId}/photo로 올린다. 관객에게는 profilePublicConsent가 true일 때만 보인다.
       security:
         - staffSession: []
       x-stage-roles: [OFFICER]
@@ -1795,13 +1796,69 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+  /studio/me/artists:
+    get:
+      tags: [club]
+      operationId: listMyArtists
+      x-stage-status: implemented
+      summary: 내 계정에 연결된 아티스트 프로필 목록
+      description: |
+        아티스트 공개(S087)가 쓴다. 동아리마다 한 프로필까지다(R41). 동아리 이름 가나다 순이고, 같은 이름이면 동아리 주소 순이다.
+        연결된 프로필이 없으면 빈 목록이다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      responses:
+        '200':
+          description: 내 아티스트 프로필
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MyArtist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /studio/me/artists/{artistId}:
+    patch:
+      tags: [club]
+      operationId: updateMyArtist
+      x-stage-status: implemented
+      summary: 내 계정에 연결된 아티스트 프로필 고치기
+      description: |
+        소개, 사진·소개 공개, 인스타그램 아이디, 인스타그램 공개만 고친다(R45). 내 계정에 연결되지 않은 프로필은 404다.
+        프로필 행을 잠근 뒤 연결을 읽으므로, 그 사이 임원진이 연결을 끊었으면 404다. 공개 동의를 끄면 다음 요청부터 관객 응답에서 빠진다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      parameters:
+        - $ref: '#/components/parameters/ArtistId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyArtistUpdateRequest'
+      responses:
+        '200':
+          description: 고친 아티스트
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyArtist'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /studio/me/artists/{artistId}/photo:
     put:
       tags: [club]
       operationId: putMyArtistPhoto
       x-stage-status: implemented
       summary: 내 계정에 연결된 아티스트 프로필의 사진 올리기
-      description: 내 계정에 연결되지 않은 프로필은 404다. 관객에게는 photoPublicConsent가 true일 때만 보인다(R45).
+      description: 내 계정에 연결되지 않은 프로필은 404다. 관객에게는 profilePublicConsent가 true일 때만 보인다(R45).
       security:
         - staffSession: []
       x-stage-roles: [ACCOUNT]
@@ -3975,8 +4032,8 @@ components:
           type: string
     PublicArtist:
       type: object
-      description: 출연자. 사진과 소개는 공개 동의가 있을 때만 담고 없으면 null이다
-      required: [artistId, slug, name, tagline, photoUrl, bio]
+      description: 출연자. 사진과 소개는 사진·소개 공개가, 인스타그램 아이디는 인스타그램 공개가 있을 때만 담고 없으면 null이다
+      required: [artistId, slug, name, tagline, photoUrl, bio, instagramHandle]
       properties:
         artistId:
           type: string
@@ -3997,6 +4054,10 @@ components:
         bio:
           type: string
           nullable: true
+        instagramHandle:
+          type: string
+          nullable: true
+          description: 인스타그램 아이디(@ 없이). 출연자 페이지에 "@아이디"로 보인다. 인스타그램 공개가 없거나 아이디가 없으면 null
     BookingInfo:
       type: object
       description: 관객에게 보여 주는 일반 예매 상태
@@ -5183,12 +5244,19 @@ components:
         bio:
           type: string
           maxLength: 1000
-        photoPublicConsent:
+        profilePublicConsent:
           type: boolean
           default: false
-        bioPublicConsent:
+          description: 사진과 소개를 관객에게 보여도 된다는 동의(사진·소개 공개)
+        instagramHandle:
+          type: string
+          maxLength: 31
+          nullable: true
+          description: 인스타그램 아이디. 앞의 @ 하나와 앞뒤 공백을 지우고 소문자로 저장한다. 영문, 숫자, 마침표, 밑줄로 30자까지다. null이나 빈 문자열은 비운다
+        instagramPublicConsent:
           type: boolean
           default: false
+          description: 출연자 페이지에 인스타그램 아이디를 보여도 된다는 동의(인스타그램 공개)
     ArtistUpdateRequest:
       type: object
       description: 보낸 필드만 바꾼다
@@ -5224,13 +5292,21 @@ components:
           type: string
           maxLength: 1000
           nullable: true
-        photoPublicConsent:
+        profilePublicConsent:
           type: boolean
-        bioPublicConsent:
+          description: 사진과 소개를 관객에게 보여도 된다는 동의(사진·소개 공개)
+        instagramHandle:
+          type: string
+          maxLength: 31
+          nullable: true
+          description: 인스타그램 아이디. 앞의 @ 하나와 앞뒤 공백을 지우고 소문자로 저장한다. 영문, 숫자, 마침표, 밑줄로 30자까지다. null이나 빈 문자열은 비운다
+        instagramPublicConsent:
           type: boolean
+          description: 출연자 페이지에 인스타그램 아이디를 보여도 된다는 동의(인스타그램 공개)
     StudioArtist:
       type: object
-      required: [artistId, slug, name, tagline, account, guestType, schoolName, photoUrl, photoPublicConsent, bio, bioPublicConsent, createdAt, updatedAt]
+      required:
+        [artistId, slug, name, tagline, account, guestType, schoolName, photoUrl, bio, profilePublicConsent, instagramHandle, instagramPublicConsent, createdAt, updatedAt]
       properties:
         artistId:
           type: string
@@ -5265,19 +5341,66 @@ components:
           format: uri
           nullable: true
           description: 사진의 서명된 주소. 공개 동의와 상관없이 담는다. 두 시간 뒤 만료된다
-        photoPublicConsent:
-          type: boolean
         bio:
           type: string
           nullable: true
-        bioPublicConsent:
+        profilePublicConsent:
           type: boolean
+          description: 사진·소개 공개. 켜져 있어야 관객에게 사진과 소개가 보인다(R45)
+        instagramHandle:
+          type: string
+          nullable: true
+          description: 인스타그램 아이디(@ 없이). 관객에게는 instagramPublicConsent가 true일 때만 보인다
+        instagramPublicConsent:
+          type: boolean
+          description: 인스타그램 공개
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+    MyArtist:
+      description: 내 계정에 연결된 아티스트 프로필과 그 동아리(UC-31)
+      allOf:
+        - $ref: '#/components/schemas/StudioArtist'
+        - type: object
+          required: [club]
+          properties:
+            club:
+              $ref: '#/components/schemas/ArtistClub'
+    ArtistClub:
+      type: object
+      required: [clubId, slug, name]
+      properties:
+        clubId:
+          type: string
+          format: uuid
+        slug:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+    MyArtistUpdateRequest:
+      type: object
+      description: 보낸 필드만 바꾼다. 연결된 계정이 정하는 필드만 받는다. 이름, 주소 이름, 한 줄 소개, 계정 연결은 임원진이 고친다(R45)
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        bio:
+          type: string
+          maxLength: 1000
+          nullable: true
+        profilePublicConsent:
+          type: boolean
+          description: 사진과 소개를 관객에게 보여도 된다는 동의(사진·소개 공개)
+        instagramHandle:
+          type: string
+          maxLength: 31
+          nullable: true
+          description: 인스타그램 아이디. 앞의 @ 하나와 앞뒤 공백을 지우고 소문자로 저장한다. 영문, 숫자, 마침표, 밑줄로 30자까지다. null이나 빈 문자열은 비운다
+        instagramPublicConsent:
+          type: boolean
+          description: 출연자 페이지에 인스타그램 아이디를 보여도 된다는 동의(인스타그램 공개)
 
     # 운영 API: 공연
     ShowCreateRequest:

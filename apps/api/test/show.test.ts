@@ -293,7 +293,7 @@ test('booking stays closed until tickets are allocated (UC-08) and closes when t
 });
 
 test('D27, D33: the performers are the whole lineup by name; a profile the club no longer has is left out', () => {
-  const artist = (artistId: string, name: string) => ({ artistId, slug: artistId, name, tagline: '보컬', photoKey: null, bio: null });
+  const artist = (artistId: string, name: string) => ({ artistId, slug: artistId, name, tagline: '보컬', photoKey: null, bio: null, instagramHandle: null });
   assert.deepEqual(
     lineupProfiles(['sky', 'gone', 'nare'], [artist('sky', '하늘'), artist('nare', '나래'), artist('other', '가람')]).map(({ name }) => name),
     ['나래', '하늘'],
