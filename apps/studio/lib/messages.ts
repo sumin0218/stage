@@ -12,6 +12,8 @@ export interface FormState {
   loginHint?: boolean;
   // Shown with the error: the code or token can no longer be used, so a new code is the way on.
   resendHint?: boolean;
+  // The phone token can no longer be used: the phone row starts over (D49).
+  phoneReset?: boolean;
 }
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;

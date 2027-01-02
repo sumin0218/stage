@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
 import { z } from 'zod';
+import { AllowAnonymous } from '../common/current-account.js';
 import { ZodPipe } from '../common/validation.js';
 import { isEmailDomain, normalizeEmailDomain } from './domain/school.js';
 import { campusResponse, SchoolFacade } from './school.facade.js';
@@ -21,13 +22,15 @@ const campusQuery = z
   });
 
 // UC-30 step 3: the application form lists the campuses the verified school email fits. UC-01 and
-// UC-31: the affiliation picker finds a campus by name and lists its departments (#155). Any signed-in
-// account may ask; the lists are public data.
+// UC-31: the affiliation picker finds a campus by name and lists its departments (#155). No session is
+// needed: sign-up picks the affiliation before the account exists, and the lists are public data
+// (docs/adr/0018-phone-verification.md).
 @Controller('studio/campuses')
 export class SchoolStudioController {
   constructor(@Inject(SchoolFacade) private readonly schools: SchoolFacade) {}
 
   @Get()
+  @AllowAnonymous()
   async listCampuses(@Query(new ZodPipe(campusQuery)) query: z.output<typeof campusQuery>) {
     const found =
       query.emailDomain !== undefined
@@ -37,6 +40,7 @@ export class SchoolStudioController {
   }
 
   @Get(':campusId/departments')
+  @AllowAnonymous()
   listDepartments(@Param('campusId', new ZodPipe(z.uuid())) campusId: string) {
     return this.schools.departments(campusId);
   }

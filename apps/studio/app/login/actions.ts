@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { callApi, type Session } from "../../lib/api";
+import { callApi, type AccountProfile, type Session } from "../../lib/api";
 import { keepSession, takeReturnTo } from "../../lib/cookies";
 import { commonFailure, text, unexpected, type FormState } from "../../lib/messages";
 
@@ -19,6 +19,10 @@ export async function login(_previous: FormState, form: FormData): Promise<FormS
     return { ...state, values };
   }
   await keepSession(result.data.sessionToken);
-  // Back to the join link that sent the user here, if any (UC-29).
-  redirect((await takeReturnTo()) ?? "/");
+  // Back to the join link that sent the user here, if any (UC-29). An account without a confirmed phone
+  // or a birth date finishes its profile first, or skips it (ADR 0018).
+  const next = (await takeReturnTo()) ?? "/";
+  const profile = await callApi<AccountProfile>("GET", "/studio/me/profile", { token: result.data.sessionToken });
+  if (profile.ok && profile.data.needsProfileSetup) redirect(`/profile-setup?next=${encodeURIComponent(next)}`);
+  redirect(next);
 }

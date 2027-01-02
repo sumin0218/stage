@@ -32,6 +32,8 @@ export type Region = Schemas["Region"];
 export type AdminSchool = Schemas["AdminSchool"];
 export type AdminSchoolDetail = Schemas["AdminSchoolDetail"];
 export type Department = Schemas["Department"];
+export type AccountProfile = Schemas["AccountProfile"];
+export type PhoneVerificationStarted = Schemas["PhoneVerificationStarted"];
 export type ClubJoinLink = Schemas["ClubJoinLink"];
 export type ClubJoinLinkCreated = Schemas["ClubJoinLinkCreated"];
 export type ClubJoinLinkPreview = Schemas["ClubJoinLinkPreview"];
@@ -69,7 +71,7 @@ export async function callApi<T>(
   if (options.body !== undefined) requestHeaders["content-type"] = "application/json";
   if (options.image) requestHeaders["content-type"] = options.image.type || "image/octet-stream";
   if (options.token) requestHeaders.authorization = `Bearer ${options.token}`;
-  // Login throttling keys on the client address. The API believes this header only from the
+  // Login and text throttling key on the client address (R65). The API believes this header only from the
   // addresses in its TRUST_PROXY, so the proxy in front of the studio has to set it.
   const forwardedFor = (await headers()).get("x-forwarded-for");
   if (forwardedFor) requestHeaders["x-forwarded-for"] = forwardedFor;

@@ -11,6 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import sharp from 'sharp';
 import { createApp } from '../../src/app.js';
 import { appModules } from '../../src/app.module.js';
+import { SmsModule } from '../../src/notification/sms.module.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { AppError } from '../../src/common/app-error.js';
 import { requireDatabaseUrl } from '../../src/config.js';
@@ -64,7 +65,7 @@ const storage = new MemoryImageStorage();
 })
 class MemoryStorageModule {}
 
-@Module({ imports: [...appModules, MemoryStorageModule] })
+@Module({ imports: [...appModules, MemoryStorageModule, SmsModule] })
 class TestModule {}
 
 requireDatabaseUrl();

@@ -7,6 +7,8 @@ const SIGNUP = "stage_signup";
 const SIGNUP_TOKEN = "stage_signup_token";
 const SCHOOL = "stage_school";
 const SCHOOL_TOKEN = "stage_school_token";
+const PHONE = "stage_phone";
+const PHONE_TOKEN = "stage_phone_token";
 const RETURN_TO = "stage_return_to";
 
 const DAY = 24 * 60 * 60;
@@ -107,6 +109,46 @@ export async function takeReturnTo(): Promise<string | undefined> {
 
 export async function forgetReturnTo() {
   await remove(RETURN_TO);
+}
+
+// A phone check in progress (D49): the number, digits only, its verification id and, once the texted code
+// is confirmed, the phone token. Sign-up and profile setup share it. The token is used once by the
+// account or profile it saves (R56), and the cookies go at logout and when sign-up ends.
+export interface PhoneCheck {
+  phone: string;
+  verificationId: string;
+  phoneToken?: string;
+}
+
+export async function readPhoneCheck(): Promise<PhoneCheck | undefined> {
+  const store = await cookies();
+  const raw = store.get(PHONE)?.value;
+  if (!raw) return undefined;
+  try {
+    const value = JSON.parse(raw) as Partial<PhoneCheck>;
+    if (typeof value.phone !== "string" || typeof value.verificationId !== "string") return undefined;
+    return { phone: value.phone, verificationId: value.verificationId, phoneToken: store.get(PHONE_TOKEN)?.value };
+  } catch {
+    return undefined;
+  }
+}
+
+// The code lives three minutes; the cookie lives as long as a token would, so a code typed late still
+// finds its verification and the API answers that it expired.
+export async function startPhoneCheck(check: Omit<PhoneCheck, "phoneToken">) {
+  await set(PHONE, JSON.stringify(check), 30 * 60);
+  await remove(PHONE_TOKEN);
+}
+
+export async function keepPhoneToken(check: PhoneCheck, token: string, expiresAt: string) {
+  const maxAge = secondsUntil(expiresAt);
+  await set(PHONE, JSON.stringify({ phone: check.phone, verificationId: check.verificationId }), maxAge);
+  await set(PHONE_TOKEN, token, maxAge);
+}
+
+export async function endPhoneCheck() {
+  await remove(PHONE);
+  await remove(PHONE_TOKEN);
 }
 
 // The school email of a club application. The token is used once by the application (R5) and the

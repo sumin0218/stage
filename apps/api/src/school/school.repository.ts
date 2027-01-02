@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
-import { uniqueViolation, violation } from '../database/constraint.js';
+import { foreignKeyViolation, uniqueViolation, violation } from '../database/constraint.js';
 import type { EmailDomainRow, Region } from './domain/school.js';
 import { campuses, departments, schoolEmailDomains, schools } from './school.schema.js';
 
@@ -125,12 +125,31 @@ export class SchoolRepository {
     });
   }
 
-  async deleteDepartment(campusId: string, name: string): Promise<boolean> {
+  // R63: 'in-use' if an account chose the department as its affiliation. accounts_department_fkey, on
+  // the accounts side, refuses the delete inside a savepoint, so the transaction stays usable.
+  async deleteDepartment(campusId: string, name: string): Promise<boolean | 'in-use'> {
+    try {
+      return await this.transactions.savepoint(async () => {
+        const rows = await this.transactions
+          .executor()
+          .delete(departments)
+          .where(and(eq(departments.campusId, campusId), eq(departments.name, name)))
+          .returning({ name: departments.name });
+        return rows.length > 0;
+      });
+    } catch (error) {
+      const broken = violation(error);
+      if (broken?.code === foreignKeyViolation && broken.constraint === 'accounts_department_fkey') return 'in-use';
+      throw error;
+    }
+  }
+
+  async hasDepartment(campusId: string, name: string): Promise<boolean> {
     const rows = await this.transactions
       .executor()
-      .delete(departments)
-      .where(and(eq(departments.campusId, campusId), eq(departments.name, name)))
-      .returning({ name: departments.name });
+      .select({ name: departments.name })
+      .from(departments)
+      .where(and(eq(departments.campusId, campusId), eq(departments.name, name)));
     return rows.length > 0;
   }
 

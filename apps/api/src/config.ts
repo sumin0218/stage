@@ -24,9 +24,23 @@ const environment = z.object({
   S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
   S3_ACCESS_KEY_ID: z.string().min(1).optional(),
   S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  // Where verification texts go (docs/adr/0018-phone-verification.md). solapi sends real texts with the
+  // three SOLAPI values; mail sends each text as a mail to <phone>@sms.stage.test through SMTP_URL, for
+  // development and tests only. Unset, no text is sent and phone verification answers SMS_UNAVAILABLE.
+  SMS_PROVIDER: z.enum(['solapi', 'mail']).optional(),
+  SOLAPI_API_KEY: z.string().min(1).optional(),
+  SOLAPI_API_SECRET: z.string().min(1).optional(),
+  // The registered sender number, digits only.
+  SOLAPI_SENDER: z.string().regex(/^[0-9]{8,12}$/).optional(),
+  // Texts a day, counted from 09:00 KST when SOLAPI's daily limit refills. Set it to that limit so the
+  // API stops before SOLAPI rejects. Unset, the API does not count.
+  SMS_DAILY_LIMIT: z.coerce.number().int().min(1).optional(),
 }).refine((env) => (env.S3_ACCESS_KEY_ID === undefined) === (env.S3_SECRET_ACCESS_KEY === undefined), {
   path: ['S3_SECRET_ACCESS_KEY'],
   message: 'Set S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY together',
+}).refine((env) => env.SMS_PROVIDER !== 'solapi' || Boolean(env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && env.SOLAPI_SENDER), {
+  path: ['SOLAPI_API_KEY'],
+  message: 'Set SOLAPI_API_KEY, SOLAPI_API_SECRET and SOLAPI_SENDER for SMS_PROVIDER=solapi',
 });
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env) {

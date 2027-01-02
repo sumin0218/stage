@@ -2,10 +2,11 @@
 
 import { redirect } from "next/navigation";
 import { callApi, type ApiResult, type EmailVerificationStarted, type Session, type VerificationToken } from "../../lib/api";
-import { endSignup, keepSession, keepVerificationToken, readSignup, startSignup, takeReturnTo } from "../../lib/cookies";
+import { endPhoneCheck, endSignup, keepSession, keepVerificationToken, readPhoneCheck, readSignup, startSignup, takeReturnTo } from "../../lib/cookies";
 import { commonFailure, text, unexpected, type FormState } from "../../lib/messages";
+import { schoolFrom } from "../../lib/profile-form";
 
-// UC-01: email, then the six-digit code from the mail, then name and password.
+// UC-01: email, then the six-digit code from the mail, then the profile and the password.
 // The page shows the step the cookies are at, so each success sets them and redirects back.
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
@@ -84,15 +85,34 @@ export async function createAccount(_previous: FormState, form: FormData): Promi
   if (!signup?.verificationToken) redirect("/signup");
   const name = text(form, "name");
   const password = text(form, "password");
-  const values = { name };
+  const birthDate = text(form, "birthDate");
+  const values = { name, birthDate };
   if (password !== text(form, "passwordConfirm")) {
     return { error: "입력한 내용을 확인해 주세요.", fields: { passwordConfirm: "비밀번호가 서로 다릅니다." }, values };
   }
+  // The phone is needed unless the screen found that texts cannot be sent now (ADR 0018).
+  const phoneToken = (await readPhoneCheck())?.phoneToken;
+  if (!phoneToken && text(form, "phoneSkipped") !== "1") {
+    return { error: "입력한 내용을 확인해 주세요.", fields: { phone: "휴대전화 번호를 인증해 주세요." }, values };
+  }
+  const school = schoolFrom(form);
   const result = await callApi<Session>("POST", "/studio/accounts", {
-    body: { verificationToken: signup.verificationToken, name, password },
+    body: {
+      verificationToken: signup.verificationToken,
+      name,
+      password,
+      birthDate,
+      ...(phoneToken ? { phoneVerificationToken: phoneToken } : {}),
+      ...(school ? { school } : {}),
+    },
   });
-  if (!result.ok) return { ...accountFailure(result), values };
+  if (!result.ok) {
+    const state = accountFailure(result);
+    if (state.phoneReset) await endPhoneCheck();
+    return { ...state, values };
+  }
   await endSignup();
+  await endPhoneCheck();
   await keepSession(result.data.sessionToken);
   // Back to the join link that sent the user here, if any (UC-29).
   redirect((await takeReturnTo()) ?? "/");
@@ -105,11 +125,19 @@ function accountFailure(result: Failure): FormState {
       return { error: "인증한 지 30분이 지났습니다. 새 코드를 받아 다시 인증해 주세요.", resendHint: true };
     case "EMAIL_ALREADY_REGISTERED":
       return alreadyRegistered;
+    case "VERIFICATION_EXPIRED":
+      return { error: "휴대전화 인증이 만료됐습니다. 번호를 다시 인증해 주세요.", phoneReset: true };
+    case "PHONE_ALREADY_REGISTERED":
+      return { error: "다른 계정이 쓰는 휴대전화 번호입니다. 다른 번호로 인증해 주세요.", phoneReset: true };
+    case "REFERENCE_NOT_FOUND":
+      return { error: "선택한 학교나 학과를 찾을 수 없습니다. 학교 정보를 다시 선택해 주세요." };
   }
   return (
     commonFailure(result, {
       name: "이름은 1자에서 50자 사이로 입력해 주세요.",
       password: "비밀번호는 8자에서 128자 사이로 입력해 주세요.",
+      birthDate: "만 14세 이상이고 오늘까지의 날짜를 입력해 주세요.",
+      "school.admissionYear": "학교 정보를 다시 선택해 주세요.",
     }) ?? unexpected()
   );
 }
@@ -117,5 +145,6 @@ function accountFailure(result: Failure): FormState {
 // Starts over with another email.
 export async function restartSignup() {
   await endSignup();
+  await endPhoneCheck();
   redirect("/signup");
 }

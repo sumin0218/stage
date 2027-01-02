@@ -428,7 +428,7 @@ test('malformed applications are 400 and keep the token', async () => {
 });
 
 type CampusView = typeof testCampus;
-const campusesFor = async (who: Staff, emailDomain: string) => {
+const campusesFor = async (who: Staff | undefined, emailDomain: string) => {
   const response = await call('GET', `/studio/campuses?emailDomain=${encodeURIComponent(emailDomain)}`, who);
   assert.equal(response.statusCode, 200, response.body);
   return response.json() as CampusView[];
@@ -444,7 +444,8 @@ test('R61, D56: the form lists the campuses a school email fits, and an applicat
     assert.deepEqual(await campusesFor(applicant, `unlisted-${hex()}.ac.kr`), []);
     expectProblem(await call('GET', '/studio/campuses?emailDomain=not%20a%20domain', applicant), 400, 'VALIDATION_FAILED');
     expectProblem(await call('GET', '/studio/campuses', applicant), 400, 'VALIDATION_FAILED');
-    expectProblem(await call('GET', `/studio/campuses?emailDomain=${testDomain}`, undefined), 401, 'UNAUTHENTICATED');
+    // The campus lists are public data and need no session (docs/adr/0018-phone-verification.md).
+    assert.deepEqual(await campusesFor(undefined, testDomain), [testCampus]);
     // The seed gives 경희대학교 both campuses, each with its own hip-hop club (D56).
     const khu = await campusesFor(applicant, 'khu.ac.kr');
     assert.deepEqual(khu.map((campus) => campus.name), ['경희대학교 국제캠퍼스', '경희대학교 서울캠퍼스']);

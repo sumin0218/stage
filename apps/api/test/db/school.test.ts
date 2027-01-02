@@ -330,7 +330,9 @@ test('D36: an account finds a campus by the words of its name and lists its depa
     for (const url of ['/studio/campuses', '/studio/campuses?query=', '/studio/campuses?query=경희&emailDomain=khu.ac.kr']) {
       expectProblem(await call('GET', encodeURI(url), member), 400, 'VALIDATION_FAILED');
     }
-    expectProblem(await call('GET', '/studio/campuses?query=%EA%B2%BD%ED%9D%AC', undefined), 401, 'UNAUTHENTICATED');
+    // Sign-up picks the affiliation before the account exists, so no session is needed (ADR 0018).
+    const anonymous = await call('GET', '/studio/campuses?query=%EA%B2%BD%ED%9D%AC', undefined);
+    assert.equal(anonymous.statusCode, 200, anonymous.body);
 
     const [global] = await search('경희대학교 국제');
     const listed = await call('GET', `/studio/campuses/${global!.campusId}/departments`, member);
@@ -340,7 +342,8 @@ test('D36: an account finds a campus by the words of its name and lists its depa
     assert.deepEqual(names, [...names].sort(new Intl.Collator('ko').compare));
     expectProblem(await call('GET', `/studio/campuses/${uuidv7()}/departments`, member), 404, 'NOT_FOUND');
     expectProblem(await call('GET', '/studio/campuses/khu/departments', member), 400, 'VALIDATION_FAILED');
-    expectProblem(await call('GET', `/studio/campuses/${global!.campusId}/departments`, undefined), 401, 'UNAUTHENTICATED');
+    const anonymousList = await call('GET', `/studio/campuses/${global!.campusId}/departments`, undefined);
+    assert.deepEqual(anonymousList.json(), listed.json());
   });
 });
 
@@ -375,6 +378,16 @@ test('UC-41: an admin adds, renames and removes a campus department (R63)', asyn
     expectProblem(await call('PATCH', path('없는학과'), stageAdmin, { name: '새학과' }), 404, 'NOT_FOUND');
     expectProblem(await call('PATCH', `/admin/campuses/${uuidv7()}/departments/${encodeURIComponent('경영학과')}`, stageAdmin, { name: '경영학부' }), 404, 'NOT_FOUND');
     assert.equal((await call('PATCH', path('경영학과'), stageAdmin, { name: '경영학과' })).statusCode, 200);
+
+    // An account that chose the department keeps it: the delete is refused and a rename follows into
+    // the account (accounts_department_fkey, ON UPDATE CASCADE).
+    await db().update(accounts).set({ campusId: campus, department: '토목/환경공학부', admissionYear: 2024 }).where(eq(accounts.id, stageAdmin.accountId));
+    expectProblem(await call('DELETE', path('토목/환경공학부'), stageAdmin), 409, 'DEPARTMENT_IN_USE');
+    assert.equal((await call('PATCH', path('토목/환경공학부'), stageAdmin, { name: '토목환경공학부' })).statusCode, 200);
+    const [chosen] = await db().select({ department: accounts.department }).from(accounts).where(eq(accounts.id, stageAdmin.accountId));
+    assert.equal(chosen!.department, '토목환경공학부');
+    assert.equal((await call('PATCH', path('토목환경공학부'), stageAdmin, { name: '토목/환경공학부' })).statusCode, 200);
+    await db().update(accounts).set({ campusId: null, department: null, admissionYear: null }).where(eq(accounts.id, stageAdmin.accountId));
 
     const removed = await call('DELETE', path('토목/환경공학부'), stageAdmin);
     assert.equal(removed.statusCode, 204, removed.body);

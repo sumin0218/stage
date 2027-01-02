@@ -194,16 +194,19 @@
   margin: 0 0 9px;
   color: var(--s-label);
 }
+/* The form's message above the groups, and a field's message between two fields. */
+.s-profile > .s-notice {
+  margin: 0 0 14px;
+}
+.s-profile fieldset > .s-field-error {
+  margin: 6px 0 9px;
+}
 .s-app .s-profile input.s-input {
   height: 44px;
 }
-/* The birth date waits for #155, so its field is disabled. Chrome then hides the calendar icon; this draws
-   the same icon in the same place so the field still reads as a date. */
-.s-app .s-profile input.s-input[type="date"]:disabled {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13z'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 16.8px center;
-  background-size: 14.4px;
+/* The date field's picker icon follows the dark page. */
+.s-app .s-profile input.s-input[type="date"] {
+  color-scheme: dark;
 }
 .s-phone {
   display: flex;
@@ -234,6 +237,252 @@
 }
 .s-phone button:disabled {
   cursor: default;
+}
+/* After the number is verified the button changes it: quiet, in the line color. */
+.s-app .s-phone button[data-state="ok"] {
+  border-color: var(--s-line);
+  color: #d4cfc8;
+}
+.s-phone-msg,
+.s-sms-msg {
+  margin: 6px 0 0;
+  color: var(--s-error);
+  font-size: 13px;
+  font-weight: 460;
+  line-height: 1.45;
+}
+
+/* The box for the texted code (D49): the code, 확인, the three-minute timer and 다시 받기. */
+.s-sms-code {
+  margin: 10px 0 6px;
+  padding: 14px 14px 12px;
+  border: 1px solid color-mix(in srgb, var(--s-yellow) 40%, var(--s-line));
+  border-radius: 14px;
+  background: var(--s-field);
+}
+.s-profile .s-sms-code .s-label {
+  margin: 0;
+}
+.s-app .s-sms-code .s-sms-ok {
+  border-width: 1px;
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+}
+.s-app .s-sms-code .s-sms-ok:disabled {
+  opacity: 0.4;
+}
+.s-sms-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 9px;
+  color: var(--s-quiet);
+  font-size: 13px;
+  line-height: 18.85px;
+}
+.s-sms-timer {
+  color: var(--s-yellow);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.s-app .s-sms-resend {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--s-text);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.s-verified {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 2px;
+  color: #2fd39a;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 22.68px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-sms-code,
+  .s-verified {
+    animation: s-open 0.3s cubic-bezier(0.2, 0.75, 0.15, 1);
+  }
+}
+@keyframes s-open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* Under 14: said under the birth date at once. */
+.s-inline-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 14px;
+  color: #ff988e;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.s-inline-warning::before {
+  content: "!";
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font: bold 12px Arial, sans-serif;
+}
+
+/* A short message at the bottom after the code is sent or confirmed. */
+.s-toast {
+  position: fixed;
+  bottom: 92px;
+  left: 50%;
+  z-index: 90;
+  width: max-content;
+  max-width: 90%;
+  padding: 14px 20px;
+  border-radius: 14px;
+  background: #fafafa;
+  box-shadow: 0 5px 32px #0005;
+  color: #16161a;
+  font-size: 14px;
+  font-weight: 650;
+  text-align: center;
+  transform: translateX(-50%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-toast {
+    animation: s-toast-in 0.42s cubic-bezier(0.2, 1.35, 0.4, 1) both;
+  }
+}
+@keyframes s-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px) scale(0.96);
+  }
+}
+
+/* The school picker (D36): search, one campus, its department and 학번. */
+.s-school-chooser {
+  width: min(92vw, 480px);
+  max-height: 88dvh;
+  padding: 20px;
+  overflow: auto;
+  border: 1px solid #41414c;
+  border-radius: 16px;
+  background: #202025;
+  color: #f8f8fb;
+  color-scheme: dark;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 28px;
+  letter-spacing: -0.45px;
+  text-align: center;
+}
+.s-school-chooser::backdrop {
+  background: #000a;
+}
+.s-school-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 40px;
+}
+.s-school-line h2 {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 900;
+  line-height: 30.51px;
+  letter-spacing: -1.1px;
+}
+.s-app .s-school-close {
+  margin-top: 12px;
+  padding: 0 0 0 12px;
+  border: 0;
+  background: none;
+  color: var(--s-yellow);
+  cursor: pointer;
+}
+.s-school-chooser label {
+  display: block;
+  margin: 19px 0 9px;
+  font-weight: 700;
+}
+.s-school-chooser :is(input, select) {
+  display: block;
+  width: 100%;
+  height: 49px;
+  min-height: 0;
+  margin-top: 9px;
+  padding: 0 13px;
+  border: 1px solid #38383e;
+  border-radius: 10px;
+  background: #1e1e23;
+  color: #f5f5fa;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.4px;
+  text-align: left;
+}
+.s-school-chooser input:focus {
+  border-color: var(--s-yellow);
+  outline: none;
+}
+.s-school-chooser input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.s-school-chooser select:disabled {
+  opacity: 1;
+  color: #a4a4b0;
+}
+.s-school-results {
+  max-height: 156px;
+  margin-top: 6px;
+  overflow: auto;
+}
+.s-app .s-school-results button {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 8px;
+  border: 0;
+  border-bottom: 1px solid #42424b;
+  background: none;
+  color: var(--s-yellow);
+  text-align: left;
+  cursor: pointer;
+}
+.s-app .s-school-results button[aria-pressed="true"] {
+  font-weight: 700;
+}
+.s-school-results p {
+  margin: 12px 0 0;
+  color: #a4a4b0;
+}
+.s-app .s-school-chooser .s-cta {
+  min-height: 52px;
+  margin-top: 18px;
+  border-radius: 12px;
+  color: #111;
+  font-weight: 800;
+}
+.s-app .s-school-chooser .s-cta:disabled {
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+  opacity: 0.45;
 }
 .s-profile small {
   display: block;

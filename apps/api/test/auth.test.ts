@@ -145,6 +145,17 @@ async function appWithoutDatabase(t: TestContext, env: Record<string, string> = 
   return { app, routes };
 }
 
+const thisYear = new Date().getUTCFullYear();
+// YYYY-MM-DD of the day n years ago plus one day, so the person is not yet n.
+function yearsAgo(years: number) {
+  const day = new Date(Date.now() + 9 * 3600_000);
+  day.setUTCFullYear(day.getUTCFullYear() - years);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+}
+const signUpBody = { verificationToken: 'x', name: '수민', password: 'password1', birthDate: '2000-01-01' };
+const affiliation = { campusId: uuidv7(), department: '경영학과', admissionYear: 2024 };
+
 test('requests that break the contract are 400 VALIDATION_FAILED before anything else', async (t) => {
   const { app } = await appWithoutDatabase(t);
   const cases: [string, string, object, string][] = [
@@ -152,9 +163,22 @@ test('requests that break the contract are 400 VALIDATION_FAILED before anything
     ['POST', '/studio/email-verifications', { email: `${'a'.repeat(250)}@x.kr` }, 'email'],
     ['POST', `/studio/email-verifications/${uuidv7()}/confirm`, { verificationCode: '12345' }, 'verificationCode'],
     ['POST', '/studio/email-verifications/not-a-uuid/confirm', { verificationCode: '123456' }, 'verificationId'],
-    ['POST', '/studio/accounts', { verificationToken: 'x', name: '   ', password: 'password1' }, 'name'],
-    ['POST', '/studio/accounts', { verificationToken: 'x', name: '수민', password: 'short' }, 'password'],
-    ['POST', '/studio/accounts', { verificationToken: 'x', name: 'a'.repeat(51), password: 'password1' }, 'name'],
+    ['POST', '/studio/accounts', { ...signUpBody, name: '   ' }, 'name'],
+    ['POST', '/studio/accounts', { ...signUpBody, password: 'short' }, 'password'],
+    ['POST', '/studio/accounts', { ...signUpBody, name: 'a'.repeat(51) }, 'name'],
+    ['POST', '/studio/accounts', { verificationToken: 'x', name: '수민', password: 'password1' }, 'birthDate'],
+    ['POST', '/studio/accounts', { ...signUpBody, birthDate: '2000-02-30' }, 'birthDate'],
+    ['POST', '/studio/accounts', { ...signUpBody, birthDate: '1899-12-31' }, 'birthDate'],
+    ['POST', '/studio/accounts', { ...signUpBody, birthDate: yearsAgo(13) }, 'birthDate'],
+    ['POST', '/studio/accounts', { ...signUpBody, school: { campusId: uuidv7(), department: '경영학과' } }, 'school.admissionYear'],
+    ['POST', '/studio/accounts', { ...signUpBody, school: { ...affiliation, department: '   ' } }, 'school.department'],
+    ['POST', '/studio/accounts', { ...signUpBody, school: { ...affiliation, admissionYear: 1899 } }, 'school.admissionYear'],
+    ['POST', '/studio/accounts', { ...signUpBody, school: { ...affiliation, admissionYear: thisYear + 2 } }, 'school.admissionYear'],
+    ['POST', '/studio/phone-verifications', { phone: '010-1234-56', verificationToken: 'x' }, 'phone'],
+    ['POST', '/studio/phone-verifications', { phone: '+82 10 1234 5678', verificationToken: 'x' }, 'phone'],
+    ['POST', '/studio/phone-verifications', { phone: '02-123-4567', verificationToken: 'x' }, 'phone'],
+    ['POST', '/studio/phone-verifications', { phone: '01012345678' }, 'verificationToken'],
+    ['POST', `/studio/phone-verifications/${uuidv7()}/confirm`, { verificationCode: 'abcdef' }, 'verificationCode'],
     ['POST', '/studio/sessions', { email: 'staff@example.com', password: 'p'.repeat(129) }, 'password'],
   ];
   for (const [method, url, payload, field] of cases) {
@@ -170,7 +194,7 @@ test('a malformed verification token is 401 without a database lookup', async (t
   const response = await app.inject({
     method: 'POST',
     url: '/studio/accounts',
-    payload: { verificationToken: 'not-a-token', name: '수민', password: 'password1' },
+    payload: { ...signUpBody, verificationToken: 'not-a-token' },
   });
   assert.equal(response.statusCode, 401);
   assert.equal(response.json().code, 'UNAUTHENTICATED');

@@ -128,6 +128,19 @@ export class SchoolFacade {
     });
   }
 
+  // R51, R63: the campus and department an account chose as its affiliation (UC-01, UC-31). Throws
+  // REFERENCE_NOT_FOUND naming school.campusId or school.department.
+  affiliationCampus(campusId: string, department: string): Promise<Campus> {
+    return this.transactions.run(async () => {
+      const [row] = await this.schools.campusesIn([campusId]);
+      if (!row) throw new AppError('REFERENCE_NOT_FOUND', { field: 'school.campusId' });
+      if (!(await this.schools.hasDepartment(campusId, department))) {
+        throw new AppError('REFERENCE_NOT_FOUND', { field: 'school.department' });
+      }
+      return campusOf(row);
+    });
+  }
+
   departmentCounts(campusIds: readonly string[]): Promise<Map<string, number>> {
     return this.transactions.run(() => this.schools.departmentCounts(campusIds));
   }
@@ -241,7 +254,9 @@ export class SchoolFacade {
 
   deleteDepartment(campusId: string, name: string): Promise<void> {
     return this.transactions.run(async () => {
-      if (!(await this.schools.deleteDepartment(campusId, name))) throw new AppError('NOT_FOUND');
+      const deleted = await this.schools.deleteDepartment(campusId, name);
+      if (deleted === 'in-use') throw new AppError('DEPARTMENT_IN_USE');
+      if (!deleted) throw new AppError('NOT_FOUND');
     });
   }
 

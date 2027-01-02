@@ -2,13 +2,15 @@
 
 [Aggregate와 비즈니스 규칙](../domain/aggregates.md)의 규칙을 PostgreSQL 테이블, 키, 제약조건으로 옮긴다. 테이블은 [컨텍스트](contexts.md#컨텍스트-목록)별로 나눠 적었다. 테이블마다 쓰는 컨텍스트는 그 데이터를 가진 컨텍스트 하나다. 용어는 [도메인 용어 사전](../domain/glossary.md)을 따르고, 결정 이유와 검토한 대안은 [ADR 0005](../adr/0005-data-model.md)에 있다. [Drizzle 스키마](#drizzle-스키마)는 이 문서를 그대로 옮긴다.
 
-> **2027-01-02 학과 목록(R63, #155):** 마이그레이션 0021이 `departments`를 더하고 공공 데이터 시드(학과 13,640개, 캠퍼스 410개)를 넣었다. 기본 키는 (`campus_id`, `name`)이다. 계정의 학교 소속 열은 아직 계획이다([ADR 0017](../adr/0017-department-list.md)).
+> **2027-01-02 계정 프로필과 휴대전화 인증(R51, R56, R64, R65, #155):** 마이그레이션 0022가 `accounts`에 `phone`, `birth_date`, `campus_id`, `department`, `admission_year`, `updated_at`을 더하고 `phone_verifications`를 만들었다. 기존 계정은 휴대전화 번호와 생년월일이 비어 보완 필요다([ADR 0018](../adr/0018-phone-verification.md)).
+
+> **2027-01-02 학과 목록(R63, #155):** 마이그레이션 0021이 `departments`를 더하고 공공 데이터 시드(학과 13,640개, 캠퍼스 410개)를 넣었다. 기본 키는 (`campus_id`, `name`)이다. 계정의 학교 소속 열은 0022에서 더했다([ADR 0017](../adr/0017-department-list.md)).
 
 > **2027-01-02 학교 목록(D56, R61, R62, #123):** 마이그레이션 0020이 `schools`, `campuses`, `school_email_domains`와 `clubs.campus_id`, `club_applications.campus_id`를 더하고 `club_applications_school_email_check`에서 `.ac.kr` 조건을 뺐다. 같은 마이그레이션에 공공 데이터 시드(학교 387개, 캠퍼스 422개, 메일 도메인 392개)가 들어 있다. 그 전의 동아리와 신청은 캠퍼스가 비어 있다.
 
 > **2027-01-02 큐시트와 진행 기록 정리(#153):** 마이그레이션 0019가 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)과 열거형 `segment_status`, `live_log_kind`, 진행 이력 보호 트리거 함수를 지웠다. 저장한 아티스트 역할은 계정에 연결된 그 동아리의 프로필을 라인업(`show_artists`)에 넣은 뒤 지웠고, 연결된 프로필이 없는 행은 그대로 지웠다. `show_role`은 `LEAD`, `STAFF`만 남았다. 공연 종료 명령으로 저장하던 `shows.status = 'ENDED'`는 `PUBLISHED`로 바꾸고, 종료 예정 시각보다 일찍 끝낸 공연은 `ended_at`을 종료 예정 시각으로 옮긴 뒤 `ended_at`과 그 CHECK를 지웠다. 배포한 DB가 없어 개발·테스트 데이터뿐이다.
 
-> **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트와 무대 진행을 제품에서 뺐다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`와 `artists.tagline`은 #154에서 더했다(마이그레이션 0011). 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 "계획"으로 적었다.
+> **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트와 무대 진행을 제품에서 뺐다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`와 `artists.tagline`은 #154에서 더했다(마이그레이션 0011). 계정 프로필 열은 #155에서 더했다(마이그레이션 0022).
 
 > **2027-01-02 공연 대표 사진(R60, #178):** 마이그레이션 0018이 `show_photos`와 UNIQUE `show_photos_show_id_position_key`, CHECK `show_photos_position_check`를 더했다. 8장 상한은 공연 행 잠금으로 지킨다.
 
@@ -53,6 +55,7 @@
 | 계정과 권한 | `club_join_links` | 가입 링크 | `ClubJoinLink` | `id` |
 | 계정과 권한 | `show_participants` | 공연 참여자 | `ShowParticipant` | `show_id`, `account_id`, `role` |
 | 계정과 권한 | `email_verifications` | 이메일 인증 | `EmailVerification` | `id` |
+| 계정과 권한 | `phone_verifications` | 휴대전화 인증 | `PhoneVerification` | `id` |
 | 동아리 | `club_applications` | 동아리 등록 신청 | `ClubApplication` | `id` |
 | 동아리 | `clubs` | 동아리 | `Club` | `id` |
 | 동아리 | `artists` | 아티스트 | `Artist` | `id` |
@@ -81,6 +84,8 @@ erDiagram
   schools ||--o{ school_email_domains : "메일 도메인"
   campuses |o--o{ school_email_domains : "좁힌 캠퍼스"
   campuses ||--o{ departments : "학과"
+  campuses |o--o{ accounts : "학교 소속"
+  departments |o--o{ accounts : "학과"
   campuses |o--o{ clubs : "학교 연결"
   campuses |o--o{ club_applications : "고른 캠퍼스"
   accounts ||--o{ account_sessions : "로그인"
@@ -103,11 +108,11 @@ erDiagram
     text email UK "소문자"
     text name "본명"
     text photo_key "S3 객체 키"
-    text phone "계획 #155, 인증한 번호"
-    date birth_date "계획 #155, 본인만"
-    uuid campus_id "계획 #155, 학교 목록 #123의 캠퍼스"
-    text department "계획 #155, 그 캠퍼스의 학과"
-    smallint admission_year "계획 #155, 학번(입학연도)"
+    text phone UK "인증한 번호, 숫자만"
+    date birth_date "본인만"
+    uuid campus_id FK "학교 소속 캠퍼스"
+    text department FK "그 캠퍼스의 학과"
+    smallint admission_year "학번(입학연도)"
     text password_hash "argon2id"
     timestamptz created_at
     timestamptz updated_at
@@ -182,6 +187,16 @@ erDiagram
     timestamptz verified_at "성공한 시각"
     timestamptz created_at
   }
+  phone_verifications {
+    uuid id PK
+    text email "요청한 계정이나 가입의 이메일, 소문자"
+    text phone "숫자만"
+    text secret_hash "인증 코드나 인증 토큰의 해시"
+    integer attempt_count
+    timestamptz expires_at
+    timestamptz verified_at "성공한 시각"
+    timestamptz created_at
+  }
   clubs {
     uuid id PK
     text slug UK "주소"
@@ -245,7 +260,8 @@ erDiagram
 | `departments` | 기본 키 `departments_pkey`(`campus_id`, `name`), 외래 키 `departments_campus_id_fkey`, CHECK `departments_name_check`(앞뒤 공백 없이 1–60자) | R63 |
 | `accounts` | UNIQUE(`email`), CHECK(`email = lower(email)`) | R1 |
 | `accounts` | CHECK(본명 1–50자) | — |
-| `accounts` (계획, #155) | 외래 키 (`campus_id`, `department`) → `departments`(`campus_id`, `name`) ON UPDATE CASCADE, CHECK(`campus_id`가 없으면 `department`와 `admission_year`도 없다), CHECK(`admission_year`는 네 자리), CHECK(휴대전화 번호 형식) | R51, R56 |
+| `accounts` | UNIQUE `accounts_phone_key`(`phone`), CHECK `accounts_phone_check`(`^01[016789][0-9]{7,8}$`) | R56, R64 |
+| `accounts` | 외래 키 `accounts_campus_id_fkey`, 외래 키 `accounts_department_fkey` (`campus_id`, `department`) → `departments`(`campus_id`, `name`) ON UPDATE CASCADE, CHECK `accounts_affiliation_check`(셋 다 있거나 셋 다 없다), CHECK `accounts_admission_year_check`(1900–2999) | R51, R63 |
 | `account_sessions` | UNIQUE(`token_hash`), CHECK(`expires_at > created_at`) | — |
 | `stage_admins` | 기본 키(`account_id`) | — |
 | `club_applications` | 부분 UNIQUE(`account_id`) WHERE `status = 'PENDING'` | R42 |
@@ -254,6 +270,7 @@ erDiagram
 | `club_applications` | CHECK(`school_email = lower(school_email) AND school_email LIKE '%_@%_.%_'`), CHECK(`homepage_url LIKE 'https://%'`), CHECK(`instagram_url LIKE 'https://%'`), CHECK(`president_post_link LIKE 'https://%'`) | — |
 | `club_applications` | UNIQUE(`id`, `account_id`), 외래 키 (`previous_application_id`, `account_id`) → `club_applications`(`id`, `account_id`) | R54 |
 | `email_verifications` | CHECK(`attempt_count >= 0`), CHECK(`email = lower(email)`) | R5 |
+| `phone_verifications` | CHECK `phone_verifications_attempt_count_check`, `phone_verifications_email_check`(소문자), `phone_verifications_phone_check`(번호 형식) | R56, R65 |
 | `clubs` | UNIQUE(`slug`), CHECK(주소 형식) | R6 |
 | `clubs` | CHECK(`homepage_url LIKE 'https://%'`), CHECK(`instagram_url LIKE 'https://%'`) | — |
 | `club_members` | 기본 키(`club_id`, `account_id`). `show_participants`와 `artists`의 외래 키가 가리킨다 | R4, R41 |
@@ -273,12 +290,13 @@ erDiagram
 - `artists.account_id`는 그 프로필에 연결한 부원의 계정이다. 외부 아티스트의 프로필은 비워 둔다. (`club_id`, `account_id`) 외래 키가 그 동아리 구성원만 받고, 방출로 구성원 행이 지워지면 `account_id`만 비운다. UNIQUE(`club_id`, `account_id`)는 비운 값끼리 겹쳐도 통과하므로 연결한 계정만 한 프로필에 묶는다(R41).
 - `artists.guest_type`은 외부 아티스트 유형이고 `school_name`은 다른 대학의 학교 이름이다(R59). 연결한 프로필은 둘 다 비운다. 방출로 `account_id`가 비면 유형도 빈 채로 남는다. 외래 키의 SET NULL은 다른 열을 채울 수 없고, 그 사람이 다른 대학 소속인지 학교 밖인지도 알 수 없기 때문이다. 그래서 CHECK는 연결이 없는 프로필에 유형을 강제하지 않고, 새 외부 아티스트의 유형은 API가 채운다.
 - 가입 링크는 끄면 `disabled_at`을 적고 지우지 않는다. 새로 만들 때는 같은 트랜잭션에서 켜진 링크를 먼저 끈다(R40).
+- 휴대전화 인증은 이메일 인증과 같은 조건부 UPDATE를 쓴다. 코드는 3분, 인증 토큰은 30분이다(R56). `email`은 인증을 요청한 계정의 이메일이나 가입 중인 이메일이고, 토큰은 그 이메일의 계정에만 쓴다. 보내기 제한은 번호와 이메일마다 지난 하루의 행을 센다(R65).
 - 이메일 인증은 코드를 비교하기 전에 조건부 UPDATE로 `attempt_count`를 하나 올린다. `verified_at IS NULL`이고 만료 전이며 `attempt_count`가 정한 횟수보다 작을 때만 올라가고, 행 잠금이 동시에 보낸 확인 요청을 한 번에 하나씩 세므로 시도는 다섯 번을 넘지 않는다(R5). 코드가 맞으면 `verified_at IS NULL`이고 만료 전일 때만 `secret_hash`를 인증 토큰의 해시로 바꾸고 `expires_at`을 30분 뒤로 옮긴다. 그래서 같은 코드도 한 번만 성공한다. 그 뒤로는 `verified_at`이 있고 만료 전인 행만 인증 토큰으로 받는다([API 설계](api.md#이메일-인증)).
 - 로그인은 이메일과 비밀번호로 한다. 비밀번호는 argon2id 해시만 저장한다. 공연 당일 메일이 늦어도 스태프가 로그인할 수 있어야 하기 때문이다. 로그인 상태는 해시만 저장하는 세션 토큰으로 유지한다([API 설계](api.md#운영진-로그인)).
 - 세션 한 행은 로그인 한 번이다. 세션 토큰의 SHA-256만 저장하므로 테이블이 새어도 토큰을 쓸 수 없다. 세션은 `last_used_at`에서 7일 뒤와 `expires_at`(로그인한 뒤 30일) 가운데 이른 때 끝난다. `last_used_at`은 한 시간에 한 번까지만 고친다. 로그아웃하면 그 행을 지우고, 같은 계정이 다시 로그인하면 끝난 세션을 지운다.
 - 계정은 이메일 인증에 성공한 뒤 만든다(UC-01). 그래서 계정에는 인증 여부를 나타내는 열이 없다.
 - `accounts.name`은 본명이다. 사진은 비워 둘 수 있고 계정 주인만 고친다(UC-31). 앞뒤 공백은 저장하기 전에 지운다.
-- 계획(#155, D26, D49): 문자로 인증한 휴대전화 번호, 생년월일, 학교 소속(`campus_id`, `department`, `admission_year`)을 더한다. `campus_id`는 STAGE 관리자가 관리하는 학교 목록(#123)의 캠퍼스를, (`campus_id`, `department`)는 그 캠퍼스의 학과를 가리킨다. 학과 이름을 고치면 계정의 학과도 함께 바뀐다(ON UPDATE CASCADE). 학번은 입학연도 네 자리이고 학교가 주는 개인 학번은 받지 않는다. 어느 열이 필수인지와 보관 기간은 [개인정보 항목](../planning/README.md#개인정보-항목)을 따른다. 표시 이름, 한 줄 소개, 인스타그램 아이디 열은 두지 않는다(D15의 표시 이름을 D26이 없앴다).
+- 계정 프로필(#155, D26, D49): 문자로 인증한 휴대전화 번호, 생년월일, 학교 소속(`campus_id`, `department`, `admission_year`)이다. `campus_id`는 STAGE 관리자가 관리하는 학교 목록(#123)의 캠퍼스를, (`campus_id`, `department`)는 그 캠퍼스의 학과를 가리킨다. 학과 이름을 고치면 계정의 학과도 함께 바뀌고(ON UPDATE CASCADE), 계정이 고른 학과는 지우지 못한다(R63). 학번은 입학연도이고 학교가 주는 개인 학번은 받지 않는다. 휴대전화 번호는 숫자만 저장하고 한 계정만 가진다(R64). 번호와 생년월일은 NOT NULL이 아니다. 문자를 보내지 못해 번호 없이 가입한 계정과 #155 전의 계정이 있기 때문이다. 둘 중 하나라도 없으면 보완 필요다([ADR 0018](../adr/0018-phone-verification.md)). 보관 기간은 [개인정보 항목](../planning/README.md#개인정보-항목)을 따른다. 표시 이름, 한 줄 소개, 인스타그램 아이디 열은 두지 않는다(D15의 표시 이름을 D26이 없앴다).
 - STAGE 관리자는 `stage_admins`에 행이 있는 계정이다. 서버에서 실행하는 명령(`admin:grant`, `admin:revoke`)이 행을 넣고 지운다. API에는 이 테이블을 바꾸는 경로가 없다(D14).
 - 동아리 등록 신청의 상태와 결정 열은 CHECK로 맞춘다. `PENDING`이면 `decided_by_account_id`, `decided_at`, `club_id`, `reject_reason`이 모두 비어 있다. `APPROVED`이면 `decided_by_account_id`, `decided_at`, `club_id`가 있고 `reject_reason`이 없다. `REJECTED`이면 `decided_by_account_id`, `decided_at`, `reject_reason`이 있고 `club_id`가 없다(R44).
 - 결정은 신청 행을 `FOR NO KEY UPDATE`로 잠근 뒤 `status = 'PENDING'`인지 보고, 조건부 UPDATE(`WHERE id = $1 AND status = 'PENDING'`)로 적는다. 승인은 같은 트랜잭션에서 `clubs`와 대표 `club_members` 행을 먼저 넣은 뒤 신청 행에 `club_id`를 적는다. 외래 키가 바로 검사되기 때문이다.
@@ -287,7 +305,7 @@ erDiagram
 - 학교 메일은 신청을 넣을 때 목적 `SCHOOL`의 인증 토큰으로 확인한 주소다. 학교 메일과 신청 메모는 신청자 본인과 STAGE 관리자에게만 보인다.
 - 학교 메일이 어느 학교의 것인지는 메일 도메인과 그 위 도메인들(`mail.hongik.ac.kr`이면 `mail.hongik.ac.kr`, `hongik.ac.kr`, `ac.kr`)을 `school_email_domains.domain`에서 찾는다. 도메인 하나를 여러 학교가 쓸 수 있어(한국폴리텍 대학들의 `kopo.ac.kr`) 기본 키는 (학교, 도메인)이다(R61).
 - 학과는 캠퍼스마다 따로 있고 (캠퍼스, 이름)이 기본 키다(R63). 따로 된 식별자를 두지 않아 계정은 학과 이름을 그대로 저장한다. 목록은 마이그레이션 0021의 시드에서 시작하고 STAGE 관리자가 더하고 고치고 뺀다([ADR 0017](../adr/0017-department-list.md)).
-- 인덱스: `school_email_domains(domain)`, `clubs(campus_id)`, `club_applications(campus_id)`, `club_applications(status, created_at)`, `club_applications(account_id)`, `account_sessions(account_id)`, `club_members(account_id)`, `show_participants(account_id)`, `show_participants(club_id, account_id)`, `email_verifications(email)`. `artists(club_id, account_id)`는 UNIQUE가 인덱스를 만든다.
+- 인덱스: `school_email_domains(domain)`, `clubs(campus_id)`, `club_applications(campus_id)`, `club_applications(status, created_at)`, `club_applications(account_id)`, `account_sessions(account_id)`, `club_members(account_id)`, `show_participants(account_id)`, `show_participants(club_id, account_id)`, `email_verifications(email)`, `phone_verifications(phone)`, `phone_verifications(email)`, `phone_verifications(created_at)`, `accounts(campus_id, department)`. `artists(club_id, account_id)`는 UNIQUE가 인덱스를 만든다.
 
 ## 공연
 
@@ -610,8 +628,9 @@ erDiagram
 | R50 | 기본 키(`show_id`, `artist_id`), 같은 `club_id`를 쓰는 두 복합 외래 키 | `show_artists` |
 | R59 | CHECK `artists_guest_type_check`, `artists_school_name_check` | `artists` |
 | R60 | UNIQUE(`show_id`, `position`), CHECK(`position > 0`). 8장 상한은 공연 행 잠금 | `show_photos` |
-| R51 (계획, #155) | CHECK(캠퍼스가 없으면 학과와 학번도 없다) | `accounts` |
-| R63 | 기본 키(`campus_id`, `name`), CHECK `departments_name_check` | `departments` |
+| R51 | CHECK `accounts_affiliation_check`(캠퍼스, 학과, 학번이 셋 다 있거나 셋 다 없다) | `accounts` |
+| R63 | 기본 키(`campus_id`, `name`), CHECK `departments_name_check`, 외래 키 `accounts_department_fkey` ON UPDATE CASCADE | `departments`, `accounts` |
+| R64 | UNIQUE `accounts_phone_key` | `accounts` |
 | R54 | 외래 키 (`previous_application_id`, `account_id`) → `club_applications`(`id`, `account_id`) | `club_applications` |
 | R57 | 열거형 `club_genre`, NOT NULL | `club_applications`, `clubs` |
 
@@ -620,6 +639,7 @@ erDiagram
 | 수단 | 쓰는 열이나 행 | 규칙 |
 | --- | --- | --- |
 | 조건부 UPDATE | `email_verifications`의 `verified_at`, `expires_at`, `attempt_count` | R5 |
+| 조건부 UPDATE | `phone_verifications`의 `verified_at`, `expires_at`, `attempt_count` | R56 |
 | 조건부 UPDATE | `shows`의 `status`, `ticketing_mode`와 공개 조건의 열. 공개는 그 열이 모두 있을 때만, 공개한 공연의 수정은 그 열을 비우지 않을 때만 바꾼다 | R9, R10, R58 |
 | 조건부 UPDATE | 일반 예매와 현장 입장 유형 행의 `valid_count` | R23 |
 | 조건부 UPDATE | `invite_links`의 `status`, `expires_at` | R27 |
@@ -628,6 +648,7 @@ erDiagram
 | 조건부 UPDATE | `club_applications.status` | R44 |
 | DB 시각 비교 | `inventories.booking_opens_at` | R26 |
 | advisory lock | 동아리마다 하나인 구성원 변경 잠금. 역할과 구성원을 바꾸는 요청이 역할을 읽기 전에 얻는다 | R2–R4, R38–R40 |
+| advisory lock | 휴대전화 번호마다, 이메일마다 하나인 인증 문자 잠금. 번호 → 이메일 순으로 얻은 뒤 지난 하루의 인증 행을 센다 | R65 |
 | 행 잠금 | 아티스트에 연결할 `club_members` 행(`FOR KEY SHARE`) | R41 |
 | 행 잠금 | 고칠 `artists` 행 | R45, R59 |
 | 행 잠금 | 결정할 `club_applications` 행 | R44 |
@@ -674,15 +695,16 @@ erDiagram
 
 | 테이블 | 열 | 누구의 정보 | 다루는 방법 |
 | --- | --- | --- | --- |
-| `accounts` | `email`, `name`, `photo_key`, `password_hash`. 계획(#155): `phone`, `birth_date`, `campus_id`, `department`, `admission_year` | 계정 주인(관객, 대표, 임원진, 부원, STAGE 관리자) | 관객 API에 넣지 않는다. 생년월일은 본인 응답에만, 휴대전화 번호는 본인 응답과 그 계정이 티켓을 가진 공연의 예매 명단에만, 학교 소속은 같은 동아리 구성원의 운영 응답에만 담는다(R51). 로그에 남기지 않는다. 비밀번호는 해시만 저장한다. 목적과 보관 기간은 [개인정보 항목](../planning/README.md#개인정보-항목)을 따른다 |
+| `accounts` | `email`, `name`, `photo_key`, `password_hash`, `phone`, `birth_date`, `campus_id`, `department`, `admission_year` | 계정 주인(관객, 대표, 임원진, 부원, STAGE 관리자) | 관객 API에 넣지 않는다. 생년월일은 본인 응답에만, 휴대전화 번호는 본인 응답과 그 계정이 티켓을 가진 공연의 예매 명단에만, 학교 소속은 같은 동아리 구성원의 운영 응답에만 담는다(R51). 로그에 남기지 않는다. 비밀번호는 해시만 저장한다. 목적과 보관 기간은 [개인정보 항목](../planning/README.md#개인정보-항목)을 따른다 |
 | `club_applications` | `school_email`, `note`, `president_post_link`, `account_id` | 신청자 | 신청자 본인의 운영 API와 관리자 API에만 쓴다. 동아리 응답과 관객 API에 넣지 않는다 |
 | `account_sessions` | `token_hash` | 대표, 임원진, 부원 | 세션 토큰은 해시만 저장한다. 끝난 세션은 다음 로그인 때 지운다 |
 | `email_verifications` | `email` | 계정을 만드는 사람, 동아리 등록 신청자, 관객 | 응답에 넣지 않는다. 인증 비밀값은 해시만 저장한다 |
+| `phone_verifications` | `email`, `phone` | 계정을 만드는 사람, 번호를 바꾸는 계정 주인 | 응답과 로그에 넣지 않는다. 인증 비밀값은 해시만 저장한다. 보관 기간은 #184에서 정한다 |
 | `tickets` | `verified_email` | 관객 | 관객 API와 QR에 넣지 않는다. 운영 API에서는 그 동아리 임원진의 예매 명단에만 나온다 |
 | `outbox_events` | `payload` | 관객, 계정을 만드는 사람, 동아리 등록 신청자 | 알림 작업자만 읽고, 처리를 마치면 비운다 |
 | `artists` | `name`, `photo_key`, `bio`, `account_id` | 출연자 | 사진과 소개는 공개 동의가 있을 때만 관객 API에 넣는다. 연결한 계정은 운영 API에만 쓴다 |
 
-- IP와 기기 식별자는 어느 테이블에도 저장하지 않는다. 관객도 회원 계정으로 예매하게 되면(D16, #35) 관객의 본명과 휴대전화 번호는 계정 프로필에만 있고 티켓에는 복사하지 않는다. 그 전까지 관객은 인증 이메일로만 구분한다.
+- IP와 기기 식별자는 어느 테이블에도 저장하지 않는다. 인증 문자의 접속 주소 제한(R65)도 API 프로세스 메모리에서만 센다. 관객도 회원 계정으로 예매하게 되면(D16, #35) 관객의 본명과 휴대전화 번호는 계정 프로필에만 있고 티켓에는 복사하지 않는다. 그 전까지 관객은 인증 이메일로만 구분한다.
 - 이미지는 메타데이터 없이 다시 저장한다. 휴대폰 사진에 담긴 위치(GPS)와 기기 정보는 이미지 저장소에 남지 않는다. 버킷은 공개하지 않고, 응답에는 두 시간 뒤 만료되는 서명된 주소만 담는다([ADR 0009](../adr/0009-image-upload.md)).
 - 입장 기록, 수동 입장, 초대 링크, 가입 링크의 계정 열은 누가 기록했는지 남긴다. 이 티켓 처리 기록은 그대로 남긴다(ADR 0010). 운영 API에서만 쓴다.
 - 관객 정보를 지우는 일정은 [기획서 14장](../planning/README.md#남은-질문)의 남은 질문이다. 정하면 `tickets.verified_email`, `email_verifications`, 처리하지 못한 `outbox_events`, 요청 키를 정리하는 방법을 이 문서에 더한다. 인증 이메일을 비우면 `tickets`의 유형별 CHECK도 함께 고친다.
@@ -784,6 +806,7 @@ WHERE (t.status = 'CHECKED_IN') <> (c.ticket_id IS NOT NULL);
 | STAGE 관리자를 나타내는 방법 | `stage_admins` 테이블. 계정 열이나 동아리 역할에 넣지 않는다 | 동아리 역할과 섞이지 않는다. 계정을 고치는 경로가 관리자 여부를 바꿀 일이 없다 |
 | 동아리 등록 신청과 동아리를 한 테이블에 둘지 | 나눈다. 신청 행은 결정 뒤에도 남고, 승인된 신청은 만든 동아리를 가리킨다 | 동아리 테이블에 대기와 반려 상태가 섞이면 모든 동아리 조회가 상태를 걸러야 한다. 학교 메일과 반려 기록이 동아리 응답에 섞이지 않는다 |
 | 계정 프로필을 따로 둘지 | `accounts`의 열로 둔다 | 계정마다 하나이고 계정과 함께 읽는다. 아티스트 프로필과 달리 동아리에 속하지 않는다 |
+| 휴대전화 번호와 생년월일을 NOT NULL로 둘지(ADR 0018) | 두지 않는다. 비어 있으면 보완 필요다 | 문자를 보내지 못한 날에도 가입을 마치고, #155 전에 만든 계정이 있다. 예매와 초대 링크 사용 전에 확인한다 |
 | 학과에 식별자를 둘지(ADR 0017) | 두지 않고 (`campus_id`, `name`)을 기본 키로 한다 | 이름이 캠퍼스 안에서 하나라 이름이 곧 키다. 계정은 학과 이름을 그대로 저장해 읽을 때 조인하지 않고, 이름을 고치면 외래 키가 계정까지 바꾼다. 시드 1만 3천여 행에 식별자를 붙이지 않아 마이그레이션도 작다 |
 | 공연 진행 상태를 저장할지(ADR 0010) | 저장하지 않고 응답할 때 계산한다 | 일정만으로 정해지는 값이라 저장하면 예약 작업이 필요하고 일정을 바꿀 때 어긋날 수 있다 |
 
@@ -792,4 +815,4 @@ WHERE (t.status = 'CHECKED_IN') <> (c.ticket_id IS NOT NULL);
 - PostgreSQL 18로 올리면 UUID v7을 DB 기본값 `uuidv7()`로 만든다.
 - 인증 이메일당 유효 티켓 한 장(R28)은 같은 메일함으로 가는 다른 주소(`+` 별칭)까지 막지 못한다. 회원 예매(D16)로 R28을 계정 기준으로 바꾸면(#35) 같은 문제가 계정 가입으로 옮겨 간다. 실제 공연에서 문제가 되면 이메일 정규화 규칙을 정한다.
 - 관객 정보 삭제 일정이 정해지면 개인정보 열의 정리 방법을 더한다.
-- 계정 프로필 열의 필수 여부(#155)가 정해지면 계획 표시를 실제 제약조건으로 바꾼다. 학교 목록은 #123에서 `schools`와 `campuses`로, 학과 목록은 #155에서 `departments`로 정했다.
+- 보완 필요 계정이 모두 보완을 마치고 문자 발송이 안정되면 휴대전화 번호와 생년월일을 NOT NULL로 바꿀지 다시 본다([ADR 0018](../adr/0018-phone-verification.md)).

@@ -12,12 +12,15 @@ Node.js 22.14 이상과 pnpm 10.32.1을 준비한다. 루트에서 `pnpm install
 | SMTP_URL | 루트 .env 또는 알림 작업자 환경 | 미설정 시 알림 작업자가 시작하지 않는다. 로컬은 smtp://127.0.0.1:1025 |
 | MAIL_FROM | 루트 .env 또는 알림 작업자 환경 | STAGE <no-reply@stage.localhost> |
 | MAILPIT_SMTP_PORT, MAILPIT_UI_PORT | 루트 .env | 로컬 Compose의 메일 서버 포트. 1025, 8025 |
+| SMS_PROVIDER | 루트 .env 또는 API 프로세스 환경 | 인증 문자를 보내는 곳([ADR 0018](../adr/0018-phone-verification.md)). 미설정 시 문자를 보내지 않고 휴대전화 인증이 503이다. 로컬과 e2e는 `mail`로 두어 문자를 SMTP_URL의 Mailpit에 `<번호>@sms.stage.test` 메일로 보낸다. 배포는 `solapi` |
+| SOLAPI_API_KEY, SOLAPI_API_SECRET, SOLAPI_SENDER | API 프로세스 환경 | SMS_PROVIDER=solapi일 때 셋 다 필요하다. 발신번호는 숫자만 적는다. 저장소에 넣지 않는다 |
+| SMS_DAILY_LIMIT | 루트 .env 또는 API 프로세스 환경 | 하루(09:00 KST부터) 보낼 문자 수. SOLAPI의 하루 한도와 같게 두면 넘기 전에 503으로 멈춘다. 미설정 시 세지 않는다 |
 | S3_BUCKET | 루트 .env 또는 API 프로세스 환경 | 미설정 시 이미지 업로드가 503이고 이미지 주소는 비어 있다. 로컬은 stage-images |
 | S3_REGION | 루트 .env 또는 API 프로세스 환경 | ap-northeast-2 |
 | S3_ENDPOINT | 루트 .env 또는 API 프로세스 환경 | 미설정 시 AWS S3. 로컬은 http://127.0.0.1:9000 이고, 설정하면 경로 방식 주소를 쓴다 |
 | S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY | 루트 .env 또는 API 프로세스 환경 | 둘 다 미설정 시 AWS SDK의 기본 자격 증명(ECS 작업 역할 등). 로컬은 MinIO 계정 |
 | STORAGE_PORT, STORAGE_CONSOLE_PORT, STORAGE_PASSWORD | 루트 .env | 로컬 Compose의 MinIO 포트와 암호. 9000, 9001 |
-| TRUST_PROXY | 루트 .env 또는 API 프로세스 환경 | 미설정 시 API에 직접 연결한 주소를 클라이언트 주소로 본다. 배포에서는 운영진 웹 서버, 관객 웹 서버와 그 앞 프록시의 주소나 CIDR을 쉼표로 적는다. 로그인 시도 제한과 방문 유입 제한이 이 주소로 센다([API 설계](../architecture/api.md#운영진-로그인)) |
+| TRUST_PROXY | 루트 .env 또는 API 프로세스 환경 | 미설정 시 API에 직접 연결한 주소를 클라이언트 주소로 본다. 배포에서는 운영진 웹 서버, 관객 웹 서버와 그 앞 프록시의 주소나 CIDR을 쉼표로 적는다. 로그인 시도 제한, 방문 유입 제한, 인증 문자 요청 제한(R65)이 이 주소로 센다([API 설계](../architecture/api.md#운영진-로그인)) |
 | STAGE_API_URL | 두 웹 앱의 .env.local 또는 프로세스 환경 | http://127.0.0.1:8080 |
 | MAILPIT_URL | e2e를 실행하는 셸 | http://127.0.0.1:8025 |
 
@@ -70,7 +73,7 @@ pnpm --filter @stage/api admin:revoke <계정 이메일>
 
 ## e2e
 
-`pnpm e2e`는 빌드한 API, 알림 작업자, 두 웹 앱을 띄우고 Playwright로 390px 화면을 확인한다. 계정 만들기 흐름(UC-01)은 작업자가 Mailpit에 보낸 인증 메일에서 인증 코드를 읽는다.
+`pnpm e2e`는 빌드한 API, 알림 작업자, 두 웹 앱을 띄우고 Playwright로 390px 화면을 확인한다. 계정 만들기 흐름(UC-01)은 작업자가 Mailpit에 보낸 인증 메일에서 인증 코드를 읽고, API가 Mailpit에 보낸 문자 메일에서 인증번호를 읽는다. Playwright 설정이 API에 `SMS_PROVIDER=mail`과 `TRUST_PROXY=127.0.0.1`을 준다.
 
 1. `pnpm build`로 빌드하고 8080, 3000, 3001 포트를 비워 둔다.
 2. 마이그레이션을 적용한 DB의 DATABASE_URL과 Mailpit의 SMTP_URL을 설정한다. Mailpit 화면 주소가 http://127.0.0.1:8025 가 아니면 MAILPIT_URL도 설정한다.

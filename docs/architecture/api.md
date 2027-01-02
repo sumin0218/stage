@@ -60,6 +60,31 @@ sequenceDiagram
 - 학교 메일 인증은 로그인한 계정만 요청하고, 학교 목록에 등록한 메일 도메인이나 그 아래 도메인(예 `mail.khu.ac.kr`)의 주소가 아니면 `NOT_SCHOOL_EMAIL`로 답한다(D56, R61). 인증 토큰은 신청을 넣는 트랜잭션에서 만료시켜 한 번만 쓴다(R5). 만료됐거나 이미 쓴 토큰은 `VERIFICATION_EXPIRED`다. 세션은 살아 있으므로 `UNAUTHENTICATED`로 답하지 않는다.
 - 계정 인증 요청은 계정이 있는 이메일이면 `EMAIL_ALREADY_REGISTERED`로 답해 로그인으로 안내한다(UC-01).
 
+### 휴대전화 인증
+
+휴대전화 번호도 여섯 자리 인증 코드로 확인한다(D49, R56). 문자는 인증 행을 넣은 요청 안에서 바로 보낸다([ADR 0018](../adr/0018-phone-verification.md)).
+
+~~~mermaid
+sequenceDiagram
+  participant W as 운영진 웹 서버
+  participant A as API
+  participant S as 문자 발송(SOLAPI)
+  W->>A: POST /studio/phone-verifications {phone, verificationToken}
+  A->>S: 인증 문자(인증 코드)
+  A-->>W: 202 {verificationId, expiresAt, resendAvailableAt}
+  W->>A: POST /studio/phone-verifications/{verificationId}/confirm {verificationCode}
+  A-->>W: 200 {verificationToken, expiresAt}
+  W->>A: POST /studio/accounts {…, phoneVerificationToken}
+~~~
+
+- 가입 중에는 이메일 인증 토큰을 담아 `POST /studio/phone-verifications`로, 로그인한 계정은 `POST /studio/me/phone-verifications`로 요청한다. 인증 행에는 그 이메일이나 계정의 이메일을 적고, 휴대전화 토큰은 같은 이메일의 계정에만 쓴다. 가입의 이메일 토큰이 없거나 만료됐으면 401 `UNAUTHENTICATED`다.
+- 번호는 숫자만 남겨 `01[016789]`로 시작하는 10–11자리만 받는다. `010-1234-5678`과 `01012345678`은 같은 번호다. 응답과 저장은 숫자만이다.
+- 인증 코드는 3분 동안 다섯 번까지 입력할 수 있고, 인증 토큰은 30분이다. 새 코드를 보내면 그 번호의 확인 전 코드는 모두 만료된다. 확인은 이메일 인증과 같다.
+- 다른 계정이 가진 번호면 문자를 보내지 않고 409 `PHONE_ALREADY_REGISTERED`다(R64). 자기 계정의 번호와 같은 번호도 보내지 않는다. 바꿀 것이 없기 때문이다(400 `VALIDATION_FAILED`, `phone`).
+- 같은 번호로 60초에 한 번·하루 다섯 번, 같은 이메일로 하루 열 번, 같은 접속 주소로 한 시간에 스무 번까지 보낸다. 넘으면 429 `RATE_LIMITED`와 `Retry-After`다(R65). 번호와 이메일은 트랜잭션 단위 advisory lock을 번호, 이메일 순으로 얻은 뒤 센다. 접속 주소는 저장하지 않고 API 프로세스 메모리에서 센다. 운영진 웹 서버는 관객 주소를 `X-Forwarded-For`로 넘긴다.
+- 문자를 보낼 수 없으면 503 `SMS_UNAVAILABLE`이다. 발송 어댑터가 없거나(`SMS_PROVIDER` 미설정), 오늘 보낸 수가 `SMS_DAILY_LIMIT`에 이르렀거나(오전 9시 기준), SOLAPI가 접수하지 않은 경우다. 인증 행은 남지 않아 제한에 세지 않는다. 화면은 번호 없이 가입을 마치게 한다.
+- 받는 번호, 인증 코드, SOLAPI 응답 원문은 로그에 남기지 않는다. 실패는 SOLAPI의 오류 코드만 남긴다(ADR 0014).
+
 ### 운영진 로그인
 
 - 계정은 계정 인증 토큰, 이름, 비밀번호로 만들고 바로 로그인한다(UC-01). 비밀번호는 argon2id 해시로만 저장한다.
@@ -134,7 +159,9 @@ sequenceDiagram
 | --- | --- | --- | --- |
 | `EMAIL_ALREADY_REGISTERED` | 409 | 계정이 있는 이메일로 계정을 만들려 한다(R1) | — |
 | `VERIFICATION_CODE_MISMATCH` | 422 | 인증 코드가 틀렸다 | `remainingAttempts` |
-| `VERIFICATION_EXPIRED` | 410 | 인증 코드가 만료됐거나 시도 횟수를 넘었거나 이미 확인했다(R5). 새 코드를 요청한다 | — |
+| `VERIFICATION_EXPIRED` | 410 | 인증 코드가 만료됐거나 시도 횟수를 넘었거나 이미 확인했다(R5, R56). 새 코드를 요청한다. 휴대전화 토큰이 쓸 수 없으면 `field`가 `phoneVerificationToken`이다 | `field` |
+| `PHONE_ALREADY_REGISTERED` | 409 | 다른 계정이 가진 휴대전화 번호로 인증하거나 저장하려 한다(R64) | — |
+| `SMS_UNAVAILABLE` | 503 | 인증 문자를 보낼 수 없다. 발송 설정이 없거나 하루 발송 한도에 이르렀거나 문자 서비스가 접수하지 않았다([ADR 0018](../adr/0018-phone-verification.md)) | — |
 | `ACCOUNT_NOT_FOUND` | 422 | 계정이 없는 이메일을 구성원으로 추가하려 한다(UC-02) | — |
 | `NOT_CLUB_MEMBER` | 422 | 그 동아리 구성원이 아닌 계정에 공연 역할을 주거나 아티스트 프로필을 연결하려 한다(R4, R41) | — |
 | `TARGET_IS_PRESIDENT` | 409 | 대표를 해제하거나 방출하려 한다. 대표는 넘기기로만 바뀐다(R2) | — |
@@ -148,6 +175,7 @@ sequenceDiagram
 | `ARTIST_LINKED` | 403 | 다른 계정에 연결한 아티스트 프로필의 소개나 공개 동의를 임원진이 바꾸려 한다. 연결된 계정만 바꾼다(R45) | — |
 | `NOT_SCHOOL_EMAIL` | 422 | 학교 목록에 없는 메일 도메인으로 학교 메일 인증을 요청한다(UC-30, R61) | — |
 | `SCHOOL_EMAIL_MISMATCH` | 422 | 동아리 등록 신청의 학교 메일이 고른 캠퍼스의 메일 도메인과 맞지 않는다(R61) | — |
+| `DEPARTMENT_IN_USE` | 409 | 계정이 학교 소속으로 고른 학과를 STAGE 관리자가 빼려 한다(R63) | — |
 | `APPLICATION_PENDING` | 409 | 대기 중인 동아리 등록 신청이 있는 계정이 또 신청한다(R42) | — |
 | `APPLICATION_DECIDED` | 409 | 이미 승인했거나 반려한 신청을 결정하려 한다(R44) | — |
 | `APPLICATION_NOT_REJECTED` | 409 | 승인된 신청을 고쳐 다시 신청하려 한다. 반려된 신청만 다시 낸다(R54) | — |
@@ -313,9 +341,14 @@ sequenceDiagram
 | --- | --- | --- | --- | --- |
 | `POST /studio/email-verifications` | 계정 인증 코드 보내기 | — | UC-01 | 구현됨 |
 | `POST /studio/email-verifications/{verificationId}/confirm` | 계정 인증 코드 확인 | — | UC-01 | 구현됨 |
-| `POST /studio/accounts` | 계정 만들기 | — | UC-01 | 구현됨 |
+| `POST /studio/phone-verifications` | 가입 중 휴대전화 인증 코드 보내기(이메일 인증 토큰) | — | UC-01 | 구현됨 |
+| `POST /studio/phone-verifications/{verificationId}/confirm` | 휴대전화 인증 코드 확인 | — | UC-01, UC-31 | 구현됨 |
+| `POST /studio/accounts` | 계정 만들기와 프로필 설정 | — | UC-01 | 구현됨 |
 | `POST /studio/sessions` | 로그인 | — | UC-01 | 구현됨 |
 | `DELETE /studio/sessions/current` | 로그아웃 | `ACCOUNT` | UC-01 | 구현됨 |
+| `GET /studio/me/profile` | 내 계정 프로필 | `ACCOUNT` | UC-31 | 구현됨 |
+| `PATCH /studio/me/profile` | 계정 프로필 고치기, 보완 | `ACCOUNT` | UC-01, UC-31 | 구현됨 |
+| `POST /studio/me/phone-verifications` | 로그인한 계정의 휴대전화 인증 코드 보내기 | `ACCOUNT` | UC-01, UC-31 | 구현됨 |
 | `PUT /studio/me/photo` | 계정 사진 올리기([이미지](#이미지)) | `ACCOUNT` | UC-31 | 구현됨 |
 | `DELETE /studio/me/photo` | 계정 사진 지우기 | `ACCOUNT` | UC-31 | 구현됨 |
 | `GET /studio/me` | 내 계정, STAGE 관리자 여부, 동아리, 역할이 있는 공연과 임원진인 동아리의 공연. `show` 모듈이 받는다([유스케이스 배정](contexts.md#유스케이스-배정)) | `ACCOUNT` | UC-01 | 구현됨 |
@@ -326,6 +359,12 @@ sequenceDiagram
 | `PUT /studio/shows/{showId}/participants/{accountId}/roles/{role}` | 스태프 역할 주기 | `OFFICER` | UC-05 | 구현됨 |
 | `DELETE /studio/shows/{showId}/participants/{accountId}/roles/{role}` | 스태프 역할 해제 | `OFFICER` | UC-05 | 구현됨 |
 
+- 계정 만들기는 본명, 비밀번호, 생년월일을 꼭 받고 휴대전화 토큰과 학교 소속은 선택이다. 생년월일은 1900-01-01부터 오늘(한국 시각)까지이고 만 14세 미만이면 400 `VALIDATION_FAILED`(`birthDate`)다. 휴대전화 토큰이 없으면 번호 없이 만들고 보완 필요로 둔다. 화면은 문자를 보낼 수 없을 때만 빼고 보낸다([ADR 0018](../adr/0018-phone-verification.md)).
+- 휴대전화 토큰은 계정 만들기나 프로필 저장의 트랜잭션에서 만료시켜 한 번만 쓴다(R56). 만료됐거나, 이미 썼거나, 다른 이메일로 받은 토큰은 410 `VERIFICATION_EXPIRED`(`phoneVerificationToken`)다. 그 사이 다른 계정이 번호를 저장했으면 409 `PHONE_ALREADY_REGISTERED`다(R64).
+- 학교 소속은 `campusId`, `department`, `admissionYear`를 함께 보낸다(R51). 학과는 그 캠퍼스의 학과 목록에 있는 이름이어야 하고, 없는 캠퍼스나 학과는 422 `REFERENCE_NOT_FOUND`(`school.campusId`, `school.department`)다. 학번은 1900부터 올해(한국 시각) 다음 해까지다. 프로필 고치기에서 `school: null`은 학교 소속을 지운다.
+- 프로필 고치기는 보낸 항목만 바꾼다. 휴대전화 번호와 생년월일은 지울 수 없고, 번호는 새 휴대전화 토큰으로만 바꾼다(D49). 사진은 `PUT`·`DELETE /studio/me/photo`로 바꾼다.
+- 계정 프로필의 `needsProfileSetup`은 휴대전화 번호나 생년월일이 없으면 참이다. `GET /studio/me`에도 같은 값이 있다. STUDIO는 로그인한 뒤 참이면 프로필 설정으로 보낸다. 예매와 초대 링크 사용의 확인은 #35에서 더한다.
+- 휴대전화 번호와 생년월일은 `GET`·`PATCH /studio/me/profile`의 본인 응답에만 있다(R51). 학교 소속의 `schoolName`, `campusName`, `name`은 캠퍼스 찾기와 같은 값이다.
 - `GET /studio/me`의 동아리는 이름 순이다. 임원진인 동아리의 공연은 모두 담고 `roles`에 `STAFF`가 있다(D48, R55). 공연은 끝나지 않은 공연을 일시가 가까운 순으로 먼저, 일시를 정하지 않은 공연을 그다음에, 끝난 공연을 최근 순으로 담는다. 한 공연의 공연 역할은 `LEAD`, `STAFF`, `ARTIST` 순이다. 연결된 아티스트 프로필이 그 공연의 라인업에 있으면 `ARTIST`가 붙는다(정할 것 18).
 - 공연 참여자 경로는 `auth`가 받는다. 공연 대표 행의 동아리로 공연을 연 동아리를 찾으므로 `show`를 부르지 않는다. 공연 대표 행이 없는 공연 ID는 404다(R3).
 - 공연 참여자 목록은 공연 대표를 먼저, 그다음 본명 순으로 담는다. 저장하는 공연 역할은 `LEAD`와 `STAFF`이고 경로의 `role`은 `STAFF`만 받는다. `ARTIST`를 보내면 400 `VALIDATION_FAILED`다. 아티스트 역할은 공연 아티스트 배정에서 계산한다(정할 것 18). 전에 저장된 `ARTIST` 행은 마이그레이션 0019가 연결된 프로필을 라인업에 넣은 뒤 지웠다. 공연 대표는 해제하지 않고 `PUT …/lead`로만 바꾼다(R3). 이전 공연 대표는 공연 대표 역할만 잃는다.
@@ -390,8 +429,10 @@ sequenceDiagram
 
 | 메서드와 경로 | 하는 일 | 역할 | UC | 상태 |
 | --- | --- | --- | --- | --- |
-| `GET /studio/campuses` | 학교 메일 도메인에 맞는 캠퍼스, 이름으로 캠퍼스 찾기 | `ACCOUNT` | UC-30, UC-01, UC-31 | 구현됨 |
-| `GET /studio/campuses/{campusId}/departments` | 캠퍼스의 학과 목록 | `ACCOUNT` | UC-01, UC-31 | 구현됨 |
+| `GET /studio/campuses` | 학교 메일 도메인에 맞는 캠퍼스, 이름으로 캠퍼스 찾기 | — | UC-30, UC-01, UC-31 | 구현됨 |
+| `GET /studio/campuses/{campusId}/departments` | 캠퍼스의 학과 목록 | — | UC-01, UC-31 | 구현됨 |
+
+- 두 경로는 로그인 없이 읽는다. 가입의 프로필 설정이 세션 전에 쓰고, 공공 데이터라 개인정보가 없다([ADR 0018](../adr/0018-phone-verification.md)).
 
 - 캠퍼스 찾기는 `emailDomain`과 `query` 가운데 하나만 받는다. 둘 다 보내거나 둘 다 빼면 400 `VALIDATION_FAILED`다.
 - `emailDomain`은 메일 주소 전체가 아니라 @ 뒤만 받는다. 등록한 도메인과 그 아래 도메인이 맞고, 한 캠퍼스로 좁힌 도메인은 그 캠퍼스만 준다(R61). 맞는 학교가 없으면 빈 목록이다. 인증 코드 보내기도 같은 규칙으로 `NOT_SCHOOL_EMAIL`을 정하므로, 인증을 마친 메일이면 한 개 이상 나온다.
@@ -432,7 +473,7 @@ sequenceDiagram
 - 학교와 캠퍼스는 지우지 않는다. 동아리와 신청이 가리키기 때문이다. 메일 도메인을 빼도 이미 낸 신청과 동아리는 그대로다.
 - 학교 목록은 이름 순이고 `q`는 학교 이름에 들어간 글자로 찾는다. 학교는 400개쯤이라 나누지 않는다.
 - 학과는 마이그레이션 0021에 공공 데이터(전국대학별학과정보표준데이터, 2025년 조사)로 넣었다([ADR 0017](../adr/0017-department-list.md)). 학교 상세의 캠퍼스마다 `departmentCount`가 있다. 학과 이름은 캠퍼스 안에서 하나이고, 더하거나 고칠 때 이어진 공백은 하나로 줄이고 앞뒤 공백은 지운다. 같은 캠퍼스에 같은 이름이 있으면 409 `ALREADY_EXISTS`(`name`), 없는 캠퍼스나 학과는 404다(R63). 경로의 학과 이름은 인코딩해 보낸다. `/`가 든 이름(예 `토목/환경공학부`)은 `%2F`로 적는다.
-- 학과를 빼도 학과 목록에서만 사라진다. 계정이 고른 학과를 빼는 것과 이름을 고칠 때 계정을 따라 바꾸는 것은 학교 소속의 외래 키가 맡는다(#155).
+- 계정이 학교 소속으로 고른 학과는 빼지 못하고 409 `DEPARTMENT_IN_USE`다. 이름을 고치면 그 계정들의 학과도 함께 바뀐다(R63, 외래 키 ON UPDATE CASCADE).
 - 동아리 상세의 `applicationSchoolName`과 `applicationEmailDomain`은 승인한 신청에 적힌 학교 이름과 학교 메일의 @ 뒤다. 학교 목록 전에 만든 동아리를 이을 때 관리자가 비교한다(S184). 학교 메일 주소 전체는 주지 않는다.
 - STAGE 관리자 지정과 해제는 API가 아니라 서버 명령(`admin:grant`, `admin:revoke`)으로 한다([로컬 실행과 점검](../operations/README.md)).
 
@@ -517,7 +558,6 @@ sequenceDiagram
 
 | 이슈 | 계약 | 정하지 않은 것 |
 | --- | --- | --- |
-| #155 계정 프로필 | 가입 프로필 설정, `GET`·`PATCH /studio/me/profile`(사진, 본명, 휴대전화 번호, 생년월일, 학교 소속. 캠퍼스는 #123의 학교 목록에서 찾아 고르고, 학과는 그 캠퍼스의 학과 목록에서 이름으로 고른다. 학과 목록과 고르는 경로는 #155의 첫 PR에서 넣었다), `Me`의 보완 필요 여부. 생년월일은 필수이고 만 14세 미만은 거부한다. 휴대전화 번호는 필수이고 휴대전화 인증(문자 여섯 자리, 3분, 다섯 번)을 마친 번호만 저장한다(D49). 인증 코드 보내기와 확인 경로. 인증 코드는 서버가 만들고 확인하며 문자는 SOLAPI로 보낸다([ADR 0014](../adr/0014-sms-provider.md)) | 같은 번호로 여러 계정을 만들 수 있는지, 인증 코드 보내기 횟수 제한, SOLAPI 하루 발송 한도를 넘었을 때의 안내 |
 | #156 구성원 목록 | `GET /studio/clubs/{clubId}/members`의 사진 주소, 동아리 내부 소속(학교, 학과, 학번), 열 명씩 나누기, 이름 검색, 역할 필터. 아티스트 목록 `account`의 소속(나누기와 검색은 화면에서 한다). 순서(나, 대표, 임원진, 부원)는 #185에서 넣었다 | — |
 | #141 STUDIO 알림 | 요청할 때 계산하는 알림 경로. 오늘 예매 수 변화와 쓰지 않은 초대 링크 수(D54). 저장과 읽음 표시가 없다(정할 것 14) | — |
 | #136 회원 탈퇴 | 탈퇴 경로(탈퇴 사유 항목, 선택 자유 입력, 비밀번호 확인). 바로 탈퇴하고 개인정보를 지우며, 입장 전 티켓 취소, 입장 기록과 예매 명단 익명화, 아티스트 연결 끊기를 한 트랜잭션에서 한다(정할 것 2) | — |
