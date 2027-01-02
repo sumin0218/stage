@@ -17,9 +17,9 @@ import {
   uniqueSchoolEmail,
 } from "./helpers";
 
-// UC-30 end to end in the confirmed mockup (S092–S097, S113): an account applies with a school email, a
-// STAGE admin approves it on /admin and the applicant runs the club as its president; a rejection shows
-// its reason and the applicant fixes it and files it again (R54). Needs a migrated database, the built
+// UC-30 end to end in the confirmed mockup (S092–S097, S113, S208, S179–S181): an account applies with a
+// school email, a STAGE admin approves it from the ADMIN home and the applicant runs the club as its
+// president; a rejection shows its reason and the applicant fixes it and files it again (R54). Needs a migrated database, the built
 // API and Mailpit (docs/operations/README.md, e2e).
 
 const hex = () => randomBytes(4).toString("hex");
@@ -40,6 +40,7 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   // D14: only a STAGE admin sees the way to /admin, and anyone else finds no such page.
   await expect(page.getByRole("link", { name: "STAGE 관리 열기" })).toHaveCount(0);
   expect((await page.goto(`${studio}/admin`))?.status()).toBe(404);
+  expect((await page.goto(`${studio}/admin/club-applications`))?.status()).toBe(404);
   await page.goto(studio);
   await page.getByRole("link", { name: "동아리 등록 신청" }).click();
 
@@ -93,24 +94,34 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   await expect(page.getByLabel("학교 메일")).toHaveCount(0);
   await noSideScroll(page);
 
-  // Step 3: the admin opens it from the pending list and checks the school email and the link.
+  // Step 3: the admin opens it from the ADMIN home (S208) and the pending list (S179), then checks the
+  // school email and the links on the review (S180).
   const adminContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const adminPage = await adminContext.newPage();
   await logIn(adminPage, admin.account);
   await adminPage.getByRole("link", { name: "STAGE 관리 열기" }).click();
-  await expect(adminPage.getByRole("heading", { name: "STAGE 관리" })).toBeVisible();
-  await adminPage.getByRole("link", { name }).click();
-  // The list card has the same heading, so wait for the application page itself.
+  await expect(adminPage.getByRole("heading", { name: "관리자 홈", level: 1 })).toBeVisible();
+  await expect(adminPage.getByRole("heading", { name: "STAGE ADMIN", level: 2 })).toBeVisible();
+  await noSideScroll(adminPage);
+  await adminPage.getByRole("link", { name: /^동아리 등록 신청/ }).click();
+  await expect(adminPage.getByRole("heading", { name: "동아리 등록 신청", level: 2 })).toBeVisible();
+  await expect(adminPage.getByRole("link", { name: /^대기 \d+$/ })).toHaveAttribute("aria-current", "page");
+  const pending = adminPage.locator(".a-applications");
+  await expect(pending.getByRole("link", { name })).toContainText(`스테이지대학교 · ${applicant.name}`);
+  await noSideScroll(adminPage);
+  await pending.getByRole("link", { name }).click();
   await expect(adminPage).toHaveURL(/\/admin\/club-applications\/[0-9a-f-]+$/);
-  await expect(adminPage.getByRole("heading", { name, level: 1 })).toBeVisible();
-  const facts = adminPage.locator("dl.facts");
+  await expect(adminPage.getByRole("heading", { name: "등록 신청 검토", level: 1 })).toBeVisible();
+  await expect(adminPage.getByRole("heading", { name, level: 2 })).toBeVisible();
+  await expect(adminPage.locator(".a-pill")).toHaveText("대기");
+  await expect(adminPage.locator(".a-sub").first()).toHaveText(`${applicant.name} · ${applicant.email}`);
+  const facts = adminPage.locator("dl.a-kvs");
   await expect(facts).toContainText(schoolEmail);
   await expect(facts).toContainText(slug);
   // 정할 것 26: the genre stays once approved, so the admin sees it with the rest.
   await expect(facts).toContainText("밴드");
   await expect(facts).toContainText("회장, 2027년 1학기");
-  await expect(facts).toContainText(applicant.email);
-  // Guard against unreadable text (#91), including a light box reappearing behind white text.
+  // Guard against unreadable text (#91), including a light box reappearing behind the text.
   const colors = await facts.locator("dd").first().evaluate((value) => {
     let surface: Element = value;
     while (surface.parentElement && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") {
@@ -118,26 +129,29 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
     }
     return [getComputedStyle(value).color, getComputedStyle(surface).backgroundColor];
   });
-  expect(colors).toEqual(["rgb(255, 255, 255)", "rgb(18, 18, 20)"]);
-  const link = adminPage.getByRole("link", { name: "https://instagram.com/stage_e2e" });
+  expect(colors).toEqual(["rgb(251, 246, 239)", "rgb(21, 18, 12)"]);
+  const link = adminPage.getByRole("link", { name: "instagram.com/stage_e2e" });
+  await expect(link).toHaveAttribute("href", "https://instagram.com/stage_e2e");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   await noSideScroll(adminPage);
 
-  // Step 4: approving asks once more, then makes the club with the applicant as its president.
-  await adminPage.getByRole("button", { name: "승인", exact: true }).click();
-  await expect(adminPage.getByText("신청한 계정이 대표가 되고, 승인은 되돌릴 수 없어요.", { exact: false })).toBeVisible();
-  await expect(adminPage.getByRole("button", { name: "승인하기" })).toBeFocused();
-  await adminPage.getByRole("button", { name: "승인하기" }).click();
-  await expect(adminPage.getByText("결정한 관리자")).toBeVisible();
-  await expect(adminPage.getByRole("button", { name: "승인", exact: true })).toHaveCount(0);
-  await expect(adminPage.locator("dl.facts").last()).toContainText(admin.account.name);
+  // Step 4: the review says what approving does, and 승인 확정 makes the club with the applicant as its
+  // president at once.
+  await expect(adminPage.getByText(`${applicant.name}님이 대표가 됩니다. 승인 후에는 되돌릴 수 없습니다.`, { exact: false })).toBeVisible();
+  await adminPage.getByRole("button", { name: "승인 확정" }).click();
+  await expect(adminPage.getByRole("status")).toContainText(`${applicant.name}님이 대표가 됐고, 결과 메일을 보냅니다.`);
+  await expect(adminPage.locator(".a-pill")).toHaveText("승인");
+  await expect(adminPage.getByRole("button", { name: "승인 확정" })).toHaveCount(0);
+  await expect(adminPage.locator("dl.a-kvs").last()).toContainText(admin.account.name);
   await adminPage.getByRole("link", { name: "신청 목록으로" }).click();
-  await expect(adminPage.getByRole("link", { name })).toHaveCount(0);
+  await expect(adminPage.locator(".a-applications").getByRole("link", { name })).toHaveCount(0);
+  await adminPage.getByRole("link", { name: /^승인 \d+$/ }).click();
+  await expect(adminPage.locator(".a-applications").getByRole("link", { name })).toBeVisible();
 
   // D56: the club takes the application's campus, so the admin finds it linked already (S184).
-  const club = adminPage.locator("li.member").filter({ has: adminPage.getByText(name, { exact: true }) });
-  await expect(club).toContainText(`대표 ${applicant.name} · 학교 스테이지대학교`);
-  await club.getByRole("link", { name: "학교 바꾸기" }).click();
+  const club = adminPage.getByRole("region", { name: /등록된 동아리/ }).getByRole("link", { name });
+  await expect(club).toContainText(`대표 ${applicant.name} · /${slug}`);
+  await club.click();
   await expect(adminPage.getByRole("heading", { name: "학교와 동아리 연결", level: 2 })).toBeVisible();
   await expect(adminPage.getByRole("combobox", { name: "학교", exact: true })).toHaveValue(campusId);
   await noSideScroll(adminPage);
@@ -167,10 +181,19 @@ test("UC-30: a rejection shows its reason, and the applicant fixes the links and
   const adminPage = await adminContext.newPage();
   await logIn(adminPage, admin.account);
   await adminPage.goto(`${studio}/admin/club-applications/${applicationId}`);
-  await adminPage.getByRole("button", { name: "반려", exact: true }).click();
-  await adminPage.getByLabel("반려 이유").fill("공식 계정에서 회장 직책을 확인할 수 없어요.");
-  await adminPage.getByRole("button", { name: "반려하기" }).click();
-  await expect(adminPage.locator("dl.facts").last()).toContainText("공식 계정에서 회장 직책을 확인할 수 없어요.");
+  await adminPage.getByRole("link", { name: "반려하기" }).click();
+  await expect(adminPage.getByRole("heading", { name: "동아리 반려", level: 1 })).toBeVisible();
+  await expect(adminPage.getByRole("heading", { name: "반려 사유", level: 2 })).toBeVisible();
+  await expect(adminPage.getByText(`${name} · ${applicant.name}`)).toBeVisible();
+  await noSideScroll(adminPage);
+  await adminPage.getByLabel("신청자에게 보낼 내용").fill("공식 계정에서 회장 직책을 확인할 수 없어요.");
+  await adminPage.getByRole("button", { name: "반려 확정" }).click();
+  await expect(adminPage.getByRole("status")).toHaveText("반려했습니다. 신청자에게 사유를 담은 결과 메일을 보냅니다.");
+  await expect(adminPage.locator(".a-pill")).toHaveText("반려");
+  await expect(adminPage.locator("dl.a-kvs").last()).toContainText("공식 계정에서 회장 직책을 확인할 수 없어요.");
+  // A decided application has no way to reject it again.
+  await adminPage.goto(`${studio}/admin/club-applications/${applicationId}/reject`);
+  await expect(adminPage).toHaveURL(new RegExp(`/admin/club-applications/${applicationId}$`));
   await adminContext.close();
 
   await expectMail(applicant.email, "[STAGE] 동아리 등록 신청이 반려되었습니다");
@@ -215,4 +238,18 @@ test("UC-30: a rejection shows its reason, and the applicant fixes the links and
     presidentPostLink: "https://instagram.com/p/stage-e2e-president",
   });
   expect(rejected).toMatchObject({ applicationId, status: "REJECTED", rejectReason: "공식 계정에서 회장 직책을 확인할 수 없어요." });
+
+  // S180: the admin reviews the new application with the president's post, and opens the rejected one
+  // it came from.
+  const reviewContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const reviewPage = await reviewContext.newPage();
+  await logIn(reviewPage, admin.account);
+  await reviewPage.goto(`${studio}/admin/club-applications/${again.applicationId}`);
+  await expect(reviewPage.locator(".a-pill")).toHaveText("대기");
+  const post = reviewPage.getByRole("link", { name: "instagram.com/p/stage-e2e-president" });
+  await expect(post).toHaveAttribute("href", "https://instagram.com/p/stage-e2e-president");
+  await reviewPage.getByRole("link", { name: "반려된 신청 보기" }).click();
+  await expect(reviewPage).toHaveURL(new RegExp(`/admin/club-applications/${applicationId}$`));
+  await expect(reviewPage.locator(".a-pill")).toHaveText("반려");
+  await reviewContext.close();
 });

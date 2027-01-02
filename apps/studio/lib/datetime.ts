@@ -96,3 +96,21 @@ export function daysUntil(instant: string, now = Date.now()): number {
   const day = (time: number) => Math.floor((time + seoulOffsetMs) / 86_400_000);
   return day(Date.parse(instant)) - day(now);
 }
+
+const stampParts = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+// When something was filed or decided, in Korea time, as in STAGE ADMIN: 2026.12.29 01:32, or 12.29 01:32
+// in a list (S179, S180).
+export function stamp(instant: string, { year = true } = {}): string {
+  const part = Object.fromEntries(stampParts.formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
+  const rest = `${part.month}.${part.day} ${part.hour}:${part.minute}`;
+  return year ? `${part.year}.${rest}` : rest;
+}
