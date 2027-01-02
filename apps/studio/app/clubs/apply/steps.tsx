@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { clubGenreNames, clubGenres } from "@stage/ui";
 import { useActionState, useId, type InputHTMLAttributes } from "react";
-import type { MyClubApplication } from "../../../lib/api";
+import type { Campus, MyClubApplication } from "../../../lib/api";
 import type { FormState } from "../../../lib/messages";
 import { AccountIntro, AccountSteps } from "../../account-frame";
 import { CodeCells, Labeled, Notice, Submit } from "../../ui/form";
@@ -71,7 +71,7 @@ export function SchoolEmailStep({ expired }: { expired?: boolean }) {
         <Notice state={shown} />
         <Field
           label="학교 메일" name="email" type="email" autoComplete="email" required maxLength={254}
-          placeholder="name@school.ac.kr" hint=".ac.kr 주소만 사용할 수 있습니다."
+          placeholder="name@school.ac.kr" hint="학교 목록에 있는 학교의 메일만 사용할 수 있습니다."
           defaultValue={state.values?.email} error={state.fields?.email}
         />
         <Submit pending={pending} idle="인증 코드 받기" busy="보내는 중" />
@@ -120,10 +120,33 @@ export function SchoolCodeStep({ email }: { email: string }) {
   );
 }
 
+// The school, chosen from the campuses the verified email fits (D56, R61). With one it is chosen
+// already; with none the email's school left the list, and another email is the way on.
+function CampusSelect({ campuses, value, error }: { campuses: Campus[]; value?: string; error?: string }) {
+  const chosen = value ?? (campuses.length === 1 ? campuses[0]!.campusId : "");
+  return (
+    <Labeled
+      label="학교" error={error}
+      hint={campuses.length === 0 ? "이 메일의 학교를 학교 목록에서 찾지 못했습니다. 학교 메일을 바꿔 주세요." : undefined}
+    >
+      {(described) => (
+        <select
+          key={chosen} className="s-input" name="campusId" required defaultValue={chosen} disabled={campuses.length === 0}
+          aria-invalid={error ? true : undefined} aria-describedby={described}
+        >
+          <option value="" disabled>캠퍼스를 골라 주세요</option>
+          {campuses.map((campus) => <option key={campus.campusId} value={campus.campusId}>{campus.name}</option>)}
+        </select>
+      )}
+    </Labeled>
+  );
+}
+
 // S094. The two halves of the mockup are one column with a line between them on the PC. The genre
-// (D34) starts at 힙합 as the mockup's does, and the club keeps it once approved (정할 것 26). 학교 메일
-// 수정 submits a form outside this one, since forms do not nest.
-export function ApplicationStep({ email }: { email: string }) {
+// (D34) starts at 힙합 as the mockup's does, and the club keeps it once approved (정할 것 26). The school
+// is a campus of the school list (D56). 학교 메일 수정 submits a form outside this one, since forms do
+// not nest.
+export function ApplicationStep({ email, campuses }: { email: string; campuses: Campus[] }) {
   const [state, action, pending] = useActionState(submitApplication, empty);
   const restart = useId();
   return (
@@ -162,10 +185,7 @@ export function ApplicationStep({ email }: { email: string }) {
           />
         </div>
         <div>
-          <Field
-            label="학교 이름" name="schoolName" required maxLength={50}
-            defaultValue={state.values?.schoolName} error={state.fields?.schoolName}
-          />
+          <CampusSelect campuses={campuses} value={state.values?.campusId} error={state.fields?.campusId} />
           <Field
             label="홈페이지 주소" name="homepageUrl" type="url" inputMode="url" required maxLength={500}
             autoCapitalize="none" spellCheck={false} placeholder="https://"
@@ -185,7 +205,7 @@ export function ApplicationStep({ email }: { email: string }) {
           />
           <small className="s-field-privacy">학교 메일과 신청 메모는 신청자와 관리자만 볼 수 있습니다.</small>
           <Notice state={state} />
-          <Submit pending={pending} idle="등록 신청" busy="신청하는 중" />
+          <Submit pending={pending} idle="등록 신청" busy="신청하는 중" disabled={campuses.length === 0} />
           <p className="s-link-line">
             <button type="submit" form={restart} className="s-link">학교 메일 수정</button>
           </p>
@@ -198,8 +218,9 @@ export function ApplicationStep({ email }: { email: string }) {
 
 // S096. The rejected application with its reason, and the links to fix. Everything else, and the
 // verified school email, carries over (R54, 정할 것 10). 다른 내용으로 새로 신청 is not in the mockup: it is
-// the way to change the name or the address, which this form does not hold.
-export function ReapplyForm({ application }: { application: MyClubApplication }) {
+// the way to change the name or the address, which this form does not hold. An application filed before
+// the school list has no campus, so it picks one here (D56).
+export function ReapplyForm({ application, campuses }: { application: MyClubApplication; campuses: Campus[] }) {
   const [state, action, pending] = useActionState(reapplyApplication.bind(null, application.applicationId), empty);
   return (
     <form action={action} className="s-pair s-pair-fix" aria-label="반려된 신청 고치기">
@@ -212,6 +233,7 @@ export function ReapplyForm({ application }: { application: MyClubApplication })
         <p className="s-attention-box"><span className="sr-only">반려 이유: </span>{application.rejectReason}</p>
       </div>
       <div>
+        {!application.campus && <CampusSelect campuses={campuses} value={state.values?.campusId} error={state.fields?.campusId} />}
         <Field
           label="홈페이지 주소" name="homepageUrl" type="url" inputMode="url" required maxLength={500}
           autoCapitalize="none" spellCheck={false} placeholder="https://"

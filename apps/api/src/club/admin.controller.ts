@@ -1,7 +1,8 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentAccount, type SignedInAccount } from '../common/current-account.js';
 import { ZodPipe } from '../common/validation.js';
+import { campusResponse } from '../school/school.facade.js';
 import { ClubApplicationService, type AdminClubApplication } from './club-application.service.js';
 import { ClubService, type AdminClub } from './club.service.js';
 import { StageAdminGuard } from './stage-admin.guard.js';
@@ -9,9 +10,10 @@ import { myApplicationResponse } from './studio.controller.js';
 
 const listQuery = z.object({ status: z.enum(['PENDING', 'APPROVED', 'REJECTED']).default('PENDING') });
 const rejectRequest = z.object({ reason: z.string().trim().min(1).max(500) });
+const clubCampusRequest = z.object({ campusId: z.uuid() });
 const uuid = new ZodPipe(z.uuid());
 
-// The admin API (UC-30). x-stage-roles is STAGE_ADMIN on every route; StageAdminGuard checks it
+// The admin API (UC-30, UC-41). x-stage-roles is STAGE_ADMIN on every route; StageAdminGuard checks it
 // before validation of the target and before any lookup.
 @Controller('admin')
 @UseGuards(StageAdminGuard)
@@ -54,6 +56,20 @@ export class ClubAdminController {
   async listAdminClubs() {
     return (await this.clubs.listForAdmin()).map(adminClubResponse);
   }
+
+  @Get('clubs/:clubId')
+  async getAdminClub(@Param('clubId', uuid) clubId: string) {
+    return adminClubResponse(await this.clubs.getForAdmin(clubId));
+  }
+
+  // UC-41, S184: links a club made before the school list, or moves a club to another campus.
+  @Put('clubs/:clubId/campus')
+  async linkClubCampus(
+    @Param('clubId', uuid) clubId: string,
+    @Body(new ZodPipe(clubCampusRequest)) body: z.output<typeof clubCampusRequest>,
+  ) {
+    return adminClubResponse(await this.clubs.linkCampus(clubId, body.campusId));
+  }
 }
 
 function adminApplicationResponse(application: AdminClubApplication) {
@@ -61,6 +77,17 @@ function adminApplicationResponse(application: AdminClubApplication) {
 }
 
 function adminClubResponse(club: AdminClub) {
-  const { clubId, slug, name, genre, createdAt, memberCount, president } = club;
-  return { clubId, slug, name, genre, createdAt: createdAt.toISOString(), memberCount, president };
+  const { clubId, slug, name, genre, campus, applicationSchoolName, applicationEmailDomain, createdAt, memberCount, president } = club;
+  return {
+    clubId,
+    slug,
+    name,
+    genre,
+    campus: campus && campusResponse(campus),
+    applicationSchoolName,
+    applicationEmailDomain,
+    createdAt: createdAt.toISOString(),
+    memberCount,
+    president,
+  };
 }

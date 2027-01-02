@@ -2,10 +2,19 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AuthFacade, type ClubLeadership, type ClubMember, type ClubRole, type JoinLink } from '../auth/auth.facade.js';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
+import { SchoolFacade, type Campus } from '../school/school.facade.js';
+import { ClubApplicationRepository } from './club-application.repository.js';
 import { ClubRepository, type ClubRow } from './club.repository.js';
 import { compareClubs } from './domain/club-application.js';
 
-export type AdminClub = ClubRow & Omit<ClubLeadership, 'clubId'>;
+// AdminClub in openapi.yaml. The application's school name and mail domain help a STAGE admin link a
+// club made before the school list (UC-41, S184); the whole school email stays out.
+export type AdminClub = ClubRow &
+  Omit<ClubLeadership, 'clubId'> & {
+    campus: Campus | null;
+    applicationSchoolName: string | null;
+    applicationEmailDomain: string | null;
+  };
 
 // UC-02: clubs and their members. club takes the requests and opens the transaction; members and
 // club roles belong to auth, so those steps go through the auth facade
@@ -19,21 +28,53 @@ export class ClubService {
     @Inject(TransactionService) private readonly transactions: TransactionService,
     @Inject(ClubRepository) private readonly clubs: ClubRepository,
     @Inject(AuthFacade) private readonly auth: AuthFacade,
+    @Inject(ClubApplicationRepository) private readonly applications: ClubApplicationRepository,
+    @Inject(SchoolFacade) private readonly schools: SchoolFacade,
   ) {}
 
-  // GET /admin/clubs: every club with its member count and president, by name. Members and shows
-  // stay out: a STAGE admin holds no right inside a club (D14).
+  // GET /admin/clubs: every club with its member count, president and campus, by name. Members and
+  // shows stay out: a STAGE admin holds no right inside a club (D14).
   listForAdmin(): Promise<AdminClub[]> {
+    return this.transactions.run(async () => (await this.forAdmin(await this.clubs.all())).sort(compareClubs));
+  }
+
+  getForAdmin(clubId: string): Promise<AdminClub> {
     return this.transactions.run(async () => {
-      const clubs = await this.clubs.all();
-      const leadership = new Map((await this.auth.leadershipOf(clubs.map((club) => club.clubId))).map((row) => [row.clubId, row]));
-      return clubs
-        .map((club) => ({
-          ...club,
-          memberCount: leadership.get(club.clubId)?.memberCount ?? 0,
-          president: leadership.get(club.clubId)?.president ?? null,
-        }))
-        .sort(compareClubs);
+      const [club] = await this.forAdmin([await this.existing(clubId)]);
+      return club!;
+    });
+  }
+
+  // UC-41: a STAGE admin links a club to a campus, or moves it to another (D56). Campuses are never
+  // deleted, so the one read here stays.
+  linkCampus(clubId: string, campusId: string): Promise<AdminClub> {
+    return this.transactions.run(async () => {
+      await this.existing(clubId);
+      if ((await this.schools.campuses([campusId])).length === 0) {
+        throw new AppError('REFERENCE_NOT_FOUND', { field: 'campusId' });
+      }
+      const [club] = await this.forAdmin([(await this.clubs.setCampus(clubId, campusId))!]);
+      return club!;
+    });
+  }
+
+  private async forAdmin(clubs: ClubRow[]): Promise<AdminClub[]> {
+    const clubIds = clubs.map((club) => club.clubId);
+    const leadership = new Map((await this.auth.leadershipOf(clubIds)).map((row) => [row.clubId, row]));
+    const campuses = new Map(
+      (await this.schools.campuses(clubs.flatMap((club) => (club.campusId ? [club.campusId] : [])))).map((campus) => [campus.campusId, campus]),
+    );
+    const applications = new Map((await this.applications.approvedOfClubs(clubIds)).map((row) => [row.clubId, row]));
+    return clubs.map((club) => {
+      const application = applications.get(club.clubId);
+      return {
+        ...club,
+        memberCount: leadership.get(club.clubId)?.memberCount ?? 0,
+        president: leadership.get(club.clubId)?.president ?? null,
+        campus: (club.campusId && campuses.get(club.campusId)) || null,
+        applicationSchoolName: application?.schoolName ?? null,
+        applicationEmailDomain: application ? application.schoolEmail.slice(application.schoolEmail.lastIndexOf('@') + 1) : null,
+      };
     });
   }
 

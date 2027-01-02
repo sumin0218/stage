@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
 import { artists, clubs } from './club.schema.js';
 import type { ClubGenre } from './domain/club-application.js';
@@ -39,6 +39,8 @@ export interface ClubRow extends ClubSummary {
   // D51. A club approved before migration 0014 may lack one.
   homepageUrl: string | null;
   instagramUrl: string | null;
+  // D56. Clubs made before migration 0020 have none until a STAGE admin links them.
+  campusId: string | null;
   createdAt: Date;
 }
 
@@ -50,6 +52,7 @@ const columns = {
   description: clubs.description,
   homepageUrl: clubs.homepageUrl,
   instagramUrl: clubs.instagramUrl,
+  campusId: clubs.campusId,
   createdAt: clubs.createdAt,
 };
 
@@ -162,6 +165,7 @@ export class ClubRepository {
     description: string | null;
     homepageUrl: string | null;
     instagramUrl: string | null;
+    campusId: string | null;
   }): Promise<ClubRow | undefined> {
     const [row] = await this.transactions
       .executor()
@@ -170,5 +174,23 @@ export class ClubRepository {
       .onConflictDoNothing({ target: clubs.slug })
       .returning(columns);
     return row;
+  }
+
+  // UC-41: a STAGE admin links the club to a campus. The caller has checked that the campus exists.
+  async setCampus(clubId: string, campusId: string): Promise<ClubRow | undefined> {
+    const [row] = await this.transactions.executor().update(clubs).set({ campusId }).where(eq(clubs.id, clubId)).returning(columns);
+    return row;
+  }
+
+  // How many clubs each campus has, for the school list (S183). Campuses without clubs are left out.
+  async countsByCampus(campusIds: readonly string[]): Promise<Map<string, number>> {
+    if (campusIds.length === 0) return new Map();
+    const rows = await this.transactions
+      .executor()
+      .select({ campusId: clubs.campusId, clubs: count() })
+      .from(clubs)
+      .where(and(isNotNull(clubs.campusId), inArray(clubs.campusId, [...campusIds])))
+      .groupBy(clubs.campusId);
+    return new Map(rows.map((row) => [row.campusId!, row.clubs]));
   }
 }

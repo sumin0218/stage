@@ -1,4 +1,4 @@
-// UC-02, UC-03 and UC-30 without a database: who may change members, the president and officer rules, member order, artist profile rules, value formats, school emails and application decisions.
+// UC-02, UC-03 and UC-30 without a database: who may change members, the president and officer rules, member order, artist profile rules, value formats and application decisions. School emails are in test/school.test.ts.
 // test/db/club.test.ts, test/db/artist.test.ts and test/db/club-application.test.ts cover the routes against PostgreSQL, races included.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -13,7 +13,6 @@ import {
   setRoleRefusal,
   type ClubRoleName,
 } from '../src/auth/domain/club-roles.js';
-import { isSchoolEmail } from '../src/auth/domain/school-email.js';
 import { needsSession } from '../src/auth/session.guard.js';
 import { compareArtists, guestFieldsAfter, ownerFieldsIn, ownerFieldsRefusal } from '../src/club/domain/artist.js';
 import { compareClubs, decisionRefusal, isInstagramProfile, reapplyRefusal } from '../src/club/domain/club-application.js';
@@ -106,15 +105,6 @@ test('slugs are lowercase words joined by single hyphens, at most 60 characters'
 test('emails are trimmed and lowercased', () => {
   assert.equal(emailField.parse('  Staff@Example.COM '), 'staff@example.com');
   assert.ok(!emailField.safeParse('not-an-email').success);
-});
-
-test('UC-30: school emails end in .ac.kr with a school name before it', () => {
-  for (const email of ['student@khu.ac.kr', 'a.b-c@mail.snu.ac.kr', 'x@stage-test.ac.kr']) {
-    assert.equal(isSchoolEmail(email), true, email);
-  }
-  for (const email of ['student@gmail.com', 'student@ac.kr', 'student@khu.ac.kr.example.com', 'student@khu.ac.krx', '@khu.ac.kr']) {
-    assert.equal(isSchoolEmail(email), false, email);
-  }
 });
 
 test('R44: only a pending application is decided', () => {

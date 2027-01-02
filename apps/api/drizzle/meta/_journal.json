@@ -141,6 +141,13 @@
       "when": 1798832831782,
       "tag": "0019_retire_cue_sheet",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798867831985,
+      "tag": "0020_school_list",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { NotificationModule } from '../notification/notification.module.js';
+import { SchoolModule } from '../school/school.module.js';
 import { AccountRepository } from './account.repository.js';
 import { AccountService } from './account.service.js';
 import { AuthFacade } from './auth.facade.js';
@@ -20,7 +21,7 @@ import { AuthStudioController } from './studio.controller.js';
 import { VerificationRepository } from './verification.repository.js';
 
 @Module({
-  imports: [NotificationModule],
+  imports: [NotificationModule, SchoolModule],
   controllers: [AuthStudioController, ShowParticipantController],
   providers: [
     AccountRepository,

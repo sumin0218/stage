@@ -190,10 +190,12 @@ describe('club applications', () => {
       );
     }));
 
-  test('school emails are lowercase .ac.kr addresses and links are https', () =>
+  // D56: which domains count is R61, checked by the service against the school list; the table only
+  // keeps the address lowercase and shaped like one.
+  test('school emails are lowercase addresses and links are https', () =>
     inRollback(async (tx) => {
       const { values } = await seedApplicant(tx, 'ca3');
-      for (const schoolEmail of ['ca3@gmail.com', 'CA3@khu.ac.kr', 'ca3@ac.kr', '@khu.ac.kr']) {
+      for (const schoolEmail of ['CA3@khu.ac.kr', '@khu.ac.kr', 'ca3@khu', 'ca3@khu.']) {
         await rejects(tx, 'club_applications_school_email_check', (sp) => sp.insert(clubApplications).values({ ...values, schoolEmail }));
       }
       await rejects(tx, 'club_applications_homepage_url_check', (sp) =>

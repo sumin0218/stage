@@ -10,8 +10,10 @@ const mailpit = process.env.MAILPIT_URL ?? "http://127.0.0.1:8025";
 
 export const password = "stage-e2e-password";
 export const uniqueEmail = (label: string) => `e2e-${label}-${randomBytes(5).toString("hex")}@example.com`;
-// Mailpit takes mail for any domain, so a made-up .ac.kr address works as a school email (UC-30).
-export const uniqueSchoolEmail = (label: string) => `e2e-${label}-${randomBytes(5).toString("hex")}@stage-test.ac.kr`;
+// Mailpit takes mail for any domain, so a made-up school works as one once it is in the school list
+// (UC-30, R61). Call testCampus before the school email check.
+const testSchool = { name: "스테이지대학교", emailDomain: "stage-test.ac.kr" };
+export const uniqueSchoolEmail = (label: string) => `e2e-${label}-${randomBytes(5).toString("hex")}@${testSchool.emailDomain}`;
 
 interface MailpitSearch {
   messages?: { Subject: string }[];
@@ -99,6 +101,35 @@ export async function stageAdmin(name = "STAGE 관리자"): Promise<{ account: A
   return { account, token: await apiSession(account) };
 }
 
+interface Campus {
+  campusId: string;
+  name: string;
+}
+
+async function testCampuses(token: string): Promise<Campus[]> {
+  const response = await callApi("GET", `/studio/campuses?emailDomain=${testSchool.emailDomain}`, token);
+  expect(response.status).toBe(200);
+  return (await response.json()) as Campus[];
+}
+
+let testCampusId: Promise<string> | undefined;
+
+// Adds the made-up school to the list through the admin screens' API (UC-41), once per worker. The
+// e2e database outlives a run, and workers race for it, so a school already there is used as it is.
+export function testCampus(token: string): Promise<string> {
+  testCampusId ??= (async () => {
+    const listed = await testCampuses(token);
+    if (listed[0]) return listed[0].campusId;
+    const admin = await stageAdmin("학교 목록 관리자");
+    const created = await callApi("POST", "/admin/schools", admin.token, testSchool);
+    expect([201, 409]).toContain(created.status);
+    const [campus] = await testCampuses(token);
+    expect(campus?.name).toBe(testSchool.name);
+    return campus!.campusId;
+  })();
+  return testCampusId;
+}
+
 export interface ClubInput {
   name: string;
   slug: string;
@@ -109,6 +140,7 @@ export interface ClubInput {
 // UC-30 steps 1–2 through the API: the school email check and the application. The UC-30 spec
 // covers the screens.
 export async function fileApplication(token: string, club: ClubInput): Promise<string> {
+  const campusId = await testCampus(token);
   const schoolEmail = uniqueSchoolEmail("school");
   const started = await callApi("POST", "/studio/school-verifications", token, { email: schoolEmail });
   expect(started.status).toBe(202);
@@ -121,7 +153,7 @@ export async function fileApplication(token: string, club: ClubInput): Promise<s
   const filed = await callApi("POST", "/studio/club-applications", token, {
     genre: "HIP_HOP",
     ...club,
-    schoolName: "스테이지대학교",
+    campusId,
     homepageUrl: "https://stage-e2e.example.com",
     instagramUrl: "https://instagram.com/stage_e2e",
     note: "회장, 2027년 1학기",

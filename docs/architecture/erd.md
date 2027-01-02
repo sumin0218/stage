@@ -2,6 +2,8 @@
 
 [Aggregate와 비즈니스 규칙](../domain/aggregates.md)의 규칙을 PostgreSQL 테이블, 키, 제약조건으로 옮긴다. 테이블은 [컨텍스트](contexts.md#컨텍스트-목록)별로 나눠 적었다. 테이블마다 쓰는 컨텍스트는 그 데이터를 가진 컨텍스트 하나다. 용어는 [도메인 용어 사전](../domain/glossary.md)을 따르고, 결정 이유와 검토한 대안은 [ADR 0005](../adr/0005-data-model.md)에 있다. [Drizzle 스키마](#drizzle-스키마)는 이 문서를 그대로 옮긴다.
 
+> **2027-01-02 학교 목록(D56, R61, R62, #123):** 마이그레이션 0020이 `schools`, `campuses`, `school_email_domains`와 `clubs.campus_id`, `club_applications.campus_id`를 더하고 `club_applications_school_email_check`에서 `.ac.kr` 조건을 뺐다. 같은 마이그레이션에 공공 데이터 시드(학교 387개, 캠퍼스 422개, 메일 도메인 392개)가 들어 있다. 그 전의 동아리와 신청은 캠퍼스가 비어 있다.
+
 > **2027-01-02 큐시트와 진행 기록 정리(#153):** 마이그레이션 0019가 큐시트, 무대, 출연, 진행 이력 테이블(`cue_sheets`, `segments`, `appearances`, `live_logs`)과 열거형 `segment_status`, `live_log_kind`, 진행 이력 보호 트리거 함수를 지웠다. 저장한 아티스트 역할은 계정에 연결된 그 동아리의 프로필을 라인업(`show_artists`)에 넣은 뒤 지웠고, 연결된 프로필이 없는 행은 그대로 지웠다. `show_role`은 `LEAD`, `STAFF`만 남았다. 공연 종료 명령으로 저장하던 `shows.status = 'ENDED'`는 `PUBLISHED`로 바꾸고, 종료 예정 시각보다 일찍 끝낸 공연은 `ended_at`을 종료 예정 시각으로 옮긴 뒤 `ended_at`과 그 CHECK를 지웠다. 배포한 DB가 없어 개발·테스트 데이터뿐이다.
 
 > **2026-12-30 범위 변경([ADR 0010](../adr/0010-scope-without-live-progress.md)):** 큐시트와 무대 진행을 제품에서 뺐다. `shows.ends_at`은 #152에서 더했다(마이그레이션 0009). `show_artists`와 `artists.tagline`은 #154에서 더했다(마이그레이션 0011). 계정 프로필 열(#155)은 **계획**이다. 아래 그림과 표에 "계획"으로 적었다.
@@ -38,6 +40,9 @@
 
 | 컨텍스트 | 테이블 | 용어 | Aggregate | 기본 키 |
 | --- | --- | --- | --- | --- |
+| 학교 | `schools` | 학교 | `School` | `id` |
+| 학교 | `campuses` | 캠퍼스 | `School` | `id` |
+| 학교 | `school_email_domains` | 학교 메일 도메인 | `School` | `school_id`, `domain` |
 | 계정과 권한 | `accounts` | 계정 | `Account` | `id` |
 | 계정과 권한 | `account_sessions` | 세션 | `AccountSession` | `id` |
 | 계정과 권한 | `stage_admins` | STAGE 관리자 | `StageAdmin` | `account_id` |
@@ -65,10 +70,15 @@
 
 아래 그림에는 컨텍스트마다 그 테이블의 열을 모두 적었다. 다른 컨텍스트의 테이블은 외래 키가 가리키는 열만 적었다.
 
-## 계정과 권한, 동아리
+## 학교, 계정과 권한, 동아리
 
 ~~~mermaid
 erDiagram
+  schools ||--|{ campuses : "캠퍼스"
+  schools ||--o{ school_email_domains : "메일 도메인"
+  campuses |o--o{ school_email_domains : "좁힌 캠퍼스"
+  campuses |o--o{ clubs : "학교 연결"
+  campuses |o--o{ club_applications : "고른 캠퍼스"
   accounts ||--o{ account_sessions : "로그인"
   accounts ||--o| stage_admins : "STAGE 관리자"
   accounts ||--o{ club_applications : "신청한다"
@@ -102,6 +112,26 @@ erDiagram
     uuid account_id PK, FK
     timestamptz granted_at
   }
+  schools {
+    uuid id PK
+    text name UK "학교 이름"
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  campuses {
+    uuid id PK
+    uuid school_id FK
+    text name "캠퍼스 이름, 없으면 하나뿐인 캠퍼스"
+    text region "시·도"
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  school_email_domains {
+    uuid school_id PK, FK
+    text domain PK "소문자, @ 뒤"
+    uuid campus_id FK "좁힌 캠퍼스"
+    timestamptz created_at
+  }
   club_applications {
     uuid id PK
     uuid account_id FK "신청자"
@@ -109,8 +139,9 @@ erDiagram
     text name
     club_genre genre "동아리 장르"
     text description
-    text school_name
-    text school_email "소문자, .ac.kr"
+    uuid campus_id FK "고른 캠퍼스, 0020 전 신청은 없다"
+    text school_name "신청할 때의 캠퍼스 이름, 0020 전은 적은 학교 이름"
+    text school_email "소문자, 고른 캠퍼스의 도메인"
     text homepage_url "홈페이지 주소, 0014 전 신청은 빌 수 있다"
     text instagram_url "인스타그램 주소, 0014 전 신청은 빌 수 있다"
     text president_post_link "회장 소개 게시물"
@@ -146,6 +177,7 @@ erDiagram
     text slug UK "주소"
     text name
     club_genre genre "승인한 신청에서, 바꾸지 않는다"
+    uuid campus_id FK "학교 연결, 0020 전 동아리는 STAGE 관리자가 잇는다"
     text description
     text homepage_url "승인한 신청에서"
     text instagram_url "승인한 신청에서"
@@ -197,6 +229,9 @@ erDiagram
 
 | 테이블 | 제약조건 | 규칙 |
 | --- | --- | --- |
+| `schools` | UNIQUE `schools_name_key`(`name`), CHECK `schools_name_check`(앞뒤 공백 없이 1–60자) | R62 |
+| `campuses` | UNIQUE `campuses_school_id_name_key`(`school_id`, `name`) NULLS NOT DISTINCT, UNIQUE `campuses_id_school_id_key`(`id`, `school_id`), CHECK `campuses_name_check`(앞뒤 공백 없이 1–40자) | R62 |
+| `school_email_domains` | 기본 키(`school_id`, `domain`), 외래 키 (`campus_id`, `school_id`) → `campuses`(`id`, `school_id`), CHECK `school_email_domains_domain_check`(소문자 라벨을 점으로 이은 도메인) | R61, R62 |
 | `accounts` | UNIQUE(`email`), CHECK(`email = lower(email)`) | R1 |
 | `accounts` | CHECK(본명 1–50자) | — |
 | `accounts` (계획, #155) | CHECK(`school_id`가 없으면 `department`와 `admission_year`도 없다), CHECK(`admission_year`는 네 자리), CHECK(휴대전화 번호 형식) | R51, R56 |
@@ -205,7 +240,7 @@ erDiagram
 | `club_applications` | 부분 UNIQUE(`account_id`) WHERE `status = 'PENDING'` | R42 |
 | `club_applications` | 부분 UNIQUE(`slug`) WHERE `status = 'PENDING'`, CHECK(주소 형식) | R43 |
 | `club_applications` | CHECK(상태와 결정 열), CHECK(반려이면 이유가 있다), UNIQUE(`club_id`) | R44 |
-| `club_applications` | CHECK(`school_email = lower(school_email)`), CHECK(`school_email LIKE '%_@%_.ac.kr'`), CHECK(`homepage_url LIKE 'https://%'`), CHECK(`instagram_url LIKE 'https://%'`), CHECK(`president_post_link LIKE 'https://%'`) | — |
+| `club_applications` | CHECK(`school_email = lower(school_email) AND school_email LIKE '%_@%_.%_'`), CHECK(`homepage_url LIKE 'https://%'`), CHECK(`instagram_url LIKE 'https://%'`), CHECK(`president_post_link LIKE 'https://%'`) | — |
 | `club_applications` | UNIQUE(`id`, `account_id`), 외래 키 (`previous_application_id`, `account_id`) → `club_applications`(`id`, `account_id`) | R54 |
 | `email_verifications` | CHECK(`attempt_count >= 0`), CHECK(`email = lower(email)`) | R5 |
 | `clubs` | UNIQUE(`slug`), CHECK(주소 형식) | R6 |
@@ -239,7 +274,8 @@ erDiagram
 - 신청은 행을 넣은 뒤 같은 `slug`의 `clubs` 행이 있는지 읽는다. 넣을 때 부분 UNIQUE 검사가 진행 중인 승인을 기다리므로, 그 뒤의 읽기는 승인으로 생긴 동아리를 본다(R43). 대기 중이 아닌 신청끼리는 주소가 겹쳐도 된다. 반려된 신청의 주소로 다시 신청할 수 있기 때문이다.
 - 이미 있는 동아리에는 신청 행이 없다. 이 동아리들은 승인된 것으로 본다(D13).
 - 학교 메일은 신청을 넣을 때 목적 `SCHOOL`의 인증 토큰으로 확인한 주소다. 학교 메일과 신청 메모는 신청자 본인과 STAGE 관리자에게만 보인다.
-- 인덱스: `club_applications(status, created_at)`, `club_applications(account_id)`, `account_sessions(account_id)`, `club_members(account_id)`, `show_participants(account_id)`, `show_participants(club_id, account_id)`, `email_verifications(email)`. `artists(club_id, account_id)`는 UNIQUE가 인덱스를 만든다.
+- 학교 메일이 어느 학교의 것인지는 메일 도메인과 그 위 도메인들(`mail.hongik.ac.kr`이면 `mail.hongik.ac.kr`, `hongik.ac.kr`, `ac.kr`)을 `school_email_domains.domain`에서 찾는다. 도메인 하나를 여러 학교가 쓸 수 있어(한국폴리텍 대학들의 `kopo.ac.kr`) 기본 키는 (학교, 도메인)이다(R61).
+- 인덱스: `school_email_domains(domain)`, `clubs(campus_id)`, `club_applications(campus_id)`, `club_applications(status, created_at)`, `club_applications(account_id)`, `account_sessions(account_id)`, `club_members(account_id)`, `show_participants(account_id)`, `show_participants(club_id, account_id)`, `email_verifications(email)`. `artists(club_id, account_id)`는 UNIQUE가 인덱스를 만든다.
 
 ## 공연
 
@@ -712,7 +748,7 @@ WHERE (t.status = 'CHECKED_IN') <> (c.ticket_id IS NOT NULL);
 | 테이블과 열거형 | 그 데이터를 가진 컨텍스트 폴더의 `{컨텍스트}.schema.ts`. 예매·티켓은 `src/ticketing/ticketing.schema.ts`다. `src/database/schema.ts`가 모아 내보낸다 |
 | 공통 열과 CHECK | `src/database/columns.ts`. 식별자, 시각, 주소 형식, 소문자 이메일 |
 | 생성한 마이그레이션 | `drizzle/0000_initial_schema.sql`, `drizzle/0002_account_sessions.sql` |
-| 직접 고친 마이그레이션 | `drizzle/0019_retire_cue_sheet.sql`. 지우기 전에 저장한 아티스트 역할을 라인업으로, 저장한 `ENDED`를 `PUBLISHED`로 옮긴다. 0001이 만든 무대 순번 제약조건과 진행 이력 트리거는 0019가 테이블과 함께 지웠다 |
+| 직접 고친 마이그레이션 | `drizzle/0020_school_list.sql`. 생성한 DDL 뒤에 `scripts/school-seed.ts`로 만든 학교 시드를 붙였다. `drizzle/0019_retire_cue_sheet.sql`. 지우기 전에 저장한 아티스트 역할을 라인업으로, 저장한 `ENDED`를 `PUBLISHED`로 옮긴다. 0001이 만든 무대 순번 제약조건과 진행 이력 트리거는 0019가 테이블과 함께 지웠다 |
 | 제약조건 테스트 | `test/db/constraints.test.ts`. 트랜잭션마다 롤백한다 |
 
 - 그림에 적지 않은 NULL 허용은 이렇게 정했다. 조건이 붙은 열(공개할 때 필요, 출연자 초대만, 현장 발급은 없음, 초대권의 `invite_link_id`), 선택 입력(소개, 장소 안내, 유의사항, 포스터, 사진, 포인트 컬러), 나중에 채우거나 비우는 열(`verified_at`, `published_at`, `used_at`, `revoked_at`, `canceled_at`, `processed_at`, `booking_opens_at`, `last_error_code`, `payload`)과 요청 키의 `ticket_id`는 NULL을 허용한다. 나머지는 NOT NULL이다.
@@ -742,4 +778,4 @@ WHERE (t.status = 'CHECKED_IN') <> (c.ticket_id IS NOT NULL);
 - PostgreSQL 18로 올리면 UUID v7을 DB 기본값 `uuidv7()`로 만든다.
 - 인증 이메일당 유효 티켓 한 장(R28)은 같은 메일함으로 가는 다른 주소(`+` 별칭)까지 막지 못한다. 회원 예매(D16)로 R28을 계정 기준으로 바꾸면(#35) 같은 문제가 계정 가입으로 옮겨 간다. 실제 공연에서 문제가 되면 이메일 정규화 규칙을 정한다.
 - 관객 정보 삭제 일정이 정해지면 개인정보 열의 정리 방법을 더한다.
-- 계정 프로필 열의 필수 여부(#155)와 학교 목록(#123)의 테이블 이름이 정해지면 계획 표시를 실제 제약조건으로 바꾼다.
+- 계정 프로필 열의 필수 여부(#155)가 정해지면 계획 표시를 실제 제약조건으로 바꾼다. 학교 목록은 #123에서 `schools`와 `campuses`로 정했다.
