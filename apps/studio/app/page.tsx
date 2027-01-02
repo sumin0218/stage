@@ -21,10 +21,11 @@ export default async function Home() {
 
 // UC-01 step 2: the clubs the account belongs to, the shows where it holds a role and every show
 // of the clubs where it is an officer. A show opens its page (UC-04). An account with no club
-// applies for one (UC-30); a STAGE admin also gets the way to the admin page (D14).
+// applies for one (UC-30); a STAGE admin also gets the way to the admin page (D14). 마이 opens the
+// account's own page (S083, UC-31) until the home takes the v6 head with the profile face.
 function Dashboard({ me }: { me: Me }) {
   return (
-    <Shell actions={<LogoutButton />}>
+    <Shell actions={<div className="header-form"><Link href="/me" className="link-button">마이</Link><LogoutButton /></div>}>
       <div className="page-head dashboard-head">
         <h1 className="sr-only">공연 스튜디오</h1>
         {me.clubs.length === 0 && me.shows.length === 0 && (
