@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { callApi, type Club, type ClubJoinLink, type ClubMember, type Me } from "../../../lib/api";
+import { callApi, type Club, type ClubJoinLink, type ClubMemberList, type Me } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { isOfficer } from "../../../lib/roles";
 import { LogoutButton } from "../../logout-button";
@@ -25,7 +25,7 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
   const path = `/studio/clubs/${encodeURIComponent(clubId)}`;
   const [club, members, me, joinLink] = await Promise.all([
     callApi<Club>("GET", path, { token }),
-    callApi<ClubMember[]>("GET", `${path}/members`, { token }),
+    callApi<ClubMemberList>("GET", `${path}/members`, { token }),
     callApi<Me>("GET", "/studio/me", { token }),
     callApi<ClubJoinLink>("GET", `${path}/join-link`, { token }),
   ]);
@@ -49,7 +49,7 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
   }
 
   const meId = me.ok ? me.data.account.accountId : "";
-  const myRole = members.ok ? members.data.find((member) => member.accountId === meId)?.role : undefined;
+  const myRole = members.ok ? members.data.items.find((member) => member.accountId === meId)?.role : undefined;
   const officer = isOfficer(myRole);
   const president = myRole === "PRESIDENT";
   const myShows = me.ok ? me.data.shows.filter((show) => show.clubId === club.data.clubId) : [];
@@ -88,9 +88,9 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
       </p>}
 
       <section className="panel" aria-labelledby="members">
-        <h2 id="members" className="section-title">구성원 {members.ok ? `${members.data.length}명` : ""}</h2>
+        <h2 id="members" className="section-title">구성원 {members.ok ? `${members.data.memberCount}명` : ""}</h2>
         {members.ok ? (
-          <MemberList clubId={club.data.clubId} members={members.data} meId={meId} viewerRole={myRole} />
+          <MemberList clubId={club.data.clubId} members={members.data.items} meId={meId} viewerRole={myRole} />
         ) : (
           <p className="empty">지금은 구성원 목록을 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요.</p>
         )}

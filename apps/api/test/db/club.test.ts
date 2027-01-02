@@ -3,7 +3,7 @@
 // Most tests run inside one run() that ends by throwing, so nothing is left behind. Races need
 // committed rows and separate transactions: those tests delete what they made.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { after, test } from 'node:test';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -11,7 +11,18 @@ import type { FastifyInstance } from 'fastify';
 import { createApp } from '../../src/app.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
-import { accounts, accountSessions, artists, clubMembers, clubs, shows, showParticipants } from '../../src/database/schema.js';
+import {
+  accounts,
+  accountSessions,
+  artists,
+  campuses,
+  clubMembers,
+  clubs,
+  departments,
+  schools,
+  shows,
+  showParticipants,
+} from '../../src/database/schema.js';
 import { MembershipRepository } from '../../src/auth/membership.repository.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
@@ -126,6 +137,41 @@ async function presidents(clubId: string) {
   return rows.map((row) => row.accountId).sort();
 }
 
+interface Member {
+  accountId: string;
+  name: string;
+  email?: string;
+  photoUrl: string | null;
+  school: Record<string, unknown> | null;
+  role: string;
+}
+
+interface MemberList {
+  items: Member[];
+  total: number;
+  memberCount: number;
+  page: number | null;
+  pageSize: number;
+}
+
+async function memberList(clubId: string, who: Staff, query = '') {
+  const response = await call('GET', `${membersUrl(clubId)}${query}`, who);
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json() as MemberList;
+}
+
+// 경희대학교 국제캠퍼스 and one of its seeded departments (0021).
+async function seededAffiliation() {
+  const [row] = await db()
+    .select({ campusId: campuses.id })
+    .from(campuses)
+    .innerJoin(schools, eq(schools.id, campuses.schoolId))
+    .innerJoin(departments, and(eq(departments.campusId, campuses.id), eq(departments.name, '국제학과')))
+    .where(and(eq(schools.name, '경희대학교'), eq(campuses.name, '국제캠퍼스')));
+  assert.ok(row, 'run the 0021 seed');
+  return row.campusId;
+}
+
 function expectProblem(response: { statusCode: number; json: () => unknown; body: string }, status: number, code: string) {
   assert.equal(response.statusCode, status, response.body);
   assert.equal((response.json() as { code: string }).code, code);
@@ -143,12 +189,13 @@ test('UC-02: the president reads the club and its members; no route makes a club
     assert.deepEqual(Object.keys(club).sort(), ['clubId', 'createdAt', 'description', 'genre', 'homepageUrl', 'instagramUrl', 'name', 'slug']);
     assert.deepEqual({ ...club, createdAt: undefined }, { clubId: made.clubId, slug, name: '랩인', genre: 'HIP_HOP', description: null, homepageUrl: null, instagramUrl: null, createdAt: undefined });
 
-    const members = await call('GET', membersUrl(club.clubId), owner);
-    assert.equal(members.statusCode, 200, members.body);
-    const [me] = members.json();
-    assert.deepEqual(Object.keys(me).sort(), ['accountId', 'createdAt', 'email', 'name', 'role']);
+    const members = await memberList(club.clubId, owner);
+    assert.deepEqual(Object.keys(members).sort(), ['items', 'memberCount', 'page', 'pageSize', 'total']);
+    assert.deepEqual({ ...members, items: undefined }, { items: undefined, total: 1, memberCount: 1, page: null, pageSize: 10 });
+    const [me] = members.items;
+    assert.deepEqual(Object.keys(me!).sort(), ['accountId', 'createdAt', 'email', 'name', 'photoUrl', 'role', 'school']);
     assert.deepEqual({ ...me, createdAt: undefined }, {
-      accountId: owner.accountId, email: owner.email, name: '손수민', role: 'PRESIDENT', createdAt: undefined,
+      accountId: owner.accountId, email: owner.email, name: '손수민', photoUrl: null, school: null, role: 'PRESIDENT', createdAt: undefined,
     });
 
     const home = await call('GET', '/studio/me', owner);
@@ -187,7 +234,7 @@ test('UC-02 step 2: an officer adds an account by email as a member; a member ag
     const added = await call('POST', membersUrl(club.clubId), narae, { email: `  ${garam.email.toUpperCase()} `, role: 'OFFICER' });
     assert.equal(added.statusCode, 201, added.body);
     const member = added.json();
-    assert.deepEqual(Object.keys(member).sort(), ['accountId', 'createdAt', 'email', 'name', 'role']);
+    assert.deepEqual(Object.keys(member).sort(), ['accountId', 'createdAt', 'email', 'name', 'photoUrl', 'role', 'school']);
     assert.equal(member.accountId, garam.accountId);
     assert.equal(member.email, garam.email);
     assert.equal(member.role, 'MEMBER');
@@ -222,22 +269,121 @@ test('members read the list without emails; officers and the president read emai
 
     const asMember = await call('GET', membersUrl(club.clubId), garam);
     assert.equal(asMember.statusCode, 200, asMember.body);
-    const list = asMember.json() as { accountId: string; name: string; role: string; email?: string }[];
+    const list = (asMember.json() as MemberList).items;
     // D43: the viewer first, then the president, officers and members, each by name.
     assert.deepEqual(list.map((m) => `${m.role} ${m.name}`), ['MEMBER 가람', 'PRESIDENT 손수민', 'OFFICER 나래', 'MEMBER 하늘']);
-    const asHaneul = (await call('GET', membersUrl(club.clubId), haneul)).json() as { name: string }[];
+    const asHaneul = (await memberList(club.clubId, haneul)).items;
     assert.deepEqual(asHaneul.map((m) => m.name), ['하늘', '손수민', '나래', '가람']);
-    for (const m of list) assert.deepEqual(Object.keys(m).sort(), ['accountId', 'createdAt', 'name', 'role']);
+    for (const m of list) assert.deepEqual(Object.keys(m).sort(), ['accountId', 'createdAt', 'name', 'photoUrl', 'role', 'school']);
     assert.ok(!asMember.body.includes('@'), 'no email in the member view');
 
     for (const officer of [owner, narae]) {
-      const full = (await call('GET', membersUrl(club.clubId), officer)).json() as { accountId: string; email: string }[];
+      const full = (await memberList(club.clubId, officer)).items;
       assert.deepEqual(full.map((m) => m.email), full.map((m) => emails.get(m.accountId)));
     }
 
     // Taken back to member, the officer stops reading emails on its next request.
     assert.equal((await call('PATCH', memberUrl(club.clubId, narae.accountId), owner, { role: 'MEMBER' })).statusCode, 200);
     assert.ok(!(await call('GET', membersUrl(club.clubId), narae)).body.includes('@'));
+  });
+});
+
+test('D28: the member list narrows by name and role in the D43 order and splits into pages of ten; without a page it is whole', async () => {
+  await rolledBack(async () => {
+    const owner = await staff('손수민');
+    const club = await createClub(owner);
+    // 24 more members: 가람01–가람12, 나래01–나래10, and two with Latin names.
+    const names = [
+      ...Array.from({ length: 12 }, (_, i) => `가람${String(i + 1).padStart(2, '0')}`),
+      ...Array.from({ length: 10 }, (_, i) => `나래${String(i + 1).padStart(2, '0')}`),
+      'Kim Sohee',
+      'kimchi',
+    ];
+    const joined: Staff[] = [];
+    for (const name of names) {
+      const who = await staff(name);
+      await addMember(club.clubId, owner, who);
+      joined.push(who);
+    }
+    for (const who of [joined[2]!, joined[13]!]) await promote(club.clubId, owner, who);
+    const viewer = joined[20]!; // 나래09, a member
+
+    const whole = await memberList(club.clubId, viewer);
+    assert.deepEqual({ ...whole, items: undefined }, { items: undefined, total: 25, memberCount: 25, page: null, pageSize: 10 });
+    const order = whole.items.map((m) => m.name);
+    assert.deepEqual(order.slice(0, 4), ['나래09', '손수민', '가람03', '나래02']);
+
+    const pages = [1, 2, 3].map((page) => memberList(club.clubId, viewer, `?page=${page}`));
+    const [first, second, third] = await Promise.all(pages);
+    assert.deepEqual([first!.items.length, second!.items.length, third!.items.length], [10, 10, 5]);
+    assert.deepEqual([...first!.items, ...second!.items, ...third!.items].map((m) => m.name), order);
+    assert.deepEqual([first!.page, first!.total, first!.memberCount, first!.pageSize], [1, 25, 25, 10]);
+    const past = await memberList(club.clubId, viewer, '?page=4');
+    assert.deepEqual({ ...past, items: past.items.length }, { items: 0, total: 25, memberCount: 25, page: 4, pageSize: 10 });
+
+    // A part of the name, with the spaces around it and case ignored; the order stays.
+    const garam = await memberList(club.clubId, viewer, `?query=${encodeURIComponent('  가람 ')}`);
+    assert.equal(garam.total, 12);
+    assert.deepEqual(garam.items.map((m) => m.name), order.filter((name) => name.startsWith('가람')));
+    const kim = await memberList(club.clubId, viewer, '?query=KIM');
+    assert.deepEqual(kim.items.map((m) => m.name).sort(), ['Kim Sohee', 'kimchi']);
+    assert.equal((await memberList(club.clubId, viewer, '?query=%20%20')).total, 25);
+    assert.deepEqual((await memberList(club.clubId, viewer, '?query=없는이름')).items, []);
+
+    const officers = await memberList(club.clubId, viewer, '?role=OFFICER');
+    assert.deepEqual(officers.items.map((m) => m.name), ['가람03', '나래02']);
+    assert.deepEqual([officers.total, officers.memberCount], [2, 25]);
+    assert.deepEqual((await memberList(club.clubId, viewer, '?role=PRESIDENT')).items.map((m) => m.name), ['손수민']);
+    const plainMembers = await memberList(club.clubId, viewer, '?role=MEMBER&query=가람&page=2');
+    assert.deepEqual([plainMembers.total, plainMembers.page], [11, 2]);
+    assert.deepEqual(plainMembers.items.map((m) => m.name), ['가람12']);
+
+    for (const [query, field] of [
+      ['?page=0', 'page'],
+      ['?page=1.5', 'page'],
+      ['?page=abc', 'page'],
+      ['?role=LEAD', 'role'],
+      [`?query=${encodeURIComponent('가'.repeat(51))}`, 'query'],
+    ] as const) {
+      const refused = expectProblem(await call('GET', `${membersUrl(club.clubId)}${query}`, viewer), 400, 'VALIDATION_FAILED');
+      assert.equal((refused.errors as { field: string }[])[0]!.field, field, query);
+    }
+  });
+});
+
+test('R51: members read photos and 학교 소속 but no phone or birth date; another club and its officers get 403', async () => {
+  await rolledBack(async () => {
+    const owner = await staff('손수민');
+    const narae = await staff('나래');
+    const outsider = await staff('바깥');
+    const club = await createClub(owner);
+    const other = await createClub(outsider, '다른 동아리');
+    await addMember(club.clubId, owner, narae);
+    const campusId = await seededAffiliation();
+    const phone = `010${String(randomInt(0, 100_000_000)).padStart(8, '0')}`;
+    await db()
+      .update(accounts)
+      .set({ campusId, department: '국제학과', admissionYear: 2024, phone, birthDate: '2001-02-03' })
+      .where(eq(accounts.id, narae.accountId));
+
+    const response = await call('GET', membersUrl(club.clubId), owner);
+    assert.equal(response.statusCode, 200, response.body);
+    const items = (response.json() as MemberList).items;
+    assert.deepEqual(items.map((m) => [m.name, m.school]), [
+      ['손수민', null],
+      ['나래', { campusId, schoolName: '경희대학교', campusName: '국제캠퍼스', name: '경희대학교 국제캠퍼스', department: '국제학과', admissionYear: 2024 }],
+    ]);
+    for (const hidden of [phone, '2001-02-03', 'phone', 'birthDate']) assert.ok(!response.body.includes(hidden), hidden);
+
+    // The add, role and hand-over answers carry the same 소속.
+    const promoted = await call('PATCH', memberUrl(club.clubId, narae.accountId), owner, { role: 'OFFICER' });
+    assert.equal((promoted.json() as Member).school?.department, '국제학과');
+    assert.ok(!promoted.body.includes(phone));
+
+    // The president of another club is no member here (R51).
+    expectProblem(await call('GET', membersUrl(club.clubId), outsider), 403, 'FORBIDDEN');
+    expectProblem(await call('GET', `${membersUrl(club.clubId)}?page=1`, outsider), 403, 'FORBIDDEN');
+    assert.deepEqual((await memberList(other.clubId, outsider)).items.map((m) => m.name), ['바깥']);
   });
 });
 
@@ -337,7 +483,7 @@ test('R38: the president hands over to an officer only and becomes an officer', 
     const handed = await call('POST', handOverUrl(club.clubId, narae.accountId), owner);
     assert.equal(handed.statusCode, 200, handed.body);
     const president = handed.json();
-    assert.deepEqual(Object.keys(president).sort(), ['accountId', 'createdAt', 'email', 'name', 'role']);
+    assert.deepEqual(Object.keys(president).sort(), ['accountId', 'createdAt', 'email', 'name', 'photoUrl', 'role', 'school']);
     assert.equal(president.accountId, narae.accountId);
     assert.equal(president.role, 'PRESIDENT');
     assert.deepEqual(await rolesInClub(club.clubId), {

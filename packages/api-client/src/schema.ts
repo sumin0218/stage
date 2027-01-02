@@ -706,7 +706,13 @@ export interface paths {
         };
         /**
          * 구성원 목록
-         * @description 요청한 구성원을 먼저, 그다음 대표, 임원진, 부원 순으로 담고 같은 역할 안에서는 본명 가나다 순이다(D43). 이메일은 임원진에게만 담는다(ADR 0007).
+         * @description 요청한 구성원을 먼저, 그다음 대표, 임원진, 부원 순으로 담고 같은 역할 안에서는 본명 가나다 순이다(D43).
+         *     이메일은 임원진에게만 담는다(ADR 0007). 사진과 학교 소속은 같은 동아리 구성원인 요청자에게만 준다(R51).
+         *     휴대전화 번호와 생년월일은 담지 않는다.
+         *
+         *     `query`와 `role`로 좁힌 뒤 `page`로 열 명씩 나눈다. 세 값은 모두 선택이다. `page`를 빼면 조건에 맞는 구성원을
+         *     모두 준다. 공연 참여자 화면(S116)의 스태프 지정이 전체 목록을 쓴다. 마지막 쪽보다 큰 `page`는 빈 `items`를 준다.
+         *     검색이나 필터를 바꾸면 화면은 1쪽으로 돌아간다.
          */
         get: operations["listMembers"];
         put?: never;
@@ -804,7 +810,7 @@ export interface paths {
         };
         /**
          * 아티스트 목록
-         * @description 이름 순이다. 구성원은 프로필에 연결한 계정의 본명을 함께 본다(D15). 나누지 않고 동아리의 아티스트를 모두 준다. 아티스트 관리 화면(S102)은 이 응답으로 전체 수, 활동명·팀명과 본명 검색, 계정 연결 필터, 나눠 보기를 한다. 연결된 계정의 학교 소속은 #156에서 더한다
+         * @description 이름 순이다. 구성원은 프로필에 연결한 계정의 본명을 함께 본다(D15). 나누지 않고 동아리의 아티스트를 모두 준다. 아티스트 관리 화면(S102)은 이 응답으로 전체 수, 활동명·팀명과 본명 검색, 계정 연결 필터, 나눠 보기를 한다. 연결된 계정의 학교 소속은 account.school에 담는다(R51)
          */
         get: operations["listArtists"];
         put?: never;
@@ -2396,12 +2402,30 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        ClubMemberList: {
+            items: components["schemas"]["ClubMember"][];
+            /** @description query와 role에 맞는 구성원 수 */
+            total: number;
+            /** @description 동아리의 전체 구성원 수("부원 N명") */
+            memberCount: number;
+            /** @description 담은 쪽. page를 보내지 않았으면 null이고 items에 조건에 맞는 모두를 담는다 */
+            page: number | null;
+            /** @description 한 쪽의 구성원 수(10) */
+            pageSize: number;
+        };
         ClubMember: {
             /** Format: uuid */
             accountId: string;
             /** @description 임원진이 받는 응답에만 담는다(ADR 0007) */
             email?: components["schemas"]["Email"];
             name: string;
+            /**
+             * Format: uri
+             * @description 계정 사진의 서명된 주소. 두 시간 뒤 만료된다. 사진이 없으면 null이고 화면은 이름 첫 글자를 보인다
+             */
+            photoUrl: string | null;
+            /** @description 계정의 학교 소속. 같은 동아리 구성원에게만 준다(R51). 학교를 고르지 않았으면 null */
+            school: components["schemas"]["SchoolAffiliation"] | null;
             role: components["schemas"]["ClubRole"];
             /**
              * Format: date-time
@@ -2467,6 +2491,8 @@ export interface components {
             accountId: string;
             /** @description 본명 */
             name: string;
+            /** @description 연결된 계정의 학교 소속. 운영 API에서 같은 동아리 구성원에게만 준다(R51). 학교를 고르지 않았으면 null */
+            school: components["schemas"]["SchoolAffiliation"] | null;
         };
         /**
          * @description 외부 아티스트 유형(D44, D52). 다른 대학 OTHER_SCHOOL은 학교 이름을 함께 적고, 학교 밖 EXTERNAL은 학교가 없다.
@@ -4358,7 +4384,13 @@ export interface operations {
     };
     listMembers: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 1부터 센다. 한 쪽은 열 명이다 */
+                page?: number;
+                /** @description 본명의 일부. 앞뒤 공백과 대소문자를 가리지 않는다. 빈 값은 조건이 없는 것이다 */
+                query?: string;
+                role?: components["schemas"]["ClubRole"];
+            };
             header?: never;
             path: {
                 clubId: components["parameters"]["ClubId"];
@@ -4373,7 +4405,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClubMember"][];
+                    "application/json": components["schemas"]["ClubMemberList"];
                 };
             };
             401: components["responses"]["Unauthorized"];

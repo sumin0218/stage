@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { createApp } from '../../src/app.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
-import { accounts, accountSessions, artists, clubMembers, clubs, showArtists, showParticipants, shows } from '../../src/database/schema.js';
+import { accounts, accountSessions, artists, clubMembers, clubs, departments, showArtists, showParticipants, shows } from '../../src/database/schema.js';
 import { violation } from '../../src/database/constraint.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
@@ -77,7 +77,7 @@ interface LineupItem {
   name: string;
   tagline: string | null;
   photoUrl: string | null;
-  account: { accountId: string; name: string } | null;
+  account: { accountId: string; name: string; school: { campusId: string; department: string } | null } | null;
 }
 
 const lineupUrl = (showId: string) => `/studio/shows/${showId}/artists`;
@@ -161,7 +161,7 @@ test('D27, R50, decision 28: officers assign club artists and external guests; t
     assert.deepEqual(
       lineup.map(({ tagline, account }) => [tagline, account]),
       [
-        ['보컬', { accountId: s.member.accountId, name: '정다온' }],
+        ['보컬', { accountId: s.member.accountId, name: '정다온', school: null }],
         ['재즈 밴드', null],
         [null, null],
       ],
@@ -171,6 +171,13 @@ test('D27, R50, decision 28: officers assign club artists and external guests; t
     assert.deepEqual(names(await assign(s.showId, s.officer, s.sky)), ['이나래', '하늘 트리오', 'DJ SO']);
     assert.deepEqual(await stored(s.showId), [s.nare, s.sky, s.guest].sort());
     assert.deepEqual((await call('GET', lineupUrl(s.showId), s.officer)).json(), lineup);
+
+    // #156, R51: the linked member's 학교 소속 comes along once it has one.
+    const [seeded] = await db().select({ campusId: departments.campusId, name: departments.name }).from(departments).limit(1);
+    assert.ok(seeded, 'run the 0021 seed');
+    await db().update(accounts).set({ campusId: seeded.campusId, department: seeded.name, admissionYear: 2024 }).where(eq(accounts.id, s.member.accountId));
+    const [linked] = (await call('GET', lineupUrl(s.showId), s.officer)).json() as LineupItem[];
+    assert.deepEqual([linked!.account?.school?.campusId, linked!.account?.school?.department], [seeded.campusId, seeded.name]);
   });
 });
 

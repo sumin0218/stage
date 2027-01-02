@@ -21,6 +21,7 @@ import {
   artists,
   clubMembers,
   clubs,
+  departments,
   showArtists,
   shows,
 } from '../../src/database/schema.js';
@@ -106,7 +107,7 @@ type Artist = {
   slug: string;
   name: string;
   tagline: string | null;
-  account: { accountId: string; name: string } | null;
+  account: { accountId: string; name: string; school: { campusId: string; department: string; admissionYear: number; name: string } | null } | null;
   guestType: 'OTHER_SCHOOL' | 'EXTERNAL' | null;
   schoolName: string | null;
   photoUrl: string | null;
@@ -159,7 +160,7 @@ test('UC-03: an officer adds a guest and a member profile; every member reads th
 
     // D12: a member's profile is linked to its account. The bio and consent stay that member's to set.
     const linked = await create(clubId, officer, { slug: 'naerae', name: '엠씨 나래', accountId: member.accountId });
-    assert.deepEqual(linked.account, { accountId: member.accountId, name: '나래' });
+    assert.deepEqual(linked.account, { accountId: member.accountId, name: '나래', school: null });
     assert.deepEqual([linked.tagline, linked.bio, linked.photoPublicConsent, linked.bioPublicConsent], [null, null, false, false]);
 
     // Any member reads the list, by name: ㄱ before ㅇ.
@@ -169,6 +170,23 @@ test('UC-03: an officer adds a guest and a member profile; every member reads th
       (list.json() as Artist[]).map((artist) => [artist.slug, artist.account?.accountId ?? null]),
       [['guest-dj', null], ['naerae', member.accountId]],
     );
+
+    // #156, R51: the linked account carries its 학교 소속 for the club's members; the guest has no account.
+    const [seeded] = await db().select({ campusId: departments.campusId, name: departments.name }).from(departments).limit(1);
+    assert.ok(seeded, 'run the 0021 seed');
+    await db()
+      .update(accounts)
+      .set({ campusId: seeded.campusId, department: seeded.name, admissionYear: 2023, birthDate: '2002-03-04' })
+      .where(eq(accounts.id, member.accountId));
+    const withSchool = await call('GET', artistsUrl(clubId), member);
+    const [guestRow, linkedRow] = withSchool.json() as Artist[];
+    assert.equal(guestRow!.account, null);
+    assert.deepEqual(Object.keys(linkedRow!.account!.school!).sort(), ['admissionYear', 'campusId', 'campusName', 'department', 'name', 'schoolName']);
+    assert.deepEqual(
+      [linkedRow!.account!.school!.campusId, linkedRow!.account!.school!.department, linkedRow!.account!.school!.admissionYear],
+      [seeded.campusId, seeded.name, 2023],
+    );
+    assert.ok(!withSchool.body.includes('2002-03-04'), 'no birth date');
   });
 });
 

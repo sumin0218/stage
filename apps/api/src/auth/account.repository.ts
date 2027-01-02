@@ -69,6 +69,23 @@ export class AccountRepository {
     return this.transactions.executor().select(summary).from(accounts).where(inArray(accounts.id, [...accountIds]));
   }
 
+  // A linked artist's account as club members read it: the real name and 학교 소속 (R51).
+  async linked(accountIds: readonly string[]): Promise<{ accountId: string; name: string; school: StoredAffiliation | null }[]> {
+    if (accountIds.length === 0) return [];
+    const rows = await this.transactions
+      .executor()
+      .select({
+        accountId: accounts.id,
+        name: accounts.name,
+        campusId: accounts.campusId,
+        department: accounts.department,
+        admissionYear: accounts.admissionYear,
+      })
+      .from(accounts)
+      .where(inArray(accounts.id, [...accountIds]));
+    return rows.map(affiliationOf);
+  }
+
   async findForLogin(email: string): Promise<(AccountSummary & { passwordHash: string; photoKey: string | null }) | undefined> {
     const [row] = await this.transactions
       .executor()
@@ -164,6 +181,15 @@ export class AccountRepository {
   }
 }
 
+// The affiliation columns as one value. accounts_affiliation_check keeps the three set together.
+export function affiliationOf<T extends { campusId: string | null; department: string | null; admissionYear: number | null }>(
+  row: T,
+): Omit<T, 'campusId' | 'department' | 'admissionYear'> & { school: StoredAffiliation | null } {
+  const { campusId, department, admissionYear, ...rest } = row;
+  const school = campusId !== null && department !== null && admissionYear !== null ? { campusId, department, admissionYear } : null;
+  return { ...rest, school };
+}
+
 function profileOf(row: {
   accountId: string;
   email: string;
@@ -175,9 +201,6 @@ function profileOf(row: {
   department: string | null;
   admissionYear: number | null;
 }): StoredProfile {
-  const { campusId, department, admissionYear, ...rest } = row;
-  // accounts_affiliation_check keeps the three set together.
-  const school = campusId !== null && department !== null && admissionYear !== null ? { campusId, department, admissionYear } : null;
-  return { ...rest, school };
+  return affiliationOf(row);
 }
 

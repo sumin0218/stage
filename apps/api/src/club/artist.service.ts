@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AuthFacade, isOfficer } from '../auth/auth.facade.js';
+import { AuthFacade, isOfficer, type LinkedAccount } from '../auth/auth.facade.js';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { prepareImage } from '../storage/image.js';
@@ -16,8 +16,8 @@ function guestFields(before: ArtistRow | null, linkedAfter: string | null, reque
 }
 
 export interface StudioArtist extends ArtistRow {
-  // The linked member account and its real name, which club members may see (D15).
-  account: { accountId: string; name: string } | null;
+  // The linked member account, its real name and 학교 소속, which club members may see (D15, R51).
+  account: LinkedAccount | null;
 }
 
 export interface ArtistCreate {
@@ -176,12 +176,9 @@ export class ArtistService {
   }
 
   private async withAccounts(rows: ArtistRow[]): Promise<StudioArtist[]> {
-    const ids = [...new Set(rows.flatMap(({ accountId }) => (accountId ? [accountId] : [])))];
-    const names = new Map((await this.auth.accountsOf(ids)).map(({ accountId, name }) => [accountId, name]));
-    return rows.map((row) => {
-      const name = row.accountId ? names.get(row.accountId) : undefined;
-      return { ...row, account: row.accountId && name !== undefined ? { accountId: row.accountId, name } : null };
-    });
+    const ids = rows.flatMap(({ accountId }) => (accountId ? [accountId] : []));
+    const accounts = new Map((await this.auth.linkedAccountsOf(ids)).map((account) => [account.accountId, account]));
+    return rows.map((row) => ({ ...row, account: (row.accountId && accounts.get(row.accountId)) || null }));
   }
 
   private async existing(clubId: string): Promise<void> {

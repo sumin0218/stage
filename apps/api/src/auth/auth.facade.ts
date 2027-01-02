@@ -1,12 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { AccountRepository, type AccountSummary } from './account.repository.js';
-import { ClubMembershipService } from './club-membership.service.js';
+import { ClubMembershipService, type ClubMember, type MemberList, type MemberQuery } from './club-membership.service.js';
 import { needsProfileSetup } from './domain/profile.js';
 import { heldAccess, sortRoles, withLineupRole, type ShowAccess, type ShowRoleName } from './domain/show-roles.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { JoinLinkService, type JoinLink, type JoinResult } from './join-link.service.js';
-import { MembershipRepository, type ClubRole, type MemberRow } from './membership.repository.js';
+import { MembershipRepository, type ClubRole } from './membership.repository.js';
+import { SchoolAffiliationService, schoolAffiliationResponse, type SchoolAffiliation } from './school-affiliation.service.js';
 import { ShowParticipantService } from './show-participant.service.js';
 import { StageAdminRepository } from './stage-admin.repository.js';
 
@@ -16,9 +17,23 @@ export type ShowRole = ShowRoleName;
 export type { ShowAccess } from './domain/show-roles.js';
 export { isOfficer } from './domain/club-roles.js';
 export { withLineupRole, withOfficerStaff } from './domain/show-roles.js';
-export type ClubMember = MemberRow;
+export type { ClubMember, MemberList, MemberQuery } from './club-membership.service.js';
+export { schoolAffiliationResponse, type SchoolAffiliation } from './school-affiliation.service.js';
 export type { AccountSummary } from './account.repository.js';
 export type { JoinLink, JoinResult } from './join-link.service.js';
+
+// ArtistAccount in openapi.yaml: a linked member's real name and 학교 소속. Callers hand it only to
+// members of the club that owns the profile (R51).
+export interface LinkedAccount {
+  accountId: string;
+  name: string;
+  school: SchoolAffiliation | null;
+}
+
+// ArtistAccount, field by field.
+export function artistAccountResponse({ accountId, name, school }: LinkedAccount) {
+  return { accountId, name, school: schoolAffiliationResponse(school) };
+}
 
 export interface ClubLeadership {
   clubId: string;
@@ -43,6 +58,7 @@ export class AuthFacade {
     @Inject(AccountRepository) private readonly accounts: AccountRepository,
     @Inject(JoinLinkService) private readonly joinLinks: JoinLinkService,
     @Inject(ShowParticipantService) private readonly participants: ShowParticipantService,
+    @Inject(SchoolAffiliationService) private readonly affiliations: SchoolAffiliationService,
   ) {}
 
   // D14: read from the database on every admin request, like club and show roles.
@@ -70,6 +86,11 @@ export class AuthFacade {
   // Names and emails for the admin views and the decision mail.
   accountsOf(accountIds: readonly string[]): Promise<AccountSummary[]> {
     return this.accounts.summaries(accountIds);
+  }
+
+  // The accounts linked to artist profiles, for the artist list and the show lineup (UC-03, UC-05).
+  async linkedAccountsOf(accountIds: readonly string[]): Promise<LinkedAccount[]> {
+    return this.affiliations.named(await this.accounts.linked([...new Set(accountIds)]));
   }
 
   // Member counts and presidents for the admin club list (UC-30).
@@ -154,9 +175,9 @@ export class AuthFacade {
   }
 
   // Members of the club as the viewer reads them: the viewer, then the president, officers and members,
-  // each by name (D43).
-  clubMembersOf(clubId: string, viewerId: string): Promise<ClubMember[]> {
-    return this.clubMembers.members(clubId, viewerId);
+  // each by name (D43), narrowed by name and role and split into pages of ten when asked (D28).
+  clubMembersOf(clubId: string, viewerId: string, request: MemberQuery = {}): Promise<MemberList> {
+    return this.clubMembers.members(clubId, viewerId, request);
   }
 
   // UC-02 steps 2–5. Each throws FORBIDDEN when actorId lacks the role: officer for addMember and

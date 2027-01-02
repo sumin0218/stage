@@ -5,11 +5,14 @@ import { test } from 'node:test';
 import {
   compareMembers,
   expelRefusal,
+  filterMembers,
   handOverRefusal,
   isOfficer,
   leaveRefusal,
   mayAct,
   memberListFor,
+  memberPageSize,
+  pageOf,
   setRoleRefusal,
   type ClubRoleName,
 } from '../src/auth/domain/club-roles.js';
@@ -93,6 +96,29 @@ test('D43: a member reads the member list starting with itself, then the preside
   // A viewer who is not in the list leaves the order as it is; the input is not changed.
   assert.deepEqual(order('없음'), ['하람', '나래', '가람', '하늘']);
   assert.deepEqual(members.map((m) => m.name), ['하늘', '나래', '가람', '하람']);
+});
+
+test('D28: the member filters keep the order; a name part ignores case, outer spaces and composed forms', () => {
+  const member = (name: string, role: ClubRoleName) => ({ name, role, accountId: name });
+  const members = [member('하람', 'PRESIDENT'), member('나래', 'OFFICER'), member('Kim Sohee', 'MEMBER'), member('가람', 'MEMBER'), member('하늘', 'MEMBER')];
+  const names = (filter: Parameters<typeof filterMembers>[1]) => filterMembers(members, filter).map((m) => m.name);
+  assert.deepEqual(names({}), ['하람', '나래', 'Kim Sohee', '가람', '하늘']);
+  assert.deepEqual(names({ query: ' 람 ' }), ['하람', '가람']);
+  assert.deepEqual(names({ query: 'SOHEE' }), ['Kim Sohee']);
+  assert.deepEqual(names({ query: '하'.normalize('NFD') }), ['하람', '하늘']);
+  assert.deepEqual(names({ query: '   ' }), names({}));
+  assert.deepEqual(names({ role: 'MEMBER' }), ['Kim Sohee', '가람', '하늘']);
+  assert.deepEqual(names({ role: 'OFFICER', query: '람' }), []);
+  assert.deepEqual(names({ role: 'MEMBER', query: '하' }), ['하늘']);
+});
+
+test('D28: pages hold ten, counted from 1; a page past the end is empty', () => {
+  const items = Array.from({ length: 23 }, (_, i) => i);
+  assert.equal(memberPageSize, 10);
+  assert.deepEqual(pageOf(items, 1), items.slice(0, 10));
+  assert.deepEqual(pageOf(items, 3), [20, 21, 22]);
+  assert.deepEqual(pageOf(items, 4), []);
+  assert.deepEqual(pageOf([], 1), []);
 });
 
 test('slugs are lowercase words joined by single hyphens, at most 60 characters', () => {

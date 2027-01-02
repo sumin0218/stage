@@ -4,14 +4,35 @@ import { TransactionService } from '../database/transaction.service.js';
 import { AccountRepository } from './account.repository.js';
 import {
   expelRefusal,
+  filterMembers,
   handOverRefusal,
   leaveRefusal,
   mayAct,
   memberListFor,
+  memberPageSize,
+  pageOf,
   setRoleRefusal,
+  type MemberFilter,
   type RoleRefusal,
 } from './domain/club-roles.js';
 import { MembershipRepository, type ClubRole, type MemberRow } from './membership.repository.js';
+import { SchoolAffiliationService, type WithSchool } from './school-affiliation.service.js';
+
+// ClubMember in openapi.yaml before the photo key is signed.
+export type ClubMember = WithSchool<MemberRow>;
+
+export interface MemberQuery extends MemberFilter {
+  page?: number;
+}
+
+// ClubMemberList in openapi.yaml.
+export interface MemberList {
+  items: ClubMember[];
+  total: number;
+  memberCount: number;
+  page: number | null;
+  pageSize: number;
+}
 
 // Members and club roles (UC-02). club takes the requests and calls these through the auth facade,
 // because members, club roles and show roles live together here (docs/architecture/contexts.md,
@@ -29,6 +50,7 @@ export class ClubMembershipService {
     @Inject(TransactionService) private readonly transactions: TransactionService,
     @Inject(MembershipRepository) private readonly memberships: MembershipRepository,
     @Inject(AccountRepository) private readonly accounts: AccountRepository,
+    @Inject(SchoolAffiliationService) private readonly affiliations: SchoolAffiliationService,
   ) {}
 
   roleOf(clubId: string, accountId: string): Promise<ClubRole | undefined> {
@@ -41,27 +63,38 @@ export class ClubMembershipService {
     if (!added) throw new Error('a new club already had members');
   }
 
-  // D43: the viewer first, then the president, officers and members, each by name.
-  async members(clubId: string, viewerId: string): Promise<MemberRow[]> {
-    return memberListFor(await this.memberships.members(clubId), viewerId);
+  // D43: the viewer first, then the president, officers and members, each by name. The name and role
+  // filters keep that order, and a page holds ten of the members they leave (D28). Without a page every
+  // member they leave comes back. Only the members handed out get their campus names.
+  async members(clubId: string, viewerId: string, request: MemberQuery = {}): Promise<MemberList> {
+    const all = memberListFor(await this.memberships.members(clubId), viewerId);
+    const matching = filterMembers(all, request);
+    const shown = request.page === undefined ? matching : pageOf(matching, request.page);
+    return {
+      items: await this.affiliations.named(shown),
+      total: matching.length,
+      memberCount: all.length,
+      page: request.page ?? null,
+      pageSize: memberPageSize,
+    };
   }
 
   // An officer adds an account as a member. Only an email that has an account can be added
   // (UC-02 예외 흐름); officers are named afterwards by the president.
-  add(clubId: string, actorId: string, email: string): Promise<MemberRow> {
+  add(clubId: string, actorId: string, email: string): Promise<ClubMember> {
     return this.transactions.run(async () => {
       await this.lockAs(clubId, actorId, 'OFFICER');
       const account = await this.accounts.findByEmail(email);
       if (!account) throw new AppError('ACCOUNT_NOT_FOUND');
       const added = await this.memberships.insertMember(clubId, account.accountId, 'MEMBER');
       if (!added) throw new AppError('ALREADY_EXISTS', { field: 'email' });
-      return { ...account, role: 'MEMBER', createdAt: added.createdAt };
+      return this.found(clubId, account.accountId);
     });
   }
 
   // The president names an officer or takes it back (R38). Setting the role the member already has
   // changes nothing.
-  setRole(clubId: string, actorId: string, accountId: string, role: 'OFFICER' | 'MEMBER'): Promise<MemberRow> {
+  setRole(clubId: string, actorId: string, accountId: string, role: 'OFFICER' | 'MEMBER'): Promise<ClubMember> {
     return this.transactions.run(async () => {
       await this.lockAs(clubId, actorId, 'PRESIDENT');
       const current = await this.target(clubId, accountId, 'no key update', setRoleRefusal);
@@ -73,7 +106,7 @@ export class ClubMembershipService {
   // The president hands over to an officer and becomes an officer (R2, R38). The president's row
   // changes first: the partial UNIQUE on presidents is checked on every row, so the other order would
   // hold two presidents for a moment and be refused.
-  handOver(clubId: string, actorId: string, accountId: string): Promise<MemberRow> {
+  handOver(clubId: string, actorId: string, accountId: string): Promise<ClubMember> {
     return this.transactions.run(async () => {
       await this.lockAs(clubId, actorId, 'PRESIDENT');
       await this.target(clubId, accountId, 'no key update', handOverRefusal);
@@ -146,9 +179,10 @@ export class ClubMembershipService {
     return role;
   }
 
-  private async found(clubId: string, accountId: string): Promise<MemberRow> {
+  private async found(clubId: string, accountId: string): Promise<ClubMember> {
     const member = await this.memberships.member(clubId, accountId);
     if (!member) throw new Error('a member changed under the member lock is gone');
-    return member;
+    const [named] = await this.affiliations.named([member]);
+    return named!;
   }
 }
