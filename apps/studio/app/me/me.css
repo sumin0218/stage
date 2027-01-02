@@ -1,0 +1,671 @@
+/* 마이 (S083), 프로필 수정 (S084, S085) and 아티스트 공개 (S087), measured from STAGE-All-v6 at 390px
+   and 1280px. */
+
+.s-me main {
+  color: var(--s-text);
+}
+
+/* ---------- S083: the pass, the tiles, the quiet list and the way to LIVE ---------- */
+
+.s-mine-page {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 26px 20px 40px;
+  box-sizing: border-box;
+}
+.s-mine-page > .s-notice,
+.s-mine-done {
+  margin: 0 0 14px;
+}
+.s-mine-done {
+  color: #2fd39a;
+  font-size: 14px;
+  font-weight: 650;
+}
+.s-mine {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 6px;
+}
+
+.s-pass {
+  position: relative;
+  margin: 0;
+  padding: 44px 22px 22px;
+  overflow: hidden;
+  border: 1px solid var(--s-line);
+  border-radius: 24px;
+  background: var(--s-field);
+}
+.s-pass::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 6px;
+  background: var(--s-yellow);
+}
+.s-pass-slot {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  width: 52px;
+  height: 9px;
+  margin-left: -26px;
+  border-radius: 99px;
+  background: var(--s-bg);
+  box-shadow: inset 0 1px 2px #0009;
+}
+.s-pass-id {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "pic name" "edit edit";
+  align-items: center;
+  column-gap: 18px;
+  row-gap: 20px;
+}
+.s-pass-pic {
+  grid-area: pic;
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--s-gray);
+  box-shadow: 0 0 0 3px var(--s-field), 0 0 0 5px var(--s-yellow);
+}
+.s-pass-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 32%;
+}
+.s-pass-pic b {
+  font-size: 30px;
+  font-weight: 780;
+}
+.s-pass-name {
+  grid-area: name;
+  min-width: 0;
+}
+.s-pass-name h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 780;
+  line-height: 1.1;
+  letter-spacing: -0.8px;
+  overflow-wrap: anywhere;
+}
+.s-pass-name p {
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: var(--s-quiet);
+  font-size: 13.5px;
+  line-height: 22.68px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-app .s-pass-edit {
+  grid-area: edit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--s-gray);
+  color: var(--s-text);
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 21.025px;
+  letter-spacing: -0.25px;
+  text-decoration: none;
+}
+
+.s-ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--s-gray);
+  color: var(--s-yellow);
+}
+
+.s-mine-hub {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.s-app .s-hub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 132px;
+  padding: 16px;
+  border: 1px solid var(--s-line);
+  border-radius: 18px;
+  background: var(--s-field);
+  color: var(--s-text);
+  text-decoration: none;
+  box-sizing: border-box;
+  transition: border-color 0.2s, transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.s-hub > div {
+  font-size: 17px;
+  font-weight: 760;
+  line-height: 24.65px;
+  letter-spacing: -0.3px;
+}
+.s-hub > div small {
+  display: block;
+  margin-top: 4px;
+  color: var(--s-quiet);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18.85px;
+  letter-spacing: 0;
+}
+.s-hub > svg {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  color: var(--s-quiet);
+}
+.s-app .s-hub-lead {
+  gap: 16px;
+  border-color: transparent;
+  background: var(--s-yellow);
+  color: var(--s-on-yellow);
+}
+.s-hub-lead > svg {
+  color: var(--s-on-yellow);
+}
+.s-hub-lead > div small {
+  color: rgb(28 21 5 / 72%);
+}
+.s-hub-lead .s-ico {
+  background: rgb(28 21 5 / 12%);
+  color: var(--s-on-yellow);
+}
+
+.s-mine-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--s-line);
+  border-radius: 18px;
+}
+.s-app .s-quiet {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  border-top: 1px solid var(--s-line);
+  color: var(--s-text);
+  text-decoration: none;
+}
+.s-quiet:first-child {
+  border-top: 0;
+}
+.s-quiet[aria-disabled="true"] {
+  cursor: default;
+}
+.s-quiet .s-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--s-field);
+  color: #d4cfc8;
+}
+.s-quiet > div {
+  flex: 1;
+  min-width: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 22.475px;
+  letter-spacing: -0.35px;
+}
+.s-quiet > div small {
+  display: block;
+  margin-top: 2px;
+  color: var(--s-quiet);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18.125px;
+  letter-spacing: -0.1px;
+}
+.s-quiet > svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--s-quiet);
+}
+
+/* The door to LIVE: LIVE's night purple with its pink tape. */
+.s-app .s-door {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 76px;
+  padding: 18px 20px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #130f26;
+  color: #f1ecff;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.s-door > div {
+  font-size: 16.5px;
+  font-weight: 760;
+  line-height: 23.925px;
+  letter-spacing: -0.35px;
+}
+.s-door > svg {
+  position: relative;
+  z-index: 1;
+}
+.s-door::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: -18px;
+  width: 96px;
+  height: 18px;
+  background: #ff8cc6;
+  transform: rotate(10deg);
+  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.s-out {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: center;
+  margin: 4px 0 0;
+}
+.s-app .s-out button {
+  height: 33px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--s-quiet);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20.3px;
+  letter-spacing: -0.25px;
+  text-decoration: underline;
+  text-decoration-color: rgb(179 175 168 / 55%);
+  text-underline-offset: 5px;
+  cursor: pointer;
+}
+
+/* ---------- S084, S085, S087: a title, then the form ---------- */
+
+.s-mp {
+  padding: 20px 20px 26px;
+}
+.s-mp-head h2 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 780;
+  line-height: 36px;
+  letter-spacing: -1.35px;
+}
+.s-mp-head p,
+.s-mp-note {
+  margin: 10px 0 18px;
+  color: var(--s-body);
+  font-size: 15px;
+  line-height: 25.2px;
+}
+.s-mp-form {
+  padding-top: 20px;
+}
+.s-mp .s-profile {
+  margin: 0;
+}
+.s-mp .s-profile .s-cta {
+  margin-top: 18px;
+}
+.s-mp > .s-notice,
+.s-mp > .s-mine-done {
+  margin: 0 0 16px;
+}
+
+/* The round account picture (S085) and the dashed 이미지 선택 under it. */
+.s-big-pic {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin: 16px auto;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--s-gray);
+}
+.s-big-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 32%;
+}
+.s-big-pic b {
+  font-size: 36px;
+  font-weight: 780;
+}
+.s-upload {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 16px 0 0;
+  padding: 13px;
+  border: 1px dashed #7a756f;
+  border-radius: 16px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20.3px;
+  letter-spacing: -0.2px;
+  cursor: pointer;
+}
+.s-upload[aria-busy="true"] {
+  cursor: progress;
+}
+.s-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+.s-upload:focus-within {
+  outline: 2px solid var(--s-yellow);
+  outline-offset: 2px;
+}
+.s-upload-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+.s-upload-more p {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 19.575px;
+}
+.s-upload-more p[data-tone="error"] {
+  color: var(--s-error);
+}
+.s-upload-more p[data-tone="done"] {
+  color: #2fd39a;
+}
+.s-app .s-upload-more button {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--s-quiet);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* S087: the artist picture, the name row and the two consents. */
+.s-artist-pic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-height: 290px;
+  aspect-ratio: 1.58;
+  margin: 14px 0 0;
+  overflow: hidden;
+  border-radius: 15px;
+  background: var(--s-field);
+}
+/* The frame's height comes from its ratio, so the picture fills it from the corners and is cut at its
+   middle, as in the mockup. */
+.s-artist-pic img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.s-artist-pic b {
+  color: var(--s-quiet);
+  font-size: 56px;
+  font-weight: 780;
+}
+.s-artist-pic + .s-upload {
+  margin-top: 12px;
+}
+.s-mp-top > .s-upload-more {
+  margin-bottom: 4px;
+}
+.s-mp-top dl {
+  margin: 18px 0 0;
+}
+.s-me .s-local-tag {
+  flex: none;
+}
+.s-mkv {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  margin: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--s-line);
+  box-sizing: border-box;
+}
+.s-mkv dt {
+  flex: none;
+  color: var(--s-quiet);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 19.575px;
+  letter-spacing: -0.1px;
+}
+.s-mkv dd {
+  max-width: 76%;
+  margin: 0 0 0 auto;
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 21.75px;
+  letter-spacing: -0.3px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+/* The bio box and the handle label, which the mockup does not have, keep the gap of the profile fields. */
+.s-artist .s-mp-form > .s-label ~ .s-label {
+  margin-top: 9px;
+}
+.s-handle {
+  position: relative;
+}
+.s-handle > span {
+  position: absolute;
+  bottom: 11px;
+  left: 14px;
+  color: var(--s-quiet);
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.s-app .s-handle input.s-input {
+  padding-left: 30px;
+}
+.s-agree {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin: 13px 0 8px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 21px;
+  letter-spacing: -0.2px;
+  cursor: pointer;
+}
+.s-agree:first-of-type {
+  margin-top: 0;
+}
+.s-app .s-agree input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.s-agrees {
+  margin-top: 18px;
+}
+.s-artists-title {
+  margin-top: 12px !important;
+}
+.s-mp-form .s-mp-note + .s-cta {
+  margin-top: 2px;
+}
+.s-mp-form > .s-notice,
+.s-mp-form > .s-mine-done {
+  margin: 0 0 14px;
+}
+.s-mp-next {
+  margin-top: 34px;
+  padding-top: 30px;
+  border-top: 1px solid var(--s-line);
+}
+.s-mp-empty {
+  margin: 0;
+  color: var(--s-body);
+  font-size: 15px;
+  line-height: 25.2px;
+}
+
+@media (min-width: 951px) {
+  .s-mine-page {
+    max-width: none;
+    padding: 26px 0 40px;
+  }
+  .s-mine {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    align-items: start;
+    gap: 12px 36px;
+    width: min(800px, calc(100vw - 96px));
+    margin: 0 auto;
+    padding-top: 28px;
+  }
+  .s-mine > * {
+    grid-column: 2;
+  }
+  .s-mine > .s-pass {
+    position: sticky;
+    top: 96px;
+    grid-column: 1;
+    grid-row: 1 / span 5;
+    padding: 52px 24px 24px;
+  }
+  .s-mine-page > .s-notice,
+  .s-mine-done {
+    width: min(800px, calc(100vw - 96px));
+    margin: 0 auto 0;
+  }
+  .s-pass-id {
+    grid-template-columns: 1fr;
+    grid-template-areas: "pic" "name" "edit";
+    justify-items: start;
+    row-gap: 18px;
+  }
+  .s-pass-pic {
+    width: 100px;
+    height: 100px;
+  }
+  .s-pass-name {
+    width: 100%;
+  }
+  .s-pass-name h1 {
+    font-size: 30px;
+  }
+  .s-app .s-pass-edit {
+    justify-self: stretch;
+  }
+  .s-app .s-hub {
+    min-height: 140px;
+  }
+  .s-out {
+    align-self: stretch;
+  }
+
+  .s-mp {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 20px var(--s-side) 40px;
+    box-sizing: border-box;
+  }
+  .s-mp > .s-notice,
+  .s-mp > .s-mine-done {
+    margin: 0;
+  }
+  .s-artist-pic {
+    max-height: 310px;
+  }
+  /* On a PC the line moves from under the name row to the top of the form. */
+  .s-mkv {
+    border-bottom-color: transparent;
+  }
+  .s-mp-form {
+    border-top: 1px solid #2a2a31;
+  }
+  .s-mp-next {
+    margin-top: 12px;
+  }
+  .s-artist > .s-mp-form {
+    margin-top: 22px;
+  }
+  .s-me .s-local-tag {
+    display: none;
+  }
+}
+
+/* Hover answers only the pointer of a PC (D54). */
+@media (min-width: 951px) and (hover: hover) {
+  .s-app .s-hub:hover {
+    border-color: color-mix(in srgb, var(--s-yellow) 55%, var(--s-line));
+    transform: translateY(-2px);
+  }
+  .s-app a.s-quiet:hover {
+    background: var(--s-field);
+  }
+  .s-app .s-door:hover::after {
+    transform: rotate(4deg) translateX(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s-app .s-hub,
+  .s-door::after {
+    transition: none;
+  }
+}

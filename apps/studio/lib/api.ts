@@ -12,6 +12,7 @@ export type Club = Schemas["Club"];
 export type ClubMember = Schemas["ClubMember"];
 export type ClubMemberList = Schemas["ClubMemberList"];
 export type StudioArtist = Schemas["StudioArtist"];
+export type MyArtist = Schemas["MyArtist"];
 export type ArtistCreateRequest = Schemas["ArtistCreateRequest"];
 export type ArtistUpdateRequest = Schemas["ArtistUpdateRequest"];
 export type ClubRole = Schemas["ClubRole"];

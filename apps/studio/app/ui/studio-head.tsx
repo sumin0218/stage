@@ -5,14 +5,14 @@ import { StudioBrand } from "./brand";
 import { Icon } from "./icons";
 import "./studio-head.css";
 
-// The account picture in a round frame, or the first letter of the name without one.
+// The account picture in a round frame, or the first letter of the name without one. It opens 마이 (S083).
 export function Face({ me, className }: { me: Me | undefined; className: string }) {
   const name = me?.account.name ?? "";
   return (
-    <span className={className} aria-label={name ? `${name} · 내 프로필` : "내 프로필"} role="img">
+    <Link href="/me" className={className} aria-label={name ? `${name} · 마이` : "마이"}>
       {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs from the API */}
       {me?.account.photoUrl ? <img src={me.account.photoUrl} alt="" /> : <b aria-hidden="true">{name.slice(0, 1)}</b>}
-    </span>
+    </Link>
   );
 }
 
