@@ -94,10 +94,18 @@ export function PhoneField({ mode, verifiedPhone, onStatus }: {
     startTransition(async () => {
       const result = await sendPhoneCode(mode, phone);
       if (!result.ok) {
-        // A code already sent keeps its box; the message says why no new one came.
-        if (status === "sent") setCodeError(result.error);
-        else setPhoneError(result.error);
-        if (result.unavailable && status !== "sent") move("unavailable");
+        if (result.unavailable) {
+          // No text can go out, so the form may finish without a number (ADR 0018). A code already
+          // sent keeps its box until it expires, and can still be confirmed.
+          setCodeError(undefined);
+          setPhoneError(result.error);
+          move("unavailable");
+        } else if (status === "sent") {
+          // A code already sent keeps its box; the message says why no new one came.
+          setCodeError(result.error);
+        } else {
+          setPhoneError(result.error);
+        }
         return;
       }
       setPhone(result.phone);
@@ -143,6 +151,7 @@ export function PhoneField({ mode, verifiedPhone, onStatus }: {
   };
 
   const expired = status === "sent" && secondsLeft === 0;
+  const codeOpen = status === "sent" || (status === "unavailable" && secondsLeft > 0);
   const button =
     status === "verified"
       ? { label: "변경", state: "ok", run: change }
@@ -171,7 +180,7 @@ export function PhoneField({ mode, verifiedPhone, onStatus }: {
         {phoneError && <p className="s-phone-msg" role="alert">{phoneError}</p>}
       </div>
       <small>문자로 받은 인증번호로 확인합니다. 예매한 공연의 운영진이 급한 안내를 할 때 이 번호로 연락합니다.</small>
-      {status === "sent" && (
+      {codeOpen && (
         <div className="s-sms-code">
           <div className="s-label">
             <span id={codeLabelId}>인증번호</span>
