@@ -68,3 +68,21 @@ export const schoolEmailDomains = pgTable(
     index('school_email_domains_domain_idx').on(t.domain),
   ],
 );
+
+// A campus's department list (R63, ADR 0017). Migration 0021 seeds it from the 2025 public data; STAGE
+// admins add, rename and remove rows afterwards (UC-41). The name is the key: an account keeps the name
+// itself, and its foreign key follows a rename (#155).
+export const departments = pgTable(
+  'departments',
+  {
+    campusId: uuid().notNull(),
+    name: text().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'departments_pkey', columns: [t.campusId, t.name] }),
+    foreignKey({ name: 'departments_campus_id_fkey', columns: [t.campusId], foreignColumns: [campuses.id] }),
+    check('departments_name_check', sql`${t.name} = btrim(${t.name}) AND char_length(${t.name}) BETWEEN 1 AND 60`),
+  ],
+);

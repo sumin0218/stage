@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { uuidv7 } from '../src/database/uuid.js';
 import { registrableDomain, regions, type Region } from '../src/school/domain/school.js';
+import { campusNames, districtOf, placeOf } from './public-data.js';
 
 interface Row {
   SCHL_NM: string;
@@ -39,27 +40,10 @@ const moreCampuses: Record<string, { first: string; add: { name: string; region:
   한국외국어대학교: { first: '서울캠퍼스', add: [{ name: '글로벌캠퍼스', region: '경기도' }] },
 };
 
-// Campus names for schools whose campuses share a city, by the district in the address.
-const campusNames: Record<string, Record<string, string>> = {
-  가톨릭대학교: { 부천시: '성심교정', 서초구: '성의교정', 종로구: '성신교정' },
-};
-
 const collator = new Intl.Collator('ko');
 
 function hostOf(homepage: string): string {
   return homepage.trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#]/)[0]!.replace(/:\d+$/, '');
-}
-
-// The place a campus is known by: the city or county in a province, the county or the city itself
-// in a metropolitan city. 충청남도 천안시 동남구 … is 천안, 인천광역시 강화군 … is 강화.
-function placeOf(address: string): string {
-  const [first = '', second = ''] = address.split(/\s+/);
-  if (/도$/.test(first) || /군$/.test(second)) return second.replace(/(특례시|시|군)$/, '');
-  return first.replace(/(특별시|광역시|특별자치시)$/, '');
-}
-
-function districtOf(address: string): string {
-  return address.split(/\s+/)[1] ?? '';
 }
 
 interface Campus {

@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
 import { uniqueViolation, violation } from '../database/constraint.js';
 import type { EmailDomainRow, Region } from './domain/school.js';
-import { campuses, schoolEmailDomains, schools } from './school.schema.js';
+import { campuses, departments, schoolEmailDomains, schools } from './school.schema.js';
 
 export interface SchoolRow {
   schoolId: string;
@@ -71,6 +71,67 @@ export class SchoolRepository {
 
   allCampuses(): Promise<CampusRow[]> {
     return this.campusQuery();
+  }
+
+  // D36: campuses whose display name, lowercased, holds every word. strpos keeps % and _ plain.
+  searchCampuses(words: readonly string[]): Promise<CampusRow[]> {
+    if (words.length === 0) return Promise.resolve([]);
+    const label = sql`lower(${schools.name} || ' ' || coalesce(${campuses.name}, ''))`;
+    return this.campusQuery().where(and(...words.map((word) => sql`strpos(${label}, ${word}) > 0`)));
+  }
+
+  // R63: the names of a campus's departments. The primary key's index serves this.
+  async departmentsOf(campusId: string): Promise<string[]> {
+    const rows = await this.transactions
+      .executor()
+      .select({ name: departments.name })
+      .from(departments)
+      .where(eq(departments.campusId, campusId));
+    return rows.map((row) => row.name);
+  }
+
+  async departmentCounts(campusIds: readonly string[]): Promise<Map<string, number>> {
+    if (campusIds.length === 0) return new Map();
+    const rows = await this.transactions
+      .executor()
+      .select({ campusId: departments.campusId, count: sql<number>`count(*)::int` })
+      .from(departments)
+      .where(inArray(departments.campusId, [...campusIds]))
+      .groupBy(departments.campusId);
+    return new Map(rows.map((row) => [row.campusId, row.count]));
+  }
+
+  // False if the campus already has a department of that name (R63). The caller checks the campus.
+  async insertDepartment(campusId: string, name: string): Promise<boolean> {
+    const rows = await this.transactions
+      .executor()
+      .insert(departments)
+      .values({ campusId, name })
+      .onConflictDoNothing({ target: [departments.campusId, departments.name] })
+      .returning({ name: departments.name });
+    return rows.length > 0;
+  }
+
+  // 'taken' if the campus has a department of the new name (R63), false if there is no such department.
+  renameDepartment(campusId: string, from: string, to: string): Promise<boolean | 'taken'> {
+    return this.unlessTaken('departments_pkey', async () => {
+      const rows = await this.transactions
+        .executor()
+        .update(departments)
+        .set({ name: to })
+        .where(and(eq(departments.campusId, campusId), eq(departments.name, from)))
+        .returning({ name: departments.name });
+      return rows.length > 0;
+    });
+  }
+
+  async deleteDepartment(campusId: string, name: string): Promise<boolean> {
+    const rows = await this.transactions
+      .executor()
+      .delete(departments)
+      .where(and(eq(departments.campusId, campusId), eq(departments.name, name)))
+      .returning({ name: departments.name });
+    return rows.length > 0;
   }
 
   // q matches any part of the name, case ignored. strpos keeps % and _ in q as plain characters.

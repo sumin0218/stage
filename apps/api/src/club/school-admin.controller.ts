@@ -4,7 +4,9 @@ import { ZodPipe } from '../common/validation.js';
 import { TransactionService } from '../database/transaction.service.js';
 import {
   campusResponse,
+  departmentNameMax,
   isRegistrableEmailDomain,
+  normalizeDepartmentName,
   normalizeEmailDomain,
   regions,
   SchoolFacade,
@@ -32,6 +34,10 @@ const campusUpdateRequest = z
   .object({ campusName: campusName.nullable().optional(), region: region.nullable().optional() })
   .refine((body) => body.campusName !== undefined || body.region !== undefined, { message: '바꿀 필드를 하나 이상 보내 주세요.' });
 const emailDomainRequest = z.object({ campusId: z.uuid().nullable() });
+// R63: runs of spaces become one and the ends are trimmed before the length check.
+const departmentName = z.string().transform(normalizeDepartmentName).pipe(z.string().min(1).max(departmentNameMax));
+const departmentRequest = z.object({ name: departmentName });
+const departmentParam = new ZodPipe(departmentName);
 const uuid = new ZodPipe(z.uuid());
 const domainParam = new ZodPipe(emailDomain);
 
@@ -111,11 +117,35 @@ export class SchoolAdminController {
     return (await this.schools.allCampuses()).map(campusResponse);
   }
 
-  // AdminSchoolDetail: the school with each campus's club count.
+  // UC-41 step 5: the department list of a campus (R63). The list itself is read through
+  // GET /studio/campuses/{campusId}/departments, which any account may call.
+  @Post('campuses/:campusId/departments')
+  createDepartment(@Param('campusId', uuid) campusId: string, @Body(new ZodPipe(departmentRequest)) body: z.output<typeof departmentRequest>) {
+    return this.schools.addDepartment(campusId, body.name);
+  }
+
+  @Patch('campuses/:campusId/departments/:departmentName')
+  renameDepartment(
+    @Param('campusId', uuid) campusId: string,
+    @Param('departmentName', departmentParam) name: string,
+    @Body(new ZodPipe(departmentRequest)) body: z.output<typeof departmentRequest>,
+  ) {
+    return this.schools.renameDepartment(campusId, name, body.name);
+  }
+
+  @Delete('campuses/:campusId/departments/:departmentName')
+  @HttpCode(204)
+  async deleteDepartment(@Param('campusId', uuid) campusId: string, @Param('departmentName', departmentParam) name: string) {
+    await this.schools.deleteDepartment(campusId, name);
+  }
+
+  // AdminSchoolDetail: the school with each campus's club and department counts.
   private detail(work: () => Promise<SchoolDetail>) {
     return this.transactions.run(async () => {
       const school = await work();
-      const counts = await this.clubs.countsByCampus(school.campuses.map((campus) => campus.campusId));
+      const campusIds = school.campuses.map((campus) => campus.campusId);
+      const counts = await this.clubs.countsByCampus(campusIds);
+      const departments = await this.schools.departmentCounts(campusIds);
       return {
         schoolId: school.schoolId,
         name: school.name,
@@ -125,6 +155,7 @@ export class SchoolAdminController {
           name,
           region,
           clubCount: counts.get(campusId) ?? 0,
+          departmentCount: departments.get(campusId) ?? 0,
         })),
         emailDomains: school.emailDomains,
       };
