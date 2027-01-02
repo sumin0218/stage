@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { callApi, type ClubJoinResult } from "../../../lib/api";
 import { rememberReturnTo, sessionToken } from "../../../lib/cookies";
 import { commonFailure, unexpected, type FormState } from "../../../lib/messages";
-import { linkOff, linkUnknown, tokenShape } from "./texts";
+import { tokenShape, unusable } from "./texts";
 
 // UC-29. Without an account the user logs in or makes one first (UC-01). The page to come back to
 // stays in an httpOnly cookie, never in the login address.
@@ -23,10 +23,10 @@ export async function joinClub(token: string): Promise<FormState> {
     case "UNAUTHENTICATED":
       return signInFirst(token, "login");
     case "JOIN_LINK_DISABLED":
-      return { error: linkOff };
+      return { error: `${unusable.off.title}. ${unusable.off.text}` };
     case "NOT_FOUND":
     case "VALIDATION_FAILED":
-      return { error: linkUnknown };
+      return { error: `${unusable.unknown.title}. ${unusable.unknown.text}` };
     default:
       return commonFailure(result, {}) ?? unexpected();
   }

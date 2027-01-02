@@ -1,7 +1,8 @@
-import { Logo, ShowScene, showLook } from "@stage/ui";
+import { Logo } from "@stage/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LocalHead } from "../ui/studio-head";
+import { Chevron } from "../ui/tile";
 import "../ui/studio-head.css";
 import "./admin.css";
 
@@ -44,35 +45,6 @@ export function AdminFrame({ title, back, pill, tag = true, children }: {
         }
       />
       <main>{children}</main>
-    </div>
-  );
-}
-
-export function Chevron() {
-  return (
-    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-      <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-// The club card (S184, S181): a picture with the club on it. Clubs have no picture of their own, so it is
-// the design language's picture for a card without one, chosen by seed (docs/design/README.md).
-export function ClubCard({ seed, slug, name, line, flush }: {
-  seed: string;
-  slug: string;
-  name: string;
-  line: string;
-  flush?: boolean;
-}) {
-  return (
-    <div className={flush ? "a-club a-club-flush" : "a-club"}>
-      <ShowScene scene={showLook(seed).scene} />
-      <div className="a-club-text">
-        <small className="email">/{slug}</small>
-        <b>{name}</b>
-        <span>{line}</span>
-      </div>
     </div>
   );
 }

@@ -83,7 +83,7 @@ function Dashboard({ me }: { me: Me }) {
           </ul>
         )}
         <p className="panel-actions">
-          <Link href="/clubs/apply" className="button button-quiet">동아리 등록 신청</Link>
+          <Link href="/clubs/add" className="button button-quiet">동아리 추가</Link>
         </p>
       </section>
 

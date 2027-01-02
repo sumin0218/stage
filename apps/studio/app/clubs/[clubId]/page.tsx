@@ -19,8 +19,12 @@ export const dynamic = "force-dynamic";
 // shows where they hold a role.
 // UC-29: officers make, copy and turn off the join link here. Members are refused the link, so the
 // answer is used only when the page shows the officer sheets.
-export default async function ClubPage({ params }: { params: Promise<{ clubId: string }> }) {
+export default async function ClubPage({ params, searchParams }: {
+  params: Promise<{ clubId: string }>;
+  searchParams: Promise<{ joinLink?: string }>;
+}) {
   const { clubId } = await params;
+  const { joinLink: linkState } = await searchParams;
   const token = await requireToken();
   const path = `/studio/clubs/${encodeURIComponent(clubId)}`;
   const [club, members, me, joinLink] = await Promise.all([
@@ -104,6 +108,7 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
               clubId={club.data.clubId}
               live={joinLink.ok ? joinLink.data : null}
               unknown={!joinLink.ok && joinLink.problem.code !== "NOT_FOUND"}
+              turnedOff={linkState === "off"}
             />
           </section>
           <section className="sheet" aria-labelledby="add-member">

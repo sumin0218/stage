@@ -1,0 +1,61 @@
+/* The club card (S100, S181, S184): a picture with the club on it. Clubs have no picture of their own, so
+   it is the design language's picture for a card without one, chosen by seed (docs/design/README.md). */
+.s-club {
+  position: relative;
+  height: 196px;
+  margin: 0 0 26px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #242957;
+}
+/* The card clips the picture, so the picture drops its own line and corners. Its character stands at the
+   right, clear of the text at the bottom left. */
+.s-club .show-scene {
+  position: absolute;
+  inset: 0;
+  justify-content: flex-end;
+  height: 100%;
+  padding-right: 18px;
+  border: 0;
+  border-radius: 0;
+  box-sizing: border-box;
+}
+.s-club::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(21, 18, 12, 0) 25%, rgba(21, 18, 12, 0.86) 100%);
+}
+.s-club-text {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 23px;
+}
+.s-club-text small {
+  margin: 0 0 8px;
+  color: var(--s-quiet);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 17.5px;
+  letter-spacing: -0.1px;
+}
+.s-club-text b {
+  margin: 0 0 7px;
+  font-size: 30px;
+  font-weight: 780;
+  line-height: 37.2px;
+  letter-spacing: -1.35px;
+}
+.s-club-text span {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20.3px;
+}
+/* On S100 and S181 what follows starts right under the card */
+.s-club.s-club-flush {
+  margin-bottom: 0;
+}

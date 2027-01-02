@@ -86,54 +86,9 @@
   line-height: 32.4px;
   letter-spacing: -1.215px;
 }
-.a-tiles {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 8px 0 18px;
-}
-.a-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 96px;
-  padding: 14px 14px 13px;
-  border: 1px solid var(--s-line);
-  border-radius: 14px;
-  background: var(--s-field);
-  color: var(--s-text);
-  text-decoration: none;
-  box-sizing: border-box;
-}
-.a-tile b {
-  padding-right: 18px;
-  font-size: 15px;
-  font-weight: 720;
-  line-height: 19.5px;
-  letter-spacing: -0.45px;
-}
-.a-tile small {
-  margin-top: 8px;
-  padding-right: 18px;
-  color: var(--s-quiet);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16.8px;
-  letter-spacing: -0.1px;
-}
-.a-tile svg {
-  position: absolute;
-  top: 14px;
-  right: 12px;
-  color: #8d8982;
-  opacity: 0.5;
-}
 @media (min-width: 951px) {
   .a-home {
     padding: 26px var(--s-side) 40px;
-  }
-  .a-tiles {
-    gap: 10px;
   }
 }
 
@@ -409,68 +364,6 @@
 .a-pair .s-status {
   margin: 12px 0 0;
   text-align: left;
-}
-
-/* The club card (S184): a picture with the club on it. Clubs have no picture of their own, so it is the
-   design language's picture for a card without one, chosen by the club id (docs/design/README.md). */
-.a-club {
-  position: relative;
-  height: 196px;
-  margin: 0 0 26px;
-  overflow: hidden;
-  border-radius: 16px;
-  background: #242957;
-}
-/* The card clips the picture, so the picture drops its own line and corners. Its character stands at the
-   right, clear of the text at the bottom left. */
-.a-club .show-scene {
-  position: absolute;
-  inset: 0;
-  justify-content: flex-end;
-  height: 100%;
-  padding-right: 18px;
-  border: 0;
-  border-radius: 0;
-  box-sizing: border-box;
-}
-.a-club::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(21, 18, 12, 0) 25%, rgba(21, 18, 12, 0.86) 100%);
-}
-.a-club-text {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 23px;
-}
-.a-club-text small {
-  margin: 0 0 8px;
-  color: var(--s-quiet);
-  font-size: 12.5px;
-  font-weight: 650;
-  line-height: 17.5px;
-  letter-spacing: -0.1px;
-}
-.a-club-text b {
-  margin: 0 0 7px;
-  font-size: 30px;
-  font-weight: 780;
-  line-height: 37.2px;
-  letter-spacing: -1.35px;
-}
-.a-club-text span {
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 20.3px;
-}
-/* On S181 the form follows the card at once */
-.a-club.a-club-flush {
-  margin-bottom: 0;
 }
 
 /* 신청서 | 스테이지대 (S184): a quiet name at the left, the value at the right. One row a pair. */

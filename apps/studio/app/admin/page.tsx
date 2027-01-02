@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { callApi, type Me } from "../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../lib/auth";
-import { AdminFrame, Chevron } from "./admin-frame";
+import { Tile } from "../ui/tile";
+import { AdminFrame } from "./admin-frame";
 
 export const metadata = { title: "관리자 홈 | STAGE Admin" };
 export const dynamic = "force-dynamic";
@@ -20,17 +20,9 @@ export default async function AdminHome() {
     <AdminFrame title="관리자 홈" back="/" tag={false}>
       <section className="a-home" aria-labelledby="admin-home">
         <h2 id="admin-home">STAGE ADMIN</h2>
-        <nav className="a-tiles" aria-labelledby="admin-home">
-          <Link href="/admin/club-applications" className="a-tile">
-            <b>동아리 등록 신청</b>
-            <small>승인·반려 검토</small>
-            <Chevron />
-          </Link>
-          <Link href="/admin/schools" className="a-tile">
-            <b>공연장 관리</b>
-            <small>지금은 학교 관리만</small>
-            <Chevron />
-          </Link>
+        <nav className="s-tiles" aria-labelledby="admin-home">
+          <Tile href="/admin/club-applications" title="동아리 등록 신청" note="승인·반려 검토" />
+          <Tile href="/admin/schools" title="공연장 관리" note="지금은 학교 관리만" />
         </nav>
       </section>
     </AdminFrame>

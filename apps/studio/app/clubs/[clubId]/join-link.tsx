@@ -1,22 +1,25 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import type { ClubJoinLink } from "../../../lib/api";
 import { formatShowTime } from "../../../lib/datetime";
-import { Done, Notice } from "../../form-parts";
-import { createJoinLink, disableJoinLink, type JoinLinkState } from "./actions";
+import { Notice } from "../../form-parts";
+import { createJoinLink, type JoinLinkState } from "./actions";
 
 const empty: JoinLinkState = {};
 
-type Confirming = "new" | "off" | undefined;
+type Confirming = "new" | undefined;
 
 // UC-29 for officers. The address carries the link's token, which the API gives only in the answer
 // that makes the link, so the address is shown once, right after making it. Later the sheet shows who
-// made the live link and when.
-export function JoinLinkSheet({ clubId, live, unknown }: {
+// made the live link and when. Turning it off has its own page (S100), which comes back here with
+// turnedOff.
+export function JoinLinkSheet({ clubId, live, unknown, turnedOff }: {
   clubId: string;
   live: ClubJoinLink | null;
   unknown: boolean;
+  turnedOff: boolean;
 }) {
   const [confirming, setConfirming] = useState<Confirming>(undefined);
   const [made, createAction, creating] = useActionState(async () => {
@@ -24,12 +27,6 @@ export function JoinLinkSheet({ clubId, live, unknown }: {
     setConfirming(undefined);
     return next;
   }, empty);
-  const [off, disableAction, disabling] = useActionState(async () => {
-    const next = await disableJoinLink(clubId);
-    setConfirming(undefined);
-    return next;
-  }, empty);
-  const pending = creating || disabling;
   // The new address only while that link is the live one: another officer may have made a newer one.
   const fresh = made.token && made.joinLinkId === live?.joinLinkId ? made.token : undefined;
 
@@ -38,8 +35,7 @@ export function JoinLinkSheet({ clubId, live, unknown }: {
   return (
     <div className="stage-form">
       <Notice state={made} />
-      <Notice state={off} />
-      {!live && <Done state={off} />}
+      {!live && turnedOff && <div role="status" className="done">가입 링크를 껐습니다. 이제 그 링크로는 들어올 수 없습니다.</div>}
       {live ? (
         <p className="form-note">
           켜진 링크가 있어요. {formatShowTime(live.createdAt)}에 {live.createdBy.name}님이 만들었어요.
@@ -58,41 +54,25 @@ export function JoinLinkSheet({ clubId, live, unknown }: {
           <p className="form-note">새 링크를 만들면 지금 켜진 링크는 꺼지고, 그 링크로는 더 들어올 수 없어요.</p>
           <div className="member-actions">
             <form action={createAction}>
-              <button type="submit" className="button" disabled={pending} autoFocus>
+              <button type="submit" className="button" disabled={creating} autoFocus>
                 {creating ? "만드는 중" : "새 링크 만들기"}
               </button>
             </form>
-            <button type="button" className="link-button" onClick={() => setConfirming(undefined)} disabled={pending}>
-              취소
-            </button>
-          </div>
-        </div>
-      ) : confirming === "off" ? (
-        <div className="confirm">
-          <p className="form-note">가입 링크를 끌까요? 끄면 그 링크로는 들어올 수 없어요. 이미 들어온 부원은 그대로예요.</p>
-          <div className="member-actions">
-            <form action={disableAction}>
-              <button type="submit" className="button button-danger" disabled={pending} autoFocus>
-                {disabling ? "끄는 중" : "링크 끄기"}
-              </button>
-            </form>
-            <button type="button" className="link-button" onClick={() => setConfirming(undefined)} disabled={pending}>
+            <button type="button" className="link-button" onClick={() => setConfirming(undefined)} disabled={creating}>
               취소
             </button>
           </div>
         </div>
       ) : live ? (
         <div className="member-actions">
-          <button type="button" className="button button-quiet" onClick={() => setConfirming("new")} disabled={pending}>
+          <button type="button" className="button button-quiet" onClick={() => setConfirming("new")} disabled={creating}>
             새 링크 만들기
           </button>
-          <button type="button" className="link-button" onClick={() => setConfirming("off")} disabled={pending}>
-            링크 끄기
-          </button>
+          <Link href={`/clubs/${encodeURIComponent(clubId)}/join-link/off`} className="link-button">링크 끄기</Link>
         </div>
       ) : (
         <form action={createAction}>
-          <button type="submit" className="button" disabled={pending}>
+          <button type="submit" className="button" disabled={creating}>
             {creating ? "만드는 중" : "가입 링크 만들기"}
           </button>
         </form>

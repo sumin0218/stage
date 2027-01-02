@@ -41,8 +41,14 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   await expect(page.getByRole("link", { name: "STAGE 관리 열기" })).toHaveCount(0);
   expect((await page.goto(`${studio}/admin`))?.status()).toBe(404);
   expect((await page.goto(`${studio}/admin/club-applications`))?.status()).toBe(404);
+  // 동아리 추가 (S109) offers joining by link or applying for a new club.
   await page.goto(studio);
-  await page.getByRole("link", { name: "동아리 등록 신청" }).click();
+  await page.getByRole("link", { name: "동아리 추가" }).click();
+  await expect(page).toHaveURL(`${studio}/clubs/add`);
+  await expect(page.getByRole("heading", { name: "어떻게 시작하시겠습니까?" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^기존 동아리 가입/ })).toHaveAttribute("href", "/join");
+  await noSideScroll(page);
+  await page.getByRole("link", { name: /^새 동아리 등록/ }).click();
 
   // Step 2 comes first on screen: the school email is checked before the form (S092, S093).
   await expect(page.getByRole("heading", { name: "동아리 등록 신청" })).toBeVisible();
