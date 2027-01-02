@@ -9,7 +9,6 @@ export interface SolapiConfig {
 }
 
 const endpoint = 'https://api.solapi.com/messages/v4/send-many/fast';
-const saltAlphabet = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 // SOLAPI's HMAC header: the signature is the hex HMAC-SHA256 of date + salt under the API secret.
 export function solapiAuthorization(config: Pick<SolapiConfig, 'apiKey' | 'apiSecret'>, date: string, salt: string): string {
@@ -17,8 +16,9 @@ export function solapiAuthorization(config: Pick<SolapiConfig, 'apiKey' | 'apiSe
   return `HMAC-SHA256 apiKey=${config.apiKey}, date=${date}, salt=${salt}, signature=${signature}`;
 }
 
-export function solapiSalt(length = 32): string {
-  return [...randomBytes(length)].map((byte) => saltAlphabet[byte % saltAlphabet.length]).join('');
+// A random salt for each request: 32 hex characters from 16 random bytes.
+export function solapiSalt(): string {
+  return randomBytes(16).toString('hex');
 }
 
 interface SendResult {

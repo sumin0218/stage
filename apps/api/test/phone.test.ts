@@ -103,7 +103,7 @@ describe('SOLAPI text sender', () => {
     const header = solapiAuthorization(config, '2027-01-02T03:04:05Z', 'a'.repeat(32));
     const signature = createHmac('sha256', 'test-secret').update(`2027-01-02T03:04:05Z${'a'.repeat(32)}`).digest('hex');
     assert.equal(header, `HMAC-SHA256 apiKey=NCSTESTKEY, date=2027-01-02T03:04:05Z, salt=${'a'.repeat(32)}, signature=${signature}`);
-    assert.match(solapiSalt(), /^[0-9A-Za-z]{32}$/);
+    assert.match(solapiSalt(), /^[0-9a-f]{32}$/);
     assert.notEqual(solapiSalt(), solapiSalt());
   });
 

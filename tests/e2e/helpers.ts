@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 
@@ -15,7 +15,7 @@ export const uniqueEmail = (label: string) => `e2e-${label}-${randomBytes(5).toS
 export const testSchool = { name: "스테이지대학교", emailDomain: "stage-test.ac.kr" };
 export const uniqueSchoolEmail = (label: string) => `e2e-${label}-${randomBytes(5).toString("hex")}@${testSchool.emailDomain}`;
 // The e2e API sends each text as a mail to <digits>@sms.stage.test (SMS_PROVIDER=mail, ADR 0018).
-export const uniquePhone = () => `010${String(randomBytes(4).readUInt32BE() % 100_000_000).padStart(8, "0")}`;
+export const uniquePhone = () => `010${String(randomInt(0, 100_000_000)).padStart(8, "0")}`;
 export const formatPhone = (digits: string) => digits.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
 // A made-up client address for each text, so one address's 20 an hour (R65) does not stop a run. The
 // API believes the header because the e2e config sets TRUST_PROXY to 127.0.0.1.
