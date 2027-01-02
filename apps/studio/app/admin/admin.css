@@ -1,6 +1,12 @@
-/* STAGE ADMIN in the confirmed mockup STAGE-All-v6: S183 학교 목록 and S184 학교 연결, measured in the
-   browser at 390px and 1280px. The page head and the PC head are the studio's (ui/studio-head.css); the
-   column is the mockup's pair column. */
+/* STAGE ADMIN in the confirmed mockup STAGE-All-v6: S208 ADMIN 홈, S179 신청 목록, S180 승인 검토, S181
+   반려, S183 학교 목록 and S184 학교 연결, measured in the browser at 390px and 1280px. The page head and
+   the PC head are the studio's (ui/studio-head.css); the column is the mockup's pair column. */
+
+/* The rule between the rows of S179 and over a PC section of S179–S181 is a cooler gray than the field
+   lines. */
+.s-admin {
+  --a-rule: #2a2a31;
+}
 
 /* The brand on the ADMIN head: the logo picture carries its own empty space, so the tag sits 6px off. */
 .a-brand {
@@ -47,11 +53,199 @@
   line-height: 15.95px;
   letter-spacing: -0.4px;
 }
-/* The PC head carries ADMIN already */
+/* Where the page stands: 관리자 on the list (S179), the application's state on its review (S180) */
+.a-pill {
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #353021;
+  color: var(--s-yellow);
+  font-size: 12px;
+  font-weight: 720;
+  line-height: 17.4px;
+  letter-spacing: -0.4px;
+  white-space: nowrap;
+}
+/* The PC head carries ADMIN already; the pill stays */
 @media (min-width: 951px) {
-  .a-local-end {
+  .a-phone-only {
     display: none;
   }
+}
+
+/* S208 ADMIN 홈: the title and two tiles in a 620px column */
+.a-home {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 26px 20px 40px;
+  box-sizing: border-box;
+}
+.a-home h2 {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 780;
+  line-height: 32.4px;
+  letter-spacing: -1.215px;
+}
+.a-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 18px;
+}
+.a-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 96px;
+  padding: 14px 14px 13px;
+  border: 1px solid var(--s-line);
+  border-radius: 14px;
+  background: var(--s-field);
+  color: var(--s-text);
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.a-tile b {
+  padding-right: 18px;
+  font-size: 15px;
+  font-weight: 720;
+  line-height: 19.5px;
+  letter-spacing: -0.45px;
+}
+.a-tile small {
+  margin-top: 8px;
+  padding-right: 18px;
+  color: var(--s-quiet);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16.8px;
+  letter-spacing: -0.1px;
+}
+.a-tile svg {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+  color: #8d8982;
+  opacity: 0.5;
+}
+@media (min-width: 951px) {
+  .a-home {
+    padding: 26px var(--s-side) 40px;
+  }
+  .a-tiles {
+    gap: 10px;
+  }
+}
+
+/* S179: the three states as tabs with their counts */
+.a-tabs {
+  display: flex;
+  gap: 28px;
+  height: 48px;
+  margin: 15px 0 3px;
+  border-bottom: 1px solid var(--a-rule);
+  box-sizing: border-box;
+}
+.a-tabs a {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 3px solid transparent;
+  color: var(--s-hint);
+  font-size: 15px;
+  font-weight: 460;
+  line-height: 21.75px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.a-tabs a[aria-current="page"] {
+  border-bottom-color: var(--s-yellow);
+  color: #fff;
+  font-weight: 800;
+}
+.a-tabs a:focus-visible {
+  outline-offset: -4px;
+}
+
+/* S179: an application or a club as a row with its mark, its name and a quiet line, and at the right what
+   it waits for */
+.a-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.a-person {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 70px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--a-rule);
+  color: var(--s-text);
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 20.3px;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.a-person > span:nth-child(2) {
+  min-width: 0;
+}
+.a-person small {
+  display: block;
+  margin-top: 4px;
+  color: var(--s-hint);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 17.4px;
+  letter-spacing: -0.1px;
+}
+.a-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #35312b;
+  color: #cdbaff;
+  font-size: 14px;
+  font-weight: 900;
+}
+.a-avatar[data-tone="green"] {
+  background: #263635;
+  color: #9adfc9;
+}
+.a-person-end {
+  flex: none;
+  margin-left: auto;
+}
+.a-review {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  color: var(--s-yellow);
+  font-size: 13px;
+  line-height: 18.85px;
+}
+.a-count {
+  color: var(--s-yellow);
+}
+.s-admin .a-people .a-empty {
+  margin: 0;
+  border-bottom: 1px solid var(--a-rule);
+}
+/* The way on to 학교 관리 under the column */
+.a-foot {
+  max-width: 485px;
+  margin: 0 auto;
+  padding: 0 20px 20px;
+  box-sizing: border-box;
+}
+.a-foot .s-link {
+  width: 100%;
 }
 
 /* The column */
@@ -80,6 +274,13 @@
   font-weight: 720;
   line-height: 24.32px;
   letter-spacing: -0.57px;
+}
+/* A title of the compact pages (S179, S180) */
+.a-pair h2.a-title {
+  margin: 0;
+  font-size: 27px;
+  line-height: 32.4px;
+  letter-spacing: -1.215px;
 }
 /* A section after the first: 24px down on a phone, under a line on the PC */
 .a-section {
@@ -188,6 +389,28 @@
   line-height: 1.5;
 }
 
+/* S180: what approving does, with a yellow bar at the left */
+.a-note {
+  margin: 18px 0;
+  padding: 16px;
+  border-left: 3px solid var(--s-yellow);
+  border-radius: 4px 12px 12px 4px;
+  background: var(--s-field);
+  color: #d4cfc8;
+  line-height: 21.7px;
+}
+.a-pair a.s-gray {
+  color: var(--s-text);
+  text-decoration: none;
+}
+.a-pair .s-link-line .s-link {
+  width: 100%;
+}
+.a-pair .s-status {
+  margin: 12px 0 0;
+  text-align: left;
+}
+
 /* The club card (S184): a picture with the club on it. Clubs have no picture of their own, so it is the
    design language's picture for a card without one, chosen by the club id (docs/design/README.md). */
 .a-club {
@@ -245,6 +468,10 @@
   font-weight: 650;
   line-height: 20.3px;
 }
+/* On S181 the form follows the card at once */
+.a-club.a-club-flush {
+  margin-bottom: 0;
+}
 
 /* 신청서 | 스테이지대 (S184): a quiet name at the left, the value at the right. One row a pair. */
 .a-kvs {
@@ -276,6 +503,21 @@
   line-height: 21.75px;
   letter-spacing: -0.3px;
   text-align: right;
+  overflow-wrap: anywhere;
+}
+/* The mockup's plain underline, not the 2px one of @stage/ui */
+.a-kv dd a {
+  color: inherit;
+  text-decoration-thickness: auto;
+  text-underline-offset: auto;
+}
+/* S180: the application, a line under every row on the PC too. A memo keeps its line breaks. */
+.a-kvs-lined .a-kv {
+  gap: 12px;
+  min-height: 44px;
+}
+.a-kv dd.a-lines {
+  white-space: pre-line;
 }
 /* The form under it starts 20px down, its first label at the top */
 .a-section-tight {
@@ -294,14 +536,24 @@
   .a-pair > * {
     min-width: 0;
   }
-  .a-rows > li:last-child .a-row {
+  .a-rows > li:last-child .a-row,
+  .a-applications > li:last-child > :is(.a-person, .a-empty) {
     border-bottom-color: transparent;
   }
   .a-section {
     padding-top: 20px;
     border-top: 1px solid var(--s-line);
   }
+  .a-section.a-cool {
+    border-top-color: var(--a-rule);
+  }
   .a-kv {
     border-bottom-color: transparent;
+  }
+  .a-kvs-lined .a-kv {
+    border-bottom-color: var(--s-line);
+  }
+  .a-tabs {
+    margin: 0;
   }
 }

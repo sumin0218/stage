@@ -1,8 +1,8 @@
-import { clubGenreNames, ShowScene, showLook } from "@stage/ui";
+import { clubGenreNames } from "@stage/ui";
 import { notFound } from "next/navigation";
 import { callApi, type AdminClub, type Campus } from "../../../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../../../lib/auth";
-import { AdminFrame } from "../../../admin-frame";
+import { AdminFrame, ClubCard } from "../../../admin-frame";
 import { CampusLinkForm } from "./form";
 
 export const metadata = { title: "학교 연결 | STAGE Admin" };
@@ -49,14 +49,10 @@ export default async function ClubSchoolPage({ params }: { params: Promise<{ clu
         <div>
           <h2>학교와 동아리 연결</h2>
           <p className="a-sub">기존 신청서의 이름을 확인하세요.</p>
-          <div className="a-club">
-            <ShowScene scene={showLook(data.clubId).scene} />
-            <div className="a-club-text">
-              <small className="email">/{data.slug}</small>
-              <b>{data.name}</b>
-              <span>{data.campus?.name ?? "학교 연결 전"} · {clubGenreNames[data.genre]} 동아리</span>
-            </div>
-          </div>
+          <ClubCard
+            seed={data.clubId} slug={data.slug} name={data.name}
+            line={`${data.campus?.name ?? "학교 연결 전"} · ${clubGenreNames[data.genre]} 동아리`}
+          />
           <dl className="a-kvs">
             <div className="a-kv">
               <dt>신청서</dt>
