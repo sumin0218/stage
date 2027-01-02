@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
+import { artistAccountResponse } from '../auth/auth.facade.js';
 import { CurrentAccount, type SignedInAccount } from '../common/current-account.js';
 import { slugField, ZodPipe } from '../common/validation.js';
 import { uploadedImage } from '../storage/image-body.js';
@@ -212,7 +213,7 @@ export class ShowArtistStudioController {
         name: artist.name,
         tagline: artist.tagline,
         photoUrl: await this.storage.urlOf(artist.photoKey),
-        account: artist.account && { accountId: artist.account.accountId, name: artist.account.name },
+        account: artist.account && artistAccountResponse(artist.account),
       })),
     );
   }

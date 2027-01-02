@@ -1,5 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AuthFacade, type ClubLeadership, type ClubMember, type ClubRole, type JoinLink } from '../auth/auth.facade.js';
+import {
+  AuthFacade,
+  type ClubLeadership,
+  type ClubMember,
+  type ClubRole,
+  type JoinLink,
+  type MemberList,
+  type MemberQuery,
+} from '../auth/auth.facade.js';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { SchoolFacade, type Campus } from '../school/school.facade.js';
@@ -84,10 +92,11 @@ export class ClubService {
 
   // Any member reads the list. viewerRole tells the controller whether to show emails, which only
   // officers see (ADR 0007).
-  members(clubId: string, accountId: string): Promise<{ viewerRole: ClubRole; members: ClubMember[] }> {
+  // Members of the club read its members; another club's member gets FORBIDDEN (R51).
+  members(clubId: string, accountId: string, query: MemberQuery = {}): Promise<{ viewerRole: ClubRole; list: MemberList }> {
     return this.transactions.run(async () => {
       const { role } = await this.asMember(clubId, accountId);
-      return { viewerRole: role, members: await this.auth.clubMembersOf(clubId, accountId) };
+      return { viewerRole: role, list: await this.auth.clubMembersOf(clubId, accountId, query) };
     });
   }
 

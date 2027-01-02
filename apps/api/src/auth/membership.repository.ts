@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
+import { affiliationOf, type StoredAffiliation } from './account.repository.js';
 import { accounts, clubMembers, clubRole, showParticipants, showRole } from './auth.schema.js';
 import type { ParticipantRole } from './domain/show-roles.js';
 
@@ -11,6 +12,9 @@ export interface MemberRow {
   accountId: string;
   email: string;
   name: string;
+  photoKey: string | null;
+  // 학교 소속, which only members of the same club read (R51).
+  school: StoredAffiliation | null;
   role: ClubRole;
   createdAt: Date;
 }
@@ -19,6 +23,10 @@ const memberColumns = {
   accountId: clubMembers.accountId,
   email: accounts.email,
   name: accounts.name,
+  photoKey: accounts.photoKey,
+  campusId: accounts.campusId,
+  department: accounts.department,
+  admissionYear: accounts.admissionYear,
   role: clubMembers.role,
   createdAt: clubMembers.createdAt,
 };
@@ -64,13 +72,14 @@ export class MembershipRepository {
     return row?.role;
   }
 
-  members(clubId: string): Promise<MemberRow[]> {
-    return this.transactions
+  async members(clubId: string): Promise<MemberRow[]> {
+    const rows = await this.transactions
       .executor()
       .select(memberColumns)
       .from(clubMembers)
       .innerJoin(accounts, eq(accounts.id, clubMembers.accountId))
       .where(eq(clubMembers.clubId, clubId));
+    return rows.map(affiliationOf);
   }
 
   // For the admin club list: how many members each club has and who its president is.
@@ -97,7 +106,7 @@ export class MembershipRepository {
       .from(clubMembers)
       .innerJoin(accounts, eq(accounts.id, clubMembers.accountId))
       .where(and(eq(clubMembers.clubId, clubId), eq(clubMembers.accountId, accountId)));
-    return row;
+    return row && affiliationOf(row);
   }
 
   // Member and role changes in one club run one at a time, behind a transaction-level advisory lock

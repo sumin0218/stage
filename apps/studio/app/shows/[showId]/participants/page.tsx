@@ -1,4 +1,4 @@
-import { callApi, type ClubMember, type StudioArtist } from "../../../../lib/api";
+import { callApi, type ClubMember, type ClubMemberList, type StudioArtist } from "../../../../lib/api";
 import { leaveIfSignedOut } from "../../../../lib/auth";
 import { readLineup, readParticipants } from "../data";
 import { ShowFrame, ShowRefused } from "../frame";
@@ -22,11 +22,11 @@ export default async function ParticipantsTab({ params }: { params: Promise<{ sh
     readLineup(context),
     readParticipants(context),
     callApi<StudioArtist[]>("GET", `${clubPath}/artists`, { token }),
-    callApi<ClubMember[]>("GET", `${clubPath}/members`, { token }),
+    callApi<ClubMemberList>("GET", `${clubPath}/members`, { token }),
   ]);
   for (const result of [artists, members]) leaveIfSignedOut(result);
   const clubArtists = artists.ok ? artists.data : [];
-  const clubMembers = members.ok ? members.data : [];
+  const clubMembers = members.ok ? members.data.items : [];
 
   // Officers are staff in every show (R55). The participant list is for officers; others see the
   // officers from the member list.

@@ -45,7 +45,7 @@ const adminOperations = operations.filter(({ path }) => path.startsWith('/admin/
 // 관객 응답에 나오면 안 되는 필드 이름. 이메일과 계정, 계정 프로필, 재고 수량, 통계, 공개 동의 여부와 저장 키다.
 const fieldsHiddenFromAttendees = [
   'email', 'verifiedEmail', 'accountId', 'actor', 'createdBy', 'recordedBy', 'roles',
-  'phone', 'birthDate', 'admissionYear', 'needsProfileSetup',
+  'phone', 'birthDate', 'school', 'department', 'admissionYear', 'needsProfileSetup',
   'capacity', 'allocation', 'allocations', 'validCount', 'held', 'remaining', 'quota', 'inviteQuotas',
   'issuedCount', 'canceledCount', 'checkedInCount', 'noShowRate', 'visitCount', 'bookingCount',
   'photoPublicConsent', 'bioPublicConsent', 'photoKey', 'posterKey', 'checkedInAt', 'gateName',

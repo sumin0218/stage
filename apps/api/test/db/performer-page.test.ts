@@ -9,7 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { createApp } from '../../src/app.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
-import { accounts, accountSessions, artists, clubMembers, clubs, shows, visitReferrals } from '../../src/database/schema.js';
+import { accounts, accountSessions, artists, campuses, clubMembers, clubs, departments, shows, visitReferrals } from '../../src/database/schema.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
 import { visitReferral } from '../../src/stats/domain/visit-throttle.js';
@@ -323,21 +323,34 @@ test('UC-21 step 3, D12, decision 18: before publishing, the member of a profile
     // A member is no artist of the show until its linked profile is in the lineup; no role is given.
     expectProblem(await call('GET', `/studio/shows/${s.showId}/preview`, member), 403, 'FORBIDDEN');
     await db().update(artists).set({ accountId: member.accountId }).where(eq(artists.id, s.nare.artistId));
+    // R51, #156: the member's 학교 소속 stays out of the audience page.
+    const [seeded] = await db()
+      .select({ campusId: departments.campusId, department: departments.name, campusName: campuses.name })
+      .from(departments)
+      .innerJoin(campuses, eq(campuses.id, departments.campusId))
+      .limit(1);
+    assert.ok(seeded, 'run the 0021 seed');
+    await db()
+      .update(accounts)
+      .set({ campusId: seeded.campusId, department: seeded.department, admissionYear: 2024 })
+      .where(eq(accounts.id, member.accountId));
 
     // The draft's preview is the audience page, nothing an audience would not see.
     const preview = await call('GET', `/studio/shows/${s.showId}/preview`, member);
     assert.equal(preview.statusCode, 200, preview.body);
     assert.ok(!preview.body.includes(s.secret));
+    for (const hidden of [seeded.campusId, seeded.department, '"school"', '"admissionYear"']) assert.ok(!preview.body.includes(hidden), hidden);
     const { performers, clubSlug, slug } = preview.json() as { performers: { artistId: string }[]; clubSlug: string; slug: string };
     // The club's artist list says which profile is the member's own; its place in the lineup and its
     // link follow.
     const listed = (await call('GET', `/studio/clubs/${s.clubId}/artists`, member)).json() as {
       artistId: string;
       slug: string;
-      account: { accountId: string } | null;
+      account: { accountId: string; school: { department: string } | null } | null;
     }[];
     const own = listed.find(({ account }) => account?.accountId === member.accountId)!;
     assert.equal(own.artistId, s.nare.artistId);
+    assert.equal(own.account?.school?.department, seeded.department);
     assert.deepEqual(performers.map(({ artistId }) => artistId), [s.nare.artistId, s.sky.artistId]);
     assert.equal(`/public/clubs/${clubSlug}/shows/${slug}/performers/${own.slug}`, performerUrl(s, s.nare.slug));
 

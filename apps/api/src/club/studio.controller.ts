@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { isOfficer, type ClubMember, type JoinLink } from '../auth/auth.facade.js';
+import { artistAccountResponse, isOfficer, schoolAffiliationResponse, type ClubMember, type JoinLink } from '../auth/auth.facade.js';
 import { CurrentAccount, type SignedInAccount } from '../common/current-account.js';
 import { emailField, slugField, ZodPipe } from '../common/validation.js';
 import { uploadedImage } from '../storage/image-body.js';
@@ -66,6 +66,18 @@ const clubReapplyRequest = z.object({
 // A new member always starts as a member; the president makes officers (UC-02).
 const memberAddRequest = z.object({ email: emailField });
 const memberRoleRequest = z.object({ role: z.enum(['OFFICER', 'MEMBER']) });
+// D28: the club home's member list asks for a page, a part of the name and a role. All are optional;
+// an empty or blank name is no filter.
+const memberListQuery = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  query: z
+    .string()
+    .max(50)
+    .trim()
+    .optional()
+    .transform((value) => value || undefined),
+  role: z.enum(['PRESIDENT', 'OFFICER', 'MEMBER']).optional(),
+});
 // 32 random bytes in base64url (openapi.yaml SecretToken). The token never goes into an error.
 const joinTokenRequest = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 const artistName = z.string().trim().min(1).max(50);
@@ -137,7 +149,10 @@ export class ClubApplicationStudioController {
 // guard has already checked the session; the service checks the role in the database.
 @Controller('studio/clubs')
 export class ClubStudioController {
-  constructor(@Inject(ClubService) private readonly clubs: ClubService) {}
+  constructor(
+    @Inject(ClubService) private readonly clubs: ClubService,
+    @Inject(ImageStorage) private readonly storage: ImageStorage,
+  ) {}
 
   @Get(':clubId')
   async getClub(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
@@ -145,11 +160,17 @@ export class ClubStudioController {
   }
 
   @Get(':clubId/members')
-  async listMembers(@CurrentAccount() account: SignedInAccount, @Param('clubId', uuid) clubId: string) {
-    const { viewerRole, members } = await this.clubs.members(clubId, account.accountId);
-    // Emails are for officers only (ADR 0007); members see names and roles.
+  async listMembers(
+    @CurrentAccount() account: SignedInAccount,
+    @Param('clubId', uuid) clubId: string,
+    @Query(new ZodPipe(memberListQuery)) query: z.output<typeof memberListQuery>,
+  ) {
+    const { viewerRole, list } = await this.clubs.members(clubId, account.accountId, query);
+    // Emails are for officers only (ADR 0007); members see names, photos, schools and roles.
     const withEmail = isOfficer(viewerRole);
-    return members.map((member) => memberResponse(member, withEmail));
+    const { total, memberCount, page, pageSize } = list;
+    const items = await Promise.all(list.items.map((member) => memberResponse(this.storage, member, withEmail)));
+    return { items, total, memberCount, page, pageSize };
   }
 
   @Post(':clubId/members')
@@ -159,7 +180,7 @@ export class ClubStudioController {
     @Param('clubId', uuid) clubId: string,
     @Body(new ZodPipe(memberAddRequest)) body: z.output<typeof memberAddRequest>,
   ) {
-    return memberResponse(await this.clubs.addMember(clubId, account.accountId, body.email));
+    return memberResponse(this.storage, await this.clubs.addMember(clubId, account.accountId, body.email));
   }
 
   @Patch(':clubId/members/:accountId')
@@ -169,7 +190,7 @@ export class ClubStudioController {
     @Param('accountId', uuid) accountId: string,
     @Body(new ZodPipe(memberRoleRequest)) body: z.output<typeof memberRoleRequest>,
   ) {
-    return memberResponse(await this.clubs.setMemberRole(clubId, account.accountId, accountId, body.role));
+    return memberResponse(this.storage, await this.clubs.setMemberRole(clubId, account.accountId, accountId, body.role));
   }
 
   @Post(':clubId/members/:accountId/hand-over')
@@ -179,7 +200,7 @@ export class ClubStudioController {
     @Param('clubId', uuid) clubId: string,
     @Param('accountId', uuid) accountId: string,
   ) {
-    return memberResponse(await this.clubs.handOver(clubId, account.accountId, accountId));
+    return memberResponse(this.storage, await this.clubs.handOver(clubId, account.accountId, accountId));
   }
 
   @Delete(':clubId/members/:accountId')
@@ -379,7 +400,7 @@ async function artistResponse(storage: ImageStorage, artist: StudioArtist) {
     slug,
     name,
     tagline,
-    account,
+    account: account && artistAccountResponse(account),
     guestType,
     schoolName,
     photoUrl: await storage.urlOf(artist.photoKey),
@@ -401,8 +422,17 @@ function joinLinkResponse(link: JoinLink) {
   return { joinLinkId: link.joinLinkId, createdAt: link.createdAt.toISOString(), createdBy: link.createdBy };
 }
 
-// The add, role and hand-over routes answer an officer or the president, so they carry the email.
-function memberResponse(member: ClubMember, withEmail = true) {
-  const { accountId, email, name, role, createdAt } = member;
-  return { accountId, ...(withEmail ? { email } : {}), name, role, createdAt: createdAt.toISOString() };
+// ClubMember, field by field: the phone and the birth date stay out (R51). The add, role and hand-over
+// routes answer an officer or the president, so they carry the email.
+async function memberResponse(storage: ImageStorage, member: ClubMember, withEmail = true) {
+  const { accountId, email, name, school, role, createdAt } = member;
+  return {
+    accountId,
+    ...(withEmail ? { email } : {}),
+    name,
+    photoUrl: await storage.urlOf(member.photoKey),
+    school: schoolAffiliationResponse(school),
+    role,
+    createdAt: createdAt.toISOString(),
+  };
 }

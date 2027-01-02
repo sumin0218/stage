@@ -544,6 +544,21 @@ test('UC-31: the account photo comes back on sign-in and on /studio/me, and goes
   ok(await call('DELETE', '/studio/me/photo', who));
 });
 
+test('UC-02, #156: club members read a member\'s account photo in the member list; no photo is null', async (t) => {
+  t.after(removeMade);
+  const c = await club();
+  ok<Account>(await upload('/studio/me/photo', c.member, await picture('#c0392b')));
+  const [key] = storage.under(`accounts/${c.member.accountId}/photo/`);
+  for (const viewer of [c.officer, c.member]) {
+    const list = ok<{ items: { accountId: string; photoUrl: string | null }[] }>(await call('GET', `/studio/clubs/${c.clubId}/members`, viewer));
+    const photos = new Map(list.items.map((member) => [member.accountId, member.photoUrl]));
+    assert.deepEqual(
+      [photos.get(c.president.accountId), photos.get(c.officer.accountId), photos.get(c.member.accountId)],
+      [null, null, imageAddress(key!)],
+    );
+  }
+});
+
 interface StudioArtist {
   artistId: string;
   photoUrl: string | null;

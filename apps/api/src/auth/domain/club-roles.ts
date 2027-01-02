@@ -59,3 +59,27 @@ export function memberListFor<T extends ListedMember>(members: readonly T[], vie
   const first = (member: T) => (member.accountId === viewerId ? 0 : 1);
   return [...members].sort((a, b) => first(a) - first(b) || compareMembers(a, b));
 }
+
+// D28: the club home shows ten members a page.
+export const memberPageSize = 10;
+
+export interface MemberFilter {
+  // A part of the real name. Case and the spaces around it do not count; empty means no filter.
+  query?: string;
+  role?: ClubRoleName;
+}
+
+const searchable = (text: string) => text.normalize('NFC').toLocaleLowerCase('ko');
+
+// The member list narrowed by name and role. The order stays.
+export function filterMembers<T extends ListedMember>(members: readonly T[], filter: MemberFilter): T[] {
+  const part = searchable(filter.query?.trim() ?? '');
+  return members.filter(
+    (member) => (filter.role === undefined || member.role === filter.role) && (part === '' || searchable(member.name).includes(part)),
+  );
+}
+
+// Page n, counted from 1. A page past the end is empty.
+export function pageOf<T>(items: readonly T[], page: number, size = memberPageSize): T[] {
+  return items.slice((page - 1) * size, page * size);
+}

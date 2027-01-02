@@ -10,6 +10,7 @@ export type EmailVerificationStarted = Schemas["EmailVerificationStarted"];
 export type VerificationToken = Schemas["VerificationToken"];
 export type Club = Schemas["Club"];
 export type ClubMember = Schemas["ClubMember"];
+export type ClubMemberList = Schemas["ClubMemberList"];
 export type StudioArtist = Schemas["StudioArtist"];
 export type ArtistCreateRequest = Schemas["ArtistCreateRequest"];
 export type ArtistUpdateRequest = Schemas["ArtistUpdateRequest"];

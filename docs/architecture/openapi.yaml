@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.21.0
+  version: 0.22.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 공연 일정과 상태의 규칙은 docs/architecture/api.md에 있다.
@@ -1271,21 +1271,45 @@ paths:
       operationId: listMembers
       x-stage-status: implemented
       summary: 구성원 목록
-      description: 요청한 구성원을 먼저, 그다음 대표, 임원진, 부원 순으로 담고 같은 역할 안에서는 본명 가나다 순이다(D43). 이메일은 임원진에게만 담는다(ADR 0007).
+      description: |
+        요청한 구성원을 먼저, 그다음 대표, 임원진, 부원 순으로 담고 같은 역할 안에서는 본명 가나다 순이다(D43).
+        이메일은 임원진에게만 담는다(ADR 0007). 사진과 학교 소속은 같은 동아리 구성원인 요청자에게만 준다(R51).
+        휴대전화 번호와 생년월일은 담지 않는다.
+
+        `query`와 `role`로 좁힌 뒤 `page`로 열 명씩 나눈다. 세 값은 모두 선택이다. `page`를 빼면 조건에 맞는 구성원을
+        모두 준다. 공연 참여자 화면(S116)의 스태프 지정이 전체 목록을 쓴다. 마지막 쪽보다 큰 `page`는 빈 `items`를 준다.
+        검색이나 필터를 바꾸면 화면은 1쪽으로 돌아간다.
       security:
         - staffSession: []
       x-stage-roles: [CLUB_MEMBER]
       parameters:
         - $ref: '#/components/parameters/ClubId'
+        - name: page
+          in: query
+          required: false
+          description: 1부터 센다. 한 쪽은 열 명이다
+          schema:
+            type: integer
+            minimum: 1
+        - name: query
+          in: query
+          required: false
+          description: 본명의 일부. 앞뒤 공백과 대소문자를 가리지 않는다. 빈 값은 조건이 없는 것이다
+          schema:
+            type: string
+            maxLength: 50
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ClubRole'
       responses:
         '200':
           description: 구성원
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ClubMember'
+                $ref: '#/components/schemas/ClubMemberList'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1512,7 +1536,7 @@ paths:
       operationId: listArtists
       x-stage-status: implemented
       summary: 아티스트 목록
-      description: '이름 순이다. 구성원은 프로필에 연결한 계정의 본명을 함께 본다(D15). 나누지 않고 동아리의 아티스트를 모두 준다. 아티스트 관리 화면(S102)은 이 응답으로 전체 수, 활동명·팀명과 본명 검색, 계정 연결 필터, 나눠 보기를 한다. 연결된 계정의 학교 소속은 #156에서 더한다'
+      description: '이름 순이다. 구성원은 프로필에 연결한 계정의 본명을 함께 본다(D15). 나누지 않고 동아리의 아티스트를 모두 준다. 아티스트 관리 화면(S102)은 이 응답으로 전체 수, 활동명·팀명과 본명 검색, 계정 연결 필터, 나눠 보기를 한다. 연결된 계정의 학교 소속은 account.school에 담는다(R51)'
       security:
         - staffSession: []
       x-stage-roles: [CLUB_MEMBER]
@@ -4963,9 +4987,33 @@ components:
         createdAt:
           type: string
           format: date-time
+    ClubMemberList:
+      type: object
+      required: [items, total, memberCount, page, pageSize]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClubMember'
+        total:
+          type: integer
+          minimum: 0
+          description: query와 role에 맞는 구성원 수
+        memberCount:
+          type: integer
+          minimum: 1
+          description: 동아리의 전체 구성원 수("부원 N명")
+        page:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 담은 쪽. page를 보내지 않았으면 null이고 items에 조건에 맞는 모두를 담는다
+        pageSize:
+          type: integer
+          description: 한 쪽의 구성원 수(10)
     ClubMember:
       type: object
-      required: [accountId, name, role, createdAt]
+      required: [accountId, name, photoUrl, school, role, createdAt]
       properties:
         accountId:
           type: string
@@ -4976,6 +5024,16 @@ components:
             - $ref: '#/components/schemas/Email'
         name:
           type: string
+        photoUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: 계정 사진의 서명된 주소. 두 시간 뒤 만료된다. 사진이 없으면 null이고 화면은 이름 첫 글자를 보인다
+        school:
+          description: 계정의 학교 소속. 같은 동아리 구성원에게만 준다(R51). 학교를 고르지 않았으면 null
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/SchoolAffiliation'
         role:
           $ref: '#/components/schemas/ClubRole'
         createdAt:
@@ -5076,7 +5134,7 @@ components:
             - $ref: '#/components/schemas/ArtistAccount'
     ArtistAccount:
       type: object
-      required: [accountId, name]
+      required: [accountId, name, school]
       properties:
         accountId:
           type: string
@@ -5084,6 +5142,11 @@ components:
         name:
           type: string
           description: 본명
+        school:
+          description: 연결된 계정의 학교 소속. 운영 API에서 같은 동아리 구성원에게만 준다(R51). 학교를 고르지 않았으면 null
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/SchoolAffiliation'
     GuestType:
       type: string
       description: |

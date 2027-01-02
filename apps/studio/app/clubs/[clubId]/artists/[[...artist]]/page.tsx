@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { Brand, Mascot } from "@stage/ui";
-import { callApi, type Club, type ClubMember, type Me, type StudioArtist } from "../../../../../lib/api";
+import { callApi, type Club, type ClubMemberList, type Me, type StudioArtist } from "../../../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../../../lib/auth";
 import { isOfficer } from "../../../../../lib/roles";
 import { changeArtist } from "../actions";
@@ -117,7 +117,7 @@ export default async function ArtistsPage({ params, searchParams }: {
     </section>
   </ArtistFrame>;
 
-  const members = await callApi<ClubMember[]>("GET", `/studio${clubHref}/members`, { token });
+  const members = await callApi<ClubMemberList>("GET", `/studio${clubHref}/members`, { token });
   leaveIfSignedOut(members);
   const title = isNew ? "아티스트 등록" : artist?.account ? "연결된 아티스트 프로필 편집" : "게스트 프로필";
   return <ArtistFrame title={title} back={listHref} clubHref={clubHref} account={account}>
@@ -133,7 +133,7 @@ export default async function ArtistsPage({ params, searchParams }: {
       </section>
       <section>
         {members.ok ? <ArtistForm action={changeArtist.bind(null, clubId, artist?.artistId ?? null, query, isNew ? "create" : "update")}
-          artist={artist} members={members.data} cancel={listHref} />
+          artist={artist} members={members.data.items} cancel={listHref} />
           : <p role="alert">부원 목록을 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요.</p>}
         {artist && <Link className="artist-text" href={artistHref(`${path}/${encodeURIComponent(artistId)}/delete`, query)}>삭제</Link>}
       </section>

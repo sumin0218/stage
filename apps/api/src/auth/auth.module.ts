@@ -16,6 +16,7 @@ import { MembershipRepository } from './membership.repository.js';
 import { PhoneVerificationRepository } from './phone-verification.repository.js';
 import { PhoneVerificationService, SMS_LIMITS, type SmsLimits } from './phone-verification.service.js';
 import { ProfileService } from './profile.service.js';
+import { SchoolAffiliationService } from './school-affiliation.service.js';
 import { SessionGuard } from './session.guard.js';
 import { SessionRepository } from './session.repository.js';
 import { SessionService } from './session.service.js';
@@ -39,6 +40,7 @@ import { VerificationRepository } from './verification.repository.js';
     EmailVerificationService,
     PhoneVerificationService,
     AccountService,
+    SchoolAffiliationService,
     ProfileService,
     SessionService,
     ClubMembershipService,

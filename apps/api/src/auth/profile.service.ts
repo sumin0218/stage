@@ -5,13 +5,7 @@ import { SchoolFacade } from '../school/school.facade.js';
 import { AccountRepository, type ProfileChanges, type StoredAffiliation } from './account.repository.js';
 import { needsProfileSetup } from './domain/profile.js';
 import { PhoneVerificationService } from './phone-verification.service.js';
-
-// SchoolAffiliation in openapi.yaml: the stored affiliation with the names the campus search shows.
-export interface SchoolAffiliation extends StoredAffiliation {
-  schoolName: string;
-  campusName: string | null;
-  name: string;
-}
+import { SchoolAffiliationService, type SchoolAffiliation } from './school-affiliation.service.js';
 
 // AccountProfile in openapi.yaml. photoKey is turned into a signed address by the controller.
 export interface AccountProfile {
@@ -41,6 +35,7 @@ export class ProfileService {
     @Inject(AccountRepository) private readonly accounts: AccountRepository,
     @Inject(PhoneVerificationService) private readonly phones: PhoneVerificationService,
     @Inject(SchoolFacade) private readonly schools: SchoolFacade,
+    @Inject(SchoolAffiliationService) private readonly affiliations: SchoolAffiliationService,
   ) {}
 
   get(accountId: string): Promise<AccountProfile> {
@@ -69,12 +64,7 @@ export class ProfileService {
   private async read(accountId: string): Promise<AccountProfile> {
     const profile = await this.accounts.profile(accountId);
     if (!profile) throw new AppError('UNAUTHENTICATED');
-    let school: SchoolAffiliation | null = null;
-    if (profile.school) {
-      // The foreign keys keep the campus there while an account points at it.
-      const [campus] = await this.schools.campuses([profile.school.campusId]);
-      if (campus) school = { ...profile.school, schoolName: campus.schoolName, campusName: campus.campusName, name: campus.name };
-    }
-    return { ...profile, school, needsProfileSetup: needsProfileSetup(profile) };
+    const [named] = await this.affiliations.named([profile]);
+    return { ...named!, needsProfileSetup: needsProfileSetup(profile) };
   }
 }

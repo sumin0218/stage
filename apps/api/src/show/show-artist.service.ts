@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AuthFacade } from '../auth/auth.facade.js';
+import { AuthFacade, type LinkedAccount } from '../auth/auth.facade.js';
 import { ClubFacade, type LineupArtist } from '../club/club.facade.js';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
@@ -10,8 +10,9 @@ import { ShowArtistRepository } from './show-artist.repository.js';
 import { ShowRepository, type ShowRow } from './show.repository.js';
 
 export interface ShowArtist extends LineupArtist {
-  // The linked member and its real name, which club members may see (D15). Null for an external guest.
-  account: { accountId: string; name: string } | null;
+  // The linked member, its real name and 학교 소속, which club members may see (D15, R51). Null for an
+  // external guest.
+  account: LinkedAccount | null;
 }
 
 // UC-05 step 2: the show's lineup. Officers assign any artist profile of the club that runs the show,
@@ -79,10 +80,7 @@ export class ShowArtistService {
   private async lineupOf(show: ShowRow): Promise<ShowArtist[]> {
     const profiles = byPerformerName(await this.clubs.lineupArtists(show.clubId, await this.artists.lineup(show.showId)));
     const accountIds = profiles.flatMap(({ accountId }) => (accountId ? [accountId] : []));
-    const names = new Map((await this.auth.accountsOf(accountIds)).map(({ accountId, name }) => [accountId, name]));
-    return profiles.map((artist) => {
-      const name = artist.accountId ? names.get(artist.accountId) : undefined;
-      return { ...artist, account: artist.accountId && name !== undefined ? { accountId: artist.accountId, name } : null };
-    });
+    const accounts = new Map((await this.auth.linkedAccountsOf(accountIds)).map((account) => [account.accountId, account]));
+    return profiles.map((artist) => ({ ...artist, account: (artist.accountId && accounts.get(artist.accountId)) || null }));
   }
 }
