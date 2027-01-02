@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, date, foreignKey, index, integer, pgEnum, pgTable, primaryKey, smallint, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { clubs } from '../club/club.schema.js';
-import { createdAt, id, lowercaseCheck, timestamptz } from '../database/columns.js';
+import { createdAt, id, lowercaseCheck, timestamptz, updatedAt } from '../database/columns.js';
+import { campuses, departments } from '../school/school.schema.js';
 import { shows } from '../show/show.schema.js';
 
 // PRESIDENT 대표, OFFICER 임원진, MEMBER 부원 (D8, ADR 0007).
@@ -22,9 +23,37 @@ export const accounts = pgTable(
     // The account photo's object key in image storage (UC-31, docs/adr/0009-image-upload.md).
     photoKey: text(),
     passwordHash: text().notNull(),
+    // The account profile (D26, #155). A phone is stored only after its text message code is confirmed
+    // (R56), digits only, and one account holds it (R64). The phone and the birth date may be empty:
+    // an account made while texts could not be sent, or before #155, needs profile setup (ADR 0018).
+    phone: text(),
+    birthDate: date({ mode: 'string' }),
+    // 학교 소속: a campus from the school list, one of its departments by name, and the entry year.
+    // All three or none (R51). Renaming a department follows into the account (R63).
+    campusId: uuid(),
+    department: text(),
+    admissionYear: smallint(),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
-  (t) => [unique('accounts_email_key').on(t.email), lowercaseCheck('accounts_email_check', t.email)],
+  (t) => [
+    unique('accounts_email_key').on(t.email),
+    lowercaseCheck('accounts_email_check', t.email),
+    unique('accounts_phone_key').on(t.phone),
+    check('accounts_phone_check', sql`${t.phone} ~ '^01[016789][0-9]{7,8}$'`),
+    foreignKey({ name: 'accounts_campus_id_fkey', columns: [t.campusId], foreignColumns: [campuses.id] }),
+    foreignKey({
+      name: 'accounts_department_fkey',
+      columns: [t.campusId, t.department],
+      foreignColumns: [departments.campusId, departments.name],
+    }).onUpdate('cascade'),
+    check(
+      'accounts_affiliation_check',
+      sql`(${t.campusId} IS NULL) = (${t.department} IS NULL) AND (${t.campusId} IS NULL) = (${t.admissionYear} IS NULL)`,
+    ),
+    check('accounts_admission_year_check', sql`${t.admissionYear} BETWEEN 1900 AND 2999`),
+    index('accounts_campus_id_department_idx').on(t.campusId, t.department),
+  ],
 );
 
 // A STAGE admin is an account with a row here. Only the admin:grant and admin:revoke commands change
@@ -54,6 +83,32 @@ export const emailVerifications = pgTable(
     check('email_verifications_attempt_count_check', sql`${t.attemptCount} >= 0`),
     lowercaseCheck('email_verifications_email_check', t.email),
     index('email_verifications_email_idx').on(t.email),
+  ],
+);
+
+// One row per text message code (D49, R56, R65). email is the account asking, or the sign-up's verified
+// email before the account exists; the phone token is used only for that email's account. Codes last three
+// minutes and tokens thirty, as with email verification. Sends are counted from these rows per phone and
+// per email; the client address is counted in memory only.
+export const phoneVerifications = pgTable(
+  'phone_verifications',
+  {
+    id: id(),
+    email: text().notNull(),
+    phone: text().notNull(),
+    secretHash: text().notNull(),
+    attemptCount: integer().notNull().default(0),
+    expiresAt: timestamptz().notNull(),
+    verifiedAt: timestamptz(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('phone_verifications_attempt_count_check', sql`${t.attemptCount} >= 0`),
+    lowercaseCheck('phone_verifications_email_check', t.email),
+    check('phone_verifications_phone_check', sql`${t.phone} ~ '^01[016789][0-9]{7,8}$'`),
+    index('phone_verifications_phone_idx').on(t.phone),
+    index('phone_verifications_email_idx').on(t.email),
+    index('phone_verifications_created_at_idx').on(t.createdAt),
   ],
 );
 

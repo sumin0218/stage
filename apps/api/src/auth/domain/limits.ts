@@ -1,5 +1,5 @@
-// How often an email may ask for a code and how long a code, a token and a session last
-// (docs/architecture/api.md, 이메일 인증 and 운영진 로그인). No Nest, Drizzle or pg here.
+// How often an email or a phone may ask for a code and how long a code, a token and a session last
+// (docs/architecture/api.md, 이메일 인증, 휴대전화 인증 and 운영진 로그인). No Nest, Drizzle or pg here.
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -16,6 +16,23 @@ export const verification = {
     { limit: 1, windowMs: MINUTE },
     { limit: 10, windowMs: DAY },
   ],
+} as const;
+
+// Text message codes (D49, R56, R65). A text costs money and reaches a person, so the limits are per
+// number, per account email and per client address (docs/adr/0018-phone-verification.md).
+export const phoneVerification = {
+  codeLifetimeMs: 3 * MINUTE,
+  maxAttempts: 5,
+  tokenLifetimeMs: 30 * MINUTE,
+  // One text per 60 seconds and five a day to the same number.
+  phoneWindows: [
+    { limit: 1, windowMs: MINUTE },
+    { limit: 5, windowMs: DAY },
+  ],
+  // Ten a day for the same account, or the same verified email while signing up.
+  emailWindows: [{ limit: 10, windowMs: DAY }],
+  // Twenty an hour from the same client address, counted in memory.
+  client: { limit: 20, windowMs: HOUR },
 } as const;
 
 export const session = {

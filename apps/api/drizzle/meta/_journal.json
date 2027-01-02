@@ -155,6 +155,13 @@
       "when": 1798881458372,
       "tag": "0021_departments",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798884006495,
+      "tag": "0022_phone_profile",
+      "breakpoints": true
     }
   ]
 }

@@ -118,7 +118,7 @@ export class SchoolAdminController {
   }
 
   // UC-41 step 5: the department list of a campus (R63). The list itself is read through
-  // GET /studio/campuses/{campusId}/departments, which any account may call.
+  // GET /studio/campuses/{campusId}/departments, which needs no session.
   @Post('campuses/:campusId/departments')
   createDepartment(@Param('campusId', uuid) campusId: string, @Body(new ZodPipe(departmentRequest)) body: z.output<typeof departmentRequest>) {
     return this.schools.addDepartment(campusId, body.name);

@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { agree, alertWith, mailedCode, noSideScroll, studio } from "./helpers";
+import { agree, alertWith, formatPhone, mailedCode, noSideScroll, studio, textedCode, uniquePhone } from "./helpers";
 
-// UC-01 end to end: the API, the notification worker, Mailpit and the studio.
+// UC-01 end to end: the API, the notification worker, Mailpit and the studio. Texts reach Mailpit too.
 // Needs a migrated database and Mailpit (docs/operations/README.md, e2e).
 
 test("UC-01: make an account with a mailed code, log out and log back in", async ({ page, context }) => {
@@ -32,6 +32,49 @@ test("UC-01: make an account with a mailed code, log out and log back in", async
 
   await expect(page.getByText("이메일 인증이 완료됐습니다.")).toBeVisible();
   await page.getByLabel("본명").fill("스테이지 운영진");
+
+  // The phone is confirmed with a texted code before the account is made (D49). The e2e API mails
+  // each text to Mailpit.
+  const phone = uniquePhone();
+  await page.getByRole("button", { name: "인증", exact: true }).click();
+  await expect(alertWith(page, "휴대전화 번호를 010-1234-5678처럼 입력해 주세요.")).toBeVisible();
+  await expect(page.getByLabel("휴대전화 번호")).toBeFocused();
+  await page.getByLabel("휴대전화 번호").fill(formatPhone(phone));
+  await page.getByRole("button", { name: "인증", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: `${formatPhone(phone)}로 인증번호를 보냈습니다.` })).toBeVisible();
+  await expect(page.getByLabel("인증번호")).toBeFocused();
+  await page.getByRole("button", { name: "확인", exact: true }).click();
+  await expect(alertWith(page, "인증번호 6자리를 입력해 주세요.")).toBeVisible();
+  const texted = await textedCode(phone);
+  await page.getByLabel("인증번호").fill(texted === "000000" ? "111111" : "000000");
+  await page.getByRole("button", { name: "확인", exact: true }).click();
+  await expect(alertWith(page, "인증번호가 맞지 않습니다. 4번 더 입력할 수 있습니다.")).toBeVisible();
+  await page.getByLabel("인증번호").fill(texted);
+  await page.getByRole("button", { name: "확인", exact: true }).click();
+  await expect(page.getByText("인증한 번호입니다")).toBeVisible();
+  await expect(page.getByLabel("휴대전화 번호")).toHaveAttribute("readonly", "");
+  await expect(page.getByRole("button", { name: "변경" })).toBeVisible();
+
+  // Under 14 is said at once (R51); the API checks again.
+  await page.getByLabel("생년월일").fill("2020-01-01");
+  await expect(alertWith(page, "만 14세 이상만 가입할 수 있습니다.")).toBeVisible();
+  await page.getByLabel("생년월일").fill("2000-03-02");
+  await expect(alertWith(page, "만 14세 이상만 가입할 수 있습니다.")).toHaveCount(0);
+
+  // The school comes from the seeded list (R61), then its departments (R63) and the admission year.
+  await page.getByRole("button", { name: "학교·학과·학번 선택" }).click();
+  const chooser = page.getByRole("dialog", { name: "학교 및 학과 선택" });
+  await chooser.getByLabel("학교 검색").fill("경희대학교 서울");
+  await chooser.getByRole("button", { name: "경희대학교 서울캠퍼스" }).click();
+  await expect(chooser.getByRole("button", { name: "경희대학교 서울캠퍼스" })).toHaveAttribute("aria-pressed", "true");
+  await expect(chooser.getByRole("button", { name: "확인" })).toBeDisabled();
+  const department = (await chooser.getByLabel("학과").locator("option").nth(1).textContent())!;
+  await chooser.getByLabel("학과").selectOption(department);
+  await chooser.getByLabel("학번 (입학연도)").selectOption("2024");
+  await chooser.getByRole("button", { name: "확인" }).click();
+  await expect(page.getByRole("button", { name: `경희대학교 서울캠퍼스 · ${department} · 24학번` })).toBeVisible();
+  await noSideScroll(page);
+
   await page.getByLabel("비밀번호", { exact: true }).fill(password);
   await page.getByLabel("비밀번호 확인").fill(password);
   await page.getByRole("button", { name: "가입 완료" }).click();

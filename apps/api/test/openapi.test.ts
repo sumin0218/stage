@@ -42,15 +42,27 @@ const publicOperations = operations.filter(({ path }) => path.startsWith('/publi
 const studioOperations = operations.filter(({ path }) => path.startsWith('/studio/'));
 const adminOperations = operations.filter(({ path }) => path.startsWith('/admin/'));
 
-// 관객 응답에 나오면 안 되는 필드 이름. 이메일과 계정, 재고 수량, 통계, 공개 동의 여부와 저장 키다.
+// 관객 응답에 나오면 안 되는 필드 이름. 이메일과 계정, 계정 프로필, 재고 수량, 통계, 공개 동의 여부와 저장 키다.
 const fieldsHiddenFromAttendees = [
   'email', 'verifiedEmail', 'accountId', 'actor', 'createdBy', 'recordedBy', 'roles',
+  'phone', 'birthDate', 'admissionYear', 'needsProfileSetup',
   'capacity', 'allocation', 'allocations', 'validCount', 'held', 'remaining', 'quota', 'inviteQuotas',
   'issuedCount', 'canceledCount', 'checkedInCount', 'noShowRate', 'visitCount', 'bookingCount',
   'photoPublicConsent', 'bioPublicConsent', 'photoKey', 'posterKey', 'checkedInAt', 'gateName',
 ];
 const roles = new Set(['ACCOUNT', 'CLUB_MEMBER', 'PRESIDENT', 'OFFICER', 'SHOW_PARTICIPANT', 'LEAD', 'STAFF', 'ARTIST']);
-const accountBootstrap = new Set(['requestAccountVerification', 'confirmAccountVerification', 'createAccount', 'login']);
+// Sign-up runs before a session exists, so its phone verification and the affiliation picker's lists
+// need none either (docs/adr/0018-phone-verification.md).
+const accountBootstrap = new Set([
+  'requestAccountVerification',
+  'confirmAccountVerification',
+  'requestPhoneVerification',
+  'confirmPhoneVerification',
+  'createAccount',
+  'login',
+  'listCampuses',
+  'listDepartments',
+]);
 
 function refName(ref: string, kind: 'schemas' | 'responses'): string {
   const prefix = `#/components/${kind}/`;

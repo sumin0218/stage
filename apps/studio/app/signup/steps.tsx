@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import type { FormState } from "../../lib/messages";
 import { AccountIntro } from "../account-frame";
+import { BirthDateField, PhoneField, SchoolPicker, type PhoneStatus } from "../profile-fields";
 import { CodeCells, Field, Notice, NotYet, Submit } from "../ui/form";
 import { confirmCode, createAccount, requestCode, resendCode, restartSignup } from "./actions";
 
@@ -97,11 +98,22 @@ export function CodeStep({ email }: { email: string }) {
   );
 }
 
-// S080. The phone with its text message code, the birth date and the school come with #155; until then
-// those fields are shown as in the mockup but cannot be filled, and the account takes the name and
-// the password.
-export function AccountStep() {
+// S080: the name, the phone with its texted code, the birth date, the school and the password (D49).
+// The account needs the phone unless texts cannot be sent now; then it is made without one and asks
+// for it after the next login (ADR 0018).
+export function AccountStep({ verifiedPhone }: { verifiedPhone?: string }) {
   const [state, action, pending] = useActionState(createAccount, empty);
+  const [phoneStatus, setPhoneStatus] = useState<PhoneStatus>(verifiedPhone ? "verified" : "idle");
+  const [phoneRound, setPhoneRound] = useState(0);
+  const [handled, setHandled] = useState(state);
+  // A phone token the API refused starts the phone row over.
+  if (state !== handled) {
+    setHandled(state);
+    if (state.phoneReset) {
+      setPhoneRound(phoneRound + 1);
+      setPhoneStatus("idle");
+    }
+  }
   return (
     <>
       <AccountIntro title="프로필 설정" mascot="mic">이메일 인증이 완료됐습니다.</AccountIntro>
@@ -113,16 +125,17 @@ export function AccountStep() {
             label="본명" name="name" autoComplete="name" required maxLength={50} placeholder="이름"
             defaultValue={state.values?.name} error={state.fields?.name}
           />
-          <PhoneRow />
-          <small>문자로 받은 인증번호로 확인합니다. 예매한 공연의 운영진이 급한 안내를 할 때 이 번호로 연락합니다.</small>
-          <label className="s-label">
-            생년월일
-            <input className="s-input" type="date" disabled />
-          </label>
+          <PhoneField
+            key={phoneRound} mode="signup" verifiedPhone={state.phoneReset ? undefined : verifiedPhone}
+            onStatus={setPhoneStatus}
+          />
+          {state.fields?.phone && <span className="s-field-error">{state.fields.phone}</span>}
+          {phoneStatus === "unavailable" && <input type="hidden" name="phoneSkipped" value="1" />}
+          <BirthDateField defaultValue={state.values?.birthDate} error={state.fields?.birthDate} />
         </fieldset>
         <fieldset>
           <legend>학교 정보</legend>
-          <SchoolButton />
+          <SchoolPicker />
         </fieldset>
         <p className="s-privacy">
           전화번호는 본인과, 내가 예매한 공연의 운영진만 볼 수 있습니다. 생년월일은 본인만 봅니다. 학교·학과·학번은 소속 동아리 안에서 보입니다.
@@ -141,34 +154,6 @@ export function AccountStep() {
         <Submit pending={pending} idle="가입 완료" busy="만드는 중" />
       </form>
       {state.resendHint ? <div className="s-row"><Resend /><OtherEmail /></div> : <div className="s-link-line"><OtherEmail /></div>}
-    </>
-  );
-}
-
-// The phone and its 인증 button (D49). Until #155 the number cannot be typed and the button says so.
-function PhoneRow() {
-  const [shown, setShown] = useState(false);
-  return (
-    <>
-      <div className="s-label">
-        <span id="phone-label">휴대전화 번호</span>
-        <div className="s-phone">
-          <input className="s-input" type="tel" placeholder="010-0000-0000" aria-labelledby="phone-label" disabled />
-          <button type="button" onClick={() => setShown(true)}>인증</button>
-        </div>
-      </div>
-      {shown && <span role="status" className="s-status s-status-field">휴대전화 인증은 준비 중입니다.</span>}
-    </>
-  );
-}
-
-// The school, department and entry year picker (D36), also with #155.
-function SchoolButton() {
-  const [shown, setShown] = useState(false);
-  return (
-    <>
-      <button type="button" className="s-gray" onClick={() => setShown(true)}>학교·학과·학번 선택</button>
-      {shown && <span role="status" className="s-status s-status-field">학교 선택은 준비 중입니다.</span>}
     </>
   );
 }

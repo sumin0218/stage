@@ -239,6 +239,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/studio/phone-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 가입 중 휴대전화 인증 코드 보내기
+         * @description 가입의 프로필 설정에서 휴대전화 번호로 인증 코드를 문자로 보낸다(UC-01, D49). 그 가입의 이메일 인증 토큰을 담는다.
+         *     문자는 요청 안에서 보낸다. 보내지 못하면 인증 행을 남기지 않고 503이다(ADR 0018).
+         *     같은 번호로 60초에 한 번·하루 다섯 번, 같은 이메일로 하루 열 번, 같은 접속 주소로 한 시간에 스무 번까지다(R65).
+         */
+        post: operations["requestPhoneVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/phone-verifications/{verificationId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 휴대전화 인증 코드 확인
+         * @description 문자로 받은 코드를 확인한다. 코드는 3분 동안 다섯 번까지 입력하고, 같은 코드는 한 번만 성공한다(R56).
+         */
+        post: operations["confirmPhoneVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/studio/accounts": {
         parameters: {
             query?: never;
@@ -250,7 +292,8 @@ export interface paths {
         put?: never;
         /**
          * 계정 만들기
-         * @description 계정 인증 토큰으로 계정을 만들고 바로 로그인한다(UC-01).
+         * @description 계정 인증 토큰으로 계정을 만들고 바로 로그인한다(UC-01). 프로필 설정의 생년월일은 꼭 받는다.
+         *     휴대전화 인증 토큰이 없으면 번호 없이 만들고 보완 필요로 둔다(ADR 0018). 토큰은 한 번만 쓴다(R56).
          */
         post: operations["createAccount"];
         delete?: never;
@@ -310,6 +353,53 @@ export interface paths {
         get: operations["getMe"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 계정 프로필
+         * @description 본인만 보는 계정 프로필이다. 휴대전화 번호와 생년월일은 이 응답에만 있다(R51).
+         */
+        get: operations["getMyProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 계정 프로필 고치기
+         * @description 보낸 항목만 바꾼다(UC-31). 보완 필요 계정의 프로필 설정도 이 경로를 쓴다(UC-01).
+         *     휴대전화 번호는 새 휴대전화 인증 토큰으로만 바꾸고, 번호와 생년월일은 지울 수 없다(D49).
+         *     `school: null`은 학교 소속을 지운다. 학교 소속은 캠퍼스, 학과, 학번을 함께 보낸다(R51).
+         */
+        patch: operations["updateMyProfile"];
+        trace?: never;
+    };
+    "/studio/me/phone-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 휴대전화 인증 코드 보내기
+         * @description 로그인한 계정이 새 휴대전화 번호로 인증 코드를 받는다(UC-01 보완, UC-31). 지금 번호와 같으면 400이다.
+         *     제한과 발송은 가입 중 인증과 같고, 이메일 자리에 계정의 이메일을 센다(R65, ADR 0018).
+         */
+        post: operations["requestMyPhoneVerification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -517,6 +607,7 @@ export interface paths {
          *     `query`는 학교 소속 선택 화면이 학교를 이름으로 찾는다(D36, #155). 띄어 쓴 낱말이 모두
          *     '학교 이름 캠퍼스 이름'에 들어 있는 캠퍼스를 20개까지 준다. 대소문자는 가리지 않는다.
          *     학교 이름이 `query`로 시작하는 캠퍼스를 먼저, 그다음 학교 이름, 캠퍼스 이름 순이다.
+         *     로그인 없이 읽는다. 가입의 프로필 설정이 세션 전에 쓴다(ADR 0018).
          */
         get: operations["listCampuses"];
         put?: never;
@@ -537,7 +628,7 @@ export interface paths {
         /**
          * 캠퍼스의 학과 목록
          * @description 학교 소속 선택 화면이 고른 캠퍼스의 학과를 보인다(D36, R63, #155). 이름 가나다 순이고 나누지 않는다.
-         *     학과가 없는 캠퍼스는 빈 목록이다. 목록에 없는 학과는 STAGE 관리자가 더한다(UC-41).
+         *     학과가 없는 캠퍼스는 빈 목록이다. 목록에 없는 학과는 STAGE 관리자가 더한다(UC-41). 로그인 없이 읽는다(ADR 0018).
          */
         get: operations["listDepartments"];
         put?: never;
@@ -1128,7 +1219,7 @@ export interface paths {
         post?: never;
         /**
          * 학과 빼기
-         * @description 학과가 아닌 항목이나 잘못 더한 학과를 목록에서 뺀다(UC-41).
+         * @description 학과가 아닌 항목이나 잘못 더한 학과를 목록에서 뺀다(UC-41). 계정이 학교 소속으로 고른 학과는 빼지 못한다(R63).
          */
         delete: operations["deleteDepartment"];
         options?: never;
@@ -1608,7 +1699,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "PRESIDENT_CANNOT_LEAVE" | "LEAD_CANNOT_LEAVE" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "SCHOOL_EMAIL_MISMATCH" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "SHOW_PHOTO_LIMIT_REACHED" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "PHONE_ALREADY_REGISTERED" | "SMS_UNAVAILABLE" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "PRESIDENT_CANNOT_LEAVE" | "LEAD_CANNOT_LEAVE" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "SCHOOL_EMAIL_MISMATCH" | "DEPARTMENT_IN_USE" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "SHOW_PHOTO_LIMIT_REACHED" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 allocations[2].allocation */
             field: string;
@@ -1900,12 +1991,98 @@ export interface components {
             /** @description 쓸 수 없는 이유. 쓸 수 있으면 null. 사용된 링크는 받은 사람이 같은 이메일로 인증하면 그 티켓을 다시 받는다 */
             unavailableReason: (string & components["schemas"]["InviteLinkUnavailableReason"]) | null;
         };
+        /** @description 휴대전화 번호. 숫자만 남겨 01[016789]로 시작하는 10–11자리를 받는다(예 010-1234-5678). 응답은 숫자만이다 */
+        PhoneNumber: string;
+        PhoneVerificationRequest: {
+            phone: components["schemas"]["PhoneNumber"];
+            /** @description 이 가입의 계정 인증(이메일) 토큰 */
+            verificationToken: string;
+        };
+        MyPhoneVerificationRequest: {
+            phone: components["schemas"]["PhoneNumber"];
+        };
+        PhoneVerificationStarted: {
+            /** Format: uuid */
+            verificationId: string;
+            /**
+             * Format: date-time
+             * @description 인증 코드 만료 시각(3분 뒤)
+             */
+            expiresAt: string;
+            /**
+             * Format: date-time
+             * @description 같은 번호와 이메일로 다시 요청할 수 있는 시각
+             */
+            resendAvailableAt: string;
+        };
+        PhoneVerificationConfirmRequest: {
+            /** @description 문자로 받은 여섯 자리 숫자 */
+            verificationCode: string;
+        };
+        /**
+         * Format: date
+         * @description 생년월일. 1900-01-01부터 오늘(한국 시각)까지이고 만 14세 이상이다
+         */
+        BirthDate: string;
+        /** @description 학교 소속. 셋을 함께 보낸다(R51) */
+        SchoolAffiliationRequest: {
+            /**
+             * Format: uuid
+             * @description 캠퍼스 찾기로 고른 캠퍼스
+             */
+            campusId: string;
+            /** @description 그 캠퍼스의 학과 목록에 있는 이름(R63) */
+            department: string;
+            /** @description 학번(입학연도). 올해(한국 시각) 다음 해까지 */
+            admissionYear: number;
+        };
+        SchoolAffiliation: {
+            /** Format: uuid */
+            campusId: string;
+            schoolName: string;
+            /** @description 캠퍼스가 하나뿐인 학교는 null */
+            campusName: string | null;
+            /** @description 학교 이름 뒤에 캠퍼스 이름을 붙인 화면용 이름 */
+            name: string;
+            department: string;
+            admissionYear: number;
+        };
+        /** @description 본인만 보는 계정 프로필(R51) */
+        AccountProfile: {
+            /** Format: uuid */
+            accountId: string;
+            email: components["schemas"]["Email"];
+            name: string;
+            /**
+             * Format: uri
+             * @description 계정 사진의 서명된 주소. 두 시간 뒤 만료된다
+             */
+            photoUrl: string | null;
+            /** @description 인증한 휴대전화 번호(숫자만). 보완 필요 계정은 null일 수 있다 */
+            phone: string | null;
+            /** Format: date */
+            birthDate: string | null;
+            school: components["schemas"]["SchoolAffiliation"] | null;
+            /** @description 휴대전화 번호나 생년월일이 없으면 true(ADR 0018) */
+            needsProfileSetup: boolean;
+        };
+        AccountProfileUpdateRequest: {
+            name?: string;
+            birthDate?: components["schemas"]["BirthDate"];
+            /** @description 새 번호의 휴대전화 인증 토큰 */
+            phoneVerificationToken?: string;
+            school?: components["schemas"]["SchoolAffiliationRequest"] | null;
+        };
         AccountCreateRequest: {
             /** @description 계정 인증으로 받은 인증 토큰 */
             verificationToken: string;
             name: string;
             /** Format: password */
             password: string;
+            birthDate: components["schemas"]["BirthDate"];
+            /** @description 휴대전화 인증 토큰. 문자를 보낼 수 없을 때만 빼고 보낸다(ADR 0018) */
+            phoneVerificationToken?: string;
+            school?: components["schemas"]["SchoolAffiliationRequest"];
         };
         LoginRequest: {
             email: components["schemas"]["Email"];
@@ -1969,6 +2146,8 @@ export interface components {
         };
         Me: {
             account: components["schemas"]["Account"];
+            /** @description 휴대전화 번호나 생년월일이 없으면 true. 스튜디오는 로그인한 뒤 프로필 설정으로 보낸다(ADR 0018) */
+            needsProfileSetup: boolean;
             /** @description STAGE 관리자이면 true. 스튜디오가 관리자 메뉴를 보일지 정한다. 권한은 관리자 API가 요청마다 확인한다 */
             isStageAdmin: boolean;
             clubs: components["schemas"]["MyClub"][];
@@ -3281,6 +3460,97 @@ export interface operations {
             };
         };
     };
+    requestPhoneVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description 인증 문자를 보냈다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneVerificationStarted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description PHONE_ALREADY_REGISTERED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description SMS_UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    confirmPhoneVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                verificationId: components["parameters"]["VerificationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneVerificationConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description 계정 만들기나 프로필 고치기에 한 번 쓰는 휴대전화 인증 토큰 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationToken"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description VERIFICATION_EXPIRED */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description VERIFICATION_CODE_MISMATCH */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
     createAccount: {
         parameters: {
             query?: never;
@@ -3305,8 +3575,26 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description EMAIL_ALREADY_REGISTERED */
+            /** @description EMAIL_ALREADY_REGISTERED, PHONE_ALREADY_REGISTERED */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description VERIFICATION_EXPIRED(phoneVerificationToken) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description REFERENCE_NOT_FOUND(school.campusId, school.department) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3389,6 +3677,125 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getMyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 계정 프로필 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountProfile"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateMyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountProfileUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 고친 계정 프로필 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountProfile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description PHONE_ALREADY_REGISTERED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description VERIFICATION_EXPIRED(phoneVerificationToken) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            /** @description REFERENCE_NOT_FOUND(school.campusId, school.department) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    requestMyPhoneVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyPhoneVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description 인증 문자를 보냈다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneVerificationStarted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description PHONE_ALREADY_REGISTERED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description SMS_UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
         };
     };
     putMyPhoto: {
@@ -3817,7 +4224,6 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
         };
     };
     listDepartments: {
@@ -3841,7 +4247,6 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -5099,6 +5504,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description DEPARTMENT_IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
         };
     };
     renameDepartment: {

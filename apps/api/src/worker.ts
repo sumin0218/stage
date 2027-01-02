@@ -5,10 +5,12 @@ import { requireDatabaseUrl, requireSmtpUrl } from './config.js';
 import { DatabaseModule } from './database/database.module.js';
 import { NotificationModule } from './notification/notification.module.js';
 import { NotificationWorker } from './notification/notification.worker.js';
+import { SmsModule } from './notification/sms.module.js';
 
 // The notification worker, a process of its own next to the API (docs/architecture/contexts.md).
-// It boots only NotificationModule and its database connection, without HTTP.
-@Module({ imports: [DatabaseModule, NotificationModule] })
+// It boots only NotificationModule, its database connection and the text sender the module's facade
+// needs, without HTTP. The worker itself sends no texts.
+@Module({ imports: [DatabaseModule, SmsModule, NotificationModule] })
 class WorkerModule {}
 
 async function bootstrap() {

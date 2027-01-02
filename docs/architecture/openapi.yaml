@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.20.0
+  version: 0.21.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 공연 일정과 상태의 규칙은 docs/architecture/api.md에 있다.
@@ -401,6 +401,87 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+  /studio/phone-verifications:
+    post:
+      tags: [auth]
+      operationId: requestPhoneVerification
+      x-stage-status: implemented
+      security: []
+      summary: 가입 중 휴대전화 인증 코드 보내기
+      description: |
+        가입의 프로필 설정에서 휴대전화 번호로 인증 코드를 문자로 보낸다(UC-01, D49). 그 가입의 이메일 인증 토큰을 담는다.
+        문자는 요청 안에서 보낸다. 보내지 못하면 인증 행을 남기지 않고 503이다(ADR 0018).
+        같은 번호로 60초에 한 번·하루 다섯 번, 같은 이메일로 하루 열 번, 같은 접속 주소로 한 시간에 스무 번까지다(R65).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneVerificationRequest'
+      responses:
+        '202':
+          description: 인증 문자를 보냈다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhoneVerificationStarted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: PHONE_ALREADY_REGISTERED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: SMS_UNAVAILABLE
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /studio/phone-verifications/{verificationId}/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmPhoneVerification
+      x-stage-status: implemented
+      security: []
+      summary: 휴대전화 인증 코드 확인
+      description: 문자로 받은 코드를 확인한다. 코드는 3분 동안 다섯 번까지 입력하고, 같은 코드는 한 번만 성공한다(R56).
+      parameters:
+        - $ref: '#/components/parameters/VerificationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneVerificationConfirmRequest'
+      responses:
+        '200':
+          description: 계정 만들기나 프로필 고치기에 한 번 쓰는 휴대전화 인증 토큰
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationToken'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: VERIFICATION_EXPIRED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: VERIFICATION_CODE_MISMATCH
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
   /studio/accounts:
     post:
       tags: [auth]
@@ -408,7 +489,9 @@ paths:
       x-stage-status: implemented
       security: []
       summary: 계정 만들기
-      description: 계정 인증 토큰으로 계정을 만들고 바로 로그인한다(UC-01).
+      description: |
+        계정 인증 토큰으로 계정을 만들고 바로 로그인한다(UC-01). 프로필 설정의 생년월일은 꼭 받는다.
+        휴대전화 인증 토큰이 없으면 번호 없이 만들고 보완 필요로 둔다(ADR 0018). 토큰은 한 번만 쓴다(R56).
       requestBody:
         required: true
         content:
@@ -427,7 +510,19 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          description: EMAIL_ALREADY_REGISTERED
+          description: EMAIL_ALREADY_REGISTERED, PHONE_ALREADY_REGISTERED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '410':
+          description: VERIFICATION_EXPIRED(phoneVerificationToken)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: REFERENCE_NOT_FOUND(school.campusId, school.department)
           content:
             application/problem+json:
               schema:
@@ -496,6 +591,115 @@ paths:
                 $ref: '#/components/schemas/Me'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /studio/me/profile:
+    get:
+      tags: [auth]
+      operationId: getMyProfile
+      x-stage-status: implemented
+      summary: 내 계정 프로필
+      description: 본인만 보는 계정 프로필이다. 휴대전화 번호와 생년월일은 이 응답에만 있다(R51).
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      responses:
+        '200':
+          description: 계정 프로필
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [auth]
+      operationId: updateMyProfile
+      x-stage-status: implemented
+      summary: 계정 프로필 고치기
+      description: |
+        보낸 항목만 바꾼다(UC-31). 보완 필요 계정의 프로필 설정도 이 경로를 쓴다(UC-01).
+        휴대전화 번호는 새 휴대전화 인증 토큰으로만 바꾸고, 번호와 생년월일은 지울 수 없다(D49).
+        `school: null`은 학교 소속을 지운다. 학교 소속은 캠퍼스, 학과, 학번을 함께 보낸다(R51).
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountProfileUpdateRequest'
+      responses:
+        '200':
+          description: 고친 계정 프로필
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: PHONE_ALREADY_REGISTERED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '410':
+          description: VERIFICATION_EXPIRED(phoneVerificationToken)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: REFERENCE_NOT_FOUND(school.campusId, school.department)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /studio/me/phone-verifications:
+    post:
+      tags: [auth]
+      operationId: requestMyPhoneVerification
+      x-stage-status: implemented
+      summary: 휴대전화 인증 코드 보내기
+      description: |
+        로그인한 계정이 새 휴대전화 번호로 인증 코드를 받는다(UC-01 보완, UC-31). 지금 번호와 같으면 400이다.
+        제한과 발송은 가입 중 인증과 같고, 이메일 자리에 계정의 이메일을 센다(R65, ADR 0018).
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyPhoneVerificationRequest'
+      responses:
+        '202':
+          description: 인증 문자를 보냈다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhoneVerificationStarted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: PHONE_ALREADY_REGISTERED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: SMS_UNAVAILABLE
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
   /studio/me/photo:
     put:
       tags: [auth]
@@ -905,9 +1109,8 @@ paths:
         `query`는 학교 소속 선택 화면이 학교를 이름으로 찾는다(D36, #155). 띄어 쓴 낱말이 모두
         '학교 이름 캠퍼스 이름'에 들어 있는 캠퍼스를 20개까지 준다. 대소문자는 가리지 않는다.
         학교 이름이 `query`로 시작하는 캠퍼스를 먼저, 그다음 학교 이름, 캠퍼스 이름 순이다.
-      security:
-        - staffSession: []
-      x-stage-roles: [ACCOUNT]
+        로그인 없이 읽는다. 가입의 프로필 설정이 세션 전에 쓴다(ADR 0018).
+      security: []
       parameters:
         - name: emailDomain
           in: query
@@ -935,8 +1138,6 @@ paths:
                   $ref: '#/components/schemas/Campus'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
   /studio/campuses/{campusId}/departments:
     get:
       tags: [school]
@@ -945,10 +1146,8 @@ paths:
       summary: 캠퍼스의 학과 목록
       description: |
         학교 소속 선택 화면이 고른 캠퍼스의 학과를 보인다(D36, R63, #155). 이름 가나다 순이고 나누지 않는다.
-        학과가 없는 캠퍼스는 빈 목록이다. 목록에 없는 학과는 STAGE 관리자가 더한다(UC-41).
-      security:
-        - staffSession: []
-      x-stage-roles: [ACCOUNT]
+        학과가 없는 캠퍼스는 빈 목록이다. 목록에 없는 학과는 STAGE 관리자가 더한다(UC-41). 로그인 없이 읽는다(ADR 0018).
+      security: []
       parameters:
         - $ref: '#/components/parameters/CampusId'
       responses:
@@ -962,8 +1161,6 @@ paths:
                   $ref: '#/components/schemas/Department'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
   /studio/join-links/lookup:
@@ -2226,7 +2423,7 @@ paths:
       operationId: deleteDepartment
       x-stage-status: implemented
       summary: 학과 빼기
-      description: 학과가 아닌 항목이나 잘못 더한 학과를 목록에서 뺀다(UC-41).
+      description: 학과가 아닌 항목이나 잘못 더한 학과를 목록에서 뺀다(UC-41). 계정이 학교 소속으로 고른 학과는 빼지 못한다(R63).
       security:
         - staffSession: []
       x-stage-roles: [STAGE_ADMIN]
@@ -2244,6 +2441,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: DEPARTMENT_IN_USE
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
 
   # 운영 API: 공연
   /studio/clubs/{clubId}/shows:
@@ -3511,6 +3714,8 @@ components:
         - EMAIL_ALREADY_REGISTERED
         - VERIFICATION_CODE_MISMATCH
         - VERIFICATION_EXPIRED
+        - PHONE_ALREADY_REGISTERED
+        - SMS_UNAVAILABLE
         - ACCOUNT_NOT_FOUND
         - NOT_CLUB_MEMBER
         - TARGET_IS_PRESIDENT
@@ -3524,6 +3729,7 @@ components:
         - ARTIST_LINKED
         - NOT_SCHOOL_EMAIL
         - SCHOOL_EMAIL_MISMATCH
+        - DEPARTMENT_IN_USE
         - APPLICATION_PENDING
         - APPLICATION_DECIDED
         - APPLICATION_NOT_REJECTED
@@ -4004,9 +4210,143 @@ components:
             - $ref: '#/components/schemas/InviteLinkUnavailableReason'
 
     # 운영 API: 계정과 권한
+    PhoneNumber:
+      type: string
+      description: 휴대전화 번호. 숫자만 남겨 01[016789]로 시작하는 10–11자리를 받는다(예 010-1234-5678). 응답은 숫자만이다
+      minLength: 10
+      maxLength: 20
+    PhoneVerificationRequest:
+      type: object
+      required: [phone, verificationToken]
+      properties:
+        phone:
+          $ref: '#/components/schemas/PhoneNumber'
+        verificationToken:
+          type: string
+          description: 이 가입의 계정 인증(이메일) 토큰
+    MyPhoneVerificationRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone:
+          $ref: '#/components/schemas/PhoneNumber'
+    PhoneVerificationStarted:
+      type: object
+      required: [verificationId, expiresAt, resendAvailableAt]
+      properties:
+        verificationId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+          description: 인증 코드 만료 시각(3분 뒤)
+        resendAvailableAt:
+          type: string
+          format: date-time
+          description: 같은 번호와 이메일로 다시 요청할 수 있는 시각
+    PhoneVerificationConfirmRequest:
+      type: object
+      required: [verificationCode]
+      properties:
+        verificationCode:
+          type: string
+          description: 문자로 받은 여섯 자리 숫자
+          pattern: '^[0-9]{6}$'
+    BirthDate:
+      type: string
+      format: date
+      description: 생년월일. 1900-01-01부터 오늘(한국 시각)까지이고 만 14세 이상이다
+    SchoolAffiliationRequest:
+      type: object
+      description: 학교 소속. 셋을 함께 보낸다(R51)
+      required: [campusId, department, admissionYear]
+      properties:
+        campusId:
+          type: string
+          format: uuid
+          description: 캠퍼스 찾기로 고른 캠퍼스
+        department:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: 그 캠퍼스의 학과 목록에 있는 이름(R63)
+        admissionYear:
+          type: integer
+          minimum: 1900
+          description: 학번(입학연도). 올해(한국 시각) 다음 해까지
+    SchoolAffiliation:
+      type: object
+      required: [campusId, schoolName, campusName, name, department, admissionYear]
+      properties:
+        campusId:
+          type: string
+          format: uuid
+        schoolName:
+          type: string
+        campusName:
+          type: string
+          nullable: true
+          description: 캠퍼스가 하나뿐인 학교는 null
+        name:
+          type: string
+          description: 학교 이름 뒤에 캠퍼스 이름을 붙인 화면용 이름
+        department:
+          type: string
+        admissionYear:
+          type: integer
+    AccountProfile:
+      type: object
+      description: 본인만 보는 계정 프로필(R51)
+      required: [accountId, email, name, photoUrl, phone, birthDate, school, needsProfileSetup]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        email:
+          $ref: '#/components/schemas/Email'
+        name:
+          type: string
+        photoUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: 계정 사진의 서명된 주소. 두 시간 뒤 만료된다
+        phone:
+          type: string
+          nullable: true
+          description: 인증한 휴대전화 번호(숫자만). 보완 필요 계정은 null일 수 있다
+        birthDate:
+          type: string
+          format: date
+          nullable: true
+        school:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/SchoolAffiliation'
+        needsProfileSetup:
+          type: boolean
+          description: 휴대전화 번호나 생년월일이 없으면 true(ADR 0018)
+    AccountProfileUpdateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        birthDate:
+          $ref: '#/components/schemas/BirthDate'
+        phoneVerificationToken:
+          type: string
+          description: 새 번호의 휴대전화 인증 토큰
+        school:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/SchoolAffiliationRequest'
     AccountCreateRequest:
       type: object
-      required: [verificationToken, name, password]
+      required: [verificationToken, name, password, birthDate]
       properties:
         verificationToken:
           type: string
@@ -4020,6 +4360,13 @@ components:
           minLength: 8
           maxLength: 128
           format: password
+        birthDate:
+          $ref: '#/components/schemas/BirthDate'
+        phoneVerificationToken:
+          type: string
+          description: 휴대전화 인증 토큰. 문자를 보낼 수 없을 때만 빼고 보낸다(ADR 0018)
+        school:
+          $ref: '#/components/schemas/SchoolAffiliationRequest'
     LoginRequest:
       type: object
       required: [email, password]
@@ -4127,10 +4474,13 @@ components:
             $ref: '#/components/schemas/ShowRole'
     Me:
       type: object
-      required: [account, isStageAdmin, clubs, shows]
+      required: [account, isStageAdmin, needsProfileSetup, clubs, shows]
       properties:
         account:
           $ref: '#/components/schemas/Account'
+        needsProfileSetup:
+          type: boolean
+          description: 휴대전화 번호나 생년월일이 없으면 true. 스튜디오는 로그인한 뒤 프로필 설정으로 보낸다(ADR 0018)
         isStageAdmin:
           type: boolean
           description: STAGE 관리자이면 true. 스튜디오가 관리자 메뉴를 보일지 정한다. 권한은 관리자 API가 요청마다 확인한다

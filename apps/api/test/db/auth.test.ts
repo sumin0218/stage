@@ -63,8 +63,9 @@ function call(method: Method, url: string, payload?: object, token?: string, cli
 const requestCode = (email: string) => call('POST', '/studio/email-verifications', { email });
 const confirm = (verificationId: string, verificationCode: string) =>
   call('POST', `/studio/email-verifications/${verificationId}/confirm`, { verificationCode });
+const birthDate = '2000-01-01';
 const createAccount = (verificationToken: string, name = '손수민') =>
-  call('POST', '/studio/accounts', { verificationToken, name, password });
+  call('POST', '/studio/accounts', { verificationToken, name, password, birthDate });
 const logIn = (email: string, pass = password) => call('POST', '/studio/sessions', { email, password: pass });
 
 // The code in the newest verification mail event for this address, as the worker would send it.
@@ -144,7 +145,7 @@ test('UC-01: a mailed code confirms the email, makes the account and signs it in
 
     const me = await call('GET', '/studio/me', undefined, session.sessionToken);
     assert.equal(me.statusCode, 200, me.body);
-    assert.deepEqual(me.json(), { account: session.account, isStageAdmin: false, clubs: [], shows: [] });
+    assert.deepEqual(me.json(), { account: session.account, isStageAdmin: false, needsProfileSetup: true, clubs: [], shows: [] });
   });
 });
 

@@ -17,6 +17,7 @@ import { MailSendError, type MailSender } from '../../src/notification/mail-send
 import { NotificationFacade, type EmailVerificationMailRequest } from '../../src/notification/notification.facade.js';
 import { NotificationWorker } from '../../src/notification/notification.worker.js';
 import { OutboxRepository } from '../../src/notification/outbox.repository.js';
+import { UnconfiguredSmsSender } from '../../src/notification/sms-sender.js';
 
 Logger.overrideLogger(false);
 
@@ -24,7 +25,7 @@ Logger.overrideLogger(false);
 const databases = [new DatabaseService(requireDatabaseUrl()), new DatabaseService(requireDatabaseUrl())];
 const [transactions, otherTransactions] = databases.map((database) => new TransactionService(database));
 const db = databases[0].db!;
-const facade = new NotificationFacade(transactions, new OutboxRepository(transactions));
+const facade = new NotificationFacade(transactions, new OutboxRepository(transactions), new UnconfiguredSmsSender());
 after(() => Promise.all(databases.map((database) => database.onModuleDestroy())));
 
 const created: string[] = [];

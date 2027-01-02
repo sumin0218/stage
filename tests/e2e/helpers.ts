@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 
@@ -14,6 +14,12 @@ export const uniqueEmail = (label: string) => `e2e-${label}-${randomBytes(5).toS
 // (UC-30, R61). Call testCampus before the school email check.
 export const testSchool = { name: "스테이지대학교", emailDomain: "stage-test.ac.kr" };
 export const uniqueSchoolEmail = (label: string) => `e2e-${label}-${randomBytes(5).toString("hex")}@${testSchool.emailDomain}`;
+// The e2e API sends each text as a mail to <digits>@sms.stage.test (SMS_PROVIDER=mail, ADR 0018).
+export const uniquePhone = () => `010${String(randomInt(0, 100_000_000)).padStart(8, "0")}`;
+export const formatPhone = (digits: string) => digits.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
+// A made-up client address for each text, so one address's 20 an hour (R65) does not stop a run. The
+// API believes the header because the e2e config sets TRUST_PROXY to 127.0.0.1.
+const someAddress = () => `10.${[...randomBytes(3)].join(".")}`;
 
 interface MailpitSearch {
   messages?: { Subject: string }[];
@@ -40,6 +46,21 @@ export async function mailedCode(email: string): Promise<string> {
   return code;
 }
 
+// The code texted to a phone, read from the mail the e2e API sends in its place.
+export async function textedCode(phone: string): Promise<string> {
+  let code = "";
+  await expect
+    .poll(
+      async () => {
+        code = /인증번호 (\d{6})/.exec((await subjectsTo(`${phone}@sms.stage.test`))[0] ?? "")?.[1] ?? "";
+        return code;
+      },
+      { timeout: 30_000, message: `verification text for ${phone}` },
+    )
+    .toMatch(/^\d{6}$/);
+  return code;
+}
+
 // Waits for a mail with this subject, such as the result of a club application.
 export async function expectMail(email: string, subject: string) {
   await expect
@@ -52,16 +73,31 @@ export interface Account {
   name: string;
 }
 
-async function post(path: string, body: object) {
+async function post(path: string, body: object, headers: Record<string, string> = {}) {
   return fetch(`${api}${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 }
 
-// Makes an account through the API, with the code from the mail. The sign-up screens are UC-01's spec.
-export async function signUp(name: string, label = "staff"): Promise<Account> {
+// Verifies a new number for the email token, with the texted code (D49). Returns the phone token.
+async function verifiedPhone(verificationToken: string): Promise<string> {
+  const phone = uniquePhone();
+  const started = await post("/studio/phone-verifications", { phone, verificationToken }, { "x-forwarded-for": someAddress() });
+  expect(started.status).toBe(202);
+  const { verificationId } = (await started.json()) as { verificationId: string };
+  const confirmed = await post(`/studio/phone-verifications/${verificationId}/confirm`, {
+    verificationCode: await textedCode(phone),
+  });
+  expect(confirmed.status).toBe(200);
+  return ((await confirmed.json()) as { verificationToken: string }).verificationToken;
+}
+
+// Makes an account through the API, with the code from the mail and a verified phone, so login goes
+// straight home instead of to profile setup. phone: false makes one without a phone, as when texts
+// could not be sent (보완 필요, ADR 0018). The sign-up screens are UC-01's spec.
+export async function signUp(name: string, label = "staff", { phone = true } = {}): Promise<Account> {
   const email = uniqueEmail(label);
   const started = await post("/studio/email-verifications", { email });
   expect(started.status).toBe(202);
@@ -71,7 +107,13 @@ export async function signUp(name: string, label = "staff"): Promise<Account> {
   });
   expect(confirmed.status).toBe(200);
   const { verificationToken } = (await confirmed.json()) as { verificationToken: string };
-  const created = await post("/studio/accounts", { verificationToken, name, password });
+  const created = await post("/studio/accounts", {
+    verificationToken,
+    name,
+    password,
+    birthDate: "2000-01-01",
+    ...(phone ? { phoneVerificationToken: await verifiedPhone(verificationToken) } : {}),
+  });
   expect(created.status).toBe(201);
   return { email, name };
 }
@@ -178,6 +220,18 @@ export async function logIn(page: Page, account: Account) {
   await page.getByLabel("비밀번호").fill(password);
   await page.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(page.getByText(`${account.name}님, 반가워요!`)).toBeVisible();
+}
+
+// The phone and birth date of the S080 profile step, for specs that sign up on screen. UC-01 checks
+// each state of these fields.
+export async function fillProfileStep(page: Page) {
+  const phone = uniquePhone();
+  await page.getByLabel("휴대전화 번호").fill(formatPhone(phone));
+  await page.getByRole("button", { name: "인증", exact: true }).click();
+  await page.getByLabel("인증번호").fill(await textedCode(phone));
+  await page.getByRole("button", { name: "확인", exact: true }).click();
+  await expect(page.getByText("인증한 번호입니다")).toBeVisible();
+  await page.getByLabel("생년월일").fill("2000-01-01");
 }
 
 // The three required agreements of the sign-up email step (S078).

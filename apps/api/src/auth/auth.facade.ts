@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { AccountRepository, type AccountSummary } from './account.repository.js';
 import { ClubMembershipService } from './club-membership.service.js';
+import { needsProfileSetup } from './domain/profile.js';
 import { heldAccess, sortRoles, withLineupRole, type ShowAccess, type ShowRoleName } from './domain/show-roles.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { JoinLinkService, type JoinLink, type JoinResult } from './join-link.service.js';
@@ -58,6 +59,12 @@ export class AuthFacade {
   // Throws VERIFICATION_EXPIRED.
   useSchoolVerification(verificationToken: string): Promise<string> {
     return this.verifications.useSchoolToken(verificationToken);
+  }
+
+  // 보완 필요 for GET /studio/me: no confirmed phone or no birth date (ADR 0018).
+  async needsProfileSetup(accountId: string): Promise<boolean> {
+    const state = await this.accounts.setupState(accountId);
+    return state === undefined || needsProfileSetup(state);
   }
 
   // Names and emails for the admin views and the decision mail.

@@ -13,6 +13,8 @@ export interface Me {
   // photoKey is turned into a signed address by the controller.
   account: { accountId: string; email: string; name: string; photoKey: string | null };
   isStageAdmin: boolean;
+  // 보완 필요: STUDIO sends the account to profile setup (docs/adr/0018-phone-verification.md).
+  needsProfileSetup: boolean;
   clubs: { clubId: string; slug: string; name: string; genre: ClubGenre; role: ClubRole }[];
   shows: {
     showId: string;
@@ -54,6 +56,7 @@ export class MeService {
         this.auth.isStageAdmin(account.accountId),
         this.access.lineupShowsOf(account.accountId),
       ]);
+      const needsProfileSetup = await this.auth.needsProfileSetup(account.accountId);
       const officerClubIds = memberships.clubs.filter((club) => isOfficer(club.role)).map((club) => club.clubId);
       const rolesByShow = new Map<string, ShowRole[]>(memberships.shows.map((show) => [show.showId, show.roles]));
       for (const showId of lineupShows) rolesByShow.set(showId, withLineupRole(rolesByShow.get(showId) ?? [], true));
@@ -80,6 +83,7 @@ export class MeService {
       return {
         account: { accountId, email, name, photoKey },
         isStageAdmin,
+        needsProfileSetup,
         clubs: myClubs.sort(compareByName),
         shows: myShows.sort(compareMyShows),
       };

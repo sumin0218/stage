@@ -1,12 +1,25 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
+import { SchoolFacade } from '../school/school.facade.js';
 import { prepareImage } from '../storage/image.js';
 import { ImageUploads } from '../storage/image-uploads.js';
-import { AccountRepository } from './account.repository.js';
+import { AccountRepository, type StoredAffiliation } from './account.repository.js';
+import { PhoneVerificationService } from './phone-verification.service.js';
 import { hashesEqual, slowHash, tokenHash, verificationIdOf } from './secrets.js';
 import { SessionService, type OpenedSession } from './session.service.js';
 import { VerificationRepository } from './verification.repository.js';
+
+// What sign-up sends after the email is confirmed (AccountCreateRequest). The birth date is checked at the
+// edge (domain/profile.ts). Without a phone token the account needs profile setup (ADR 0018).
+export interface AccountCreation {
+  verificationToken: string;
+  name: string;
+  password: string;
+  birthDate: string;
+  phoneVerificationToken?: string;
+  school?: StoredAffiliation;
+}
 
 // UC-01: an account is made from a confirmed account verification and signs in at once.
 @Injectable()
@@ -17,9 +30,12 @@ export class AccountService {
     @Inject(AccountRepository) private readonly accounts: AccountRepository,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(ImageUploads) private readonly uploads: ImageUploads,
+    @Inject(PhoneVerificationService) private readonly phones: PhoneVerificationService,
+    @Inject(SchoolFacade) private readonly schools: SchoolFacade,
   ) {}
 
-  async create(verificationToken: string, name: string, password: string): Promise<OpenedSession> {
+  async create(input: AccountCreation): Promise<OpenedSession> {
+    const { verificationToken, name, password, birthDate, phoneVerificationToken, school } = input;
     const verificationId = verificationIdOf(verificationToken);
     if (!verificationId) throw new AppError('UNAUTHENTICATED');
     // Hashed before the transaction opens, so no connection waits on argon2.
@@ -30,8 +46,12 @@ export class AccountService {
       if (!confirmed || !hashesEqual(confirmed.tokenHash, tokenHash(verificationToken))) {
         throw new AppError('UNAUTHENTICATED');
       }
-      // R1: accounts_email_key makes one account per email even when two sign-ups race.
-      const account = await this.accounts.create(confirmed.email, name, passwordHash);
+      // R56: the phone token asked for with this sign-up's email, ended in this transaction.
+      const phone = phoneVerificationToken === undefined ? undefined : await this.phones.useToken(phoneVerificationToken, confirmed.email);
+      if (school) await this.schools.affiliationCampus(school.campusId, school.department);
+      // R1: accounts_email_key makes one account per email even when two sign-ups race. R64:
+      // accounts_phone_key does the same for the number.
+      const account = await this.accounts.create(confirmed.email, passwordHash, { name, birthDate, phone, school });
       if (!account) throw new AppError('EMAIL_ALREADY_REGISTERED');
       return this.sessions.open(account);
     });

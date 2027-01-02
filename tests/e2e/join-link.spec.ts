@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import {
-  agree, apiSession, callApi, logIn, mailedCode, noSideScroll, password, registerClub, signUp, stageAdmin, studio,
-  uniqueEmail,
+  agree, apiSession, callApi, fillProfileStep, logIn, mailedCode, noSideScroll, password, registerClub, signUp, stageAdmin,
+  studio, uniqueEmail,
 } from "./helpers";
 
 // UC-29 end to end: an officer makes a join link, someone without an account opens it, makes one
@@ -69,6 +69,7 @@ test("UC-29: join a club through a link after making an account, and a link turn
   await newcomer.getByLabel("인증 코드").fill(await mailedCode(email));
   await newcomer.getByRole("button", { name: "인증 코드 확인" }).click();
   await newcomer.getByLabel("본명").fill("새 부원");
+  await fillProfileStep(newcomer);
   await newcomer.getByLabel("비밀번호", { exact: true }).fill(password);
   await newcomer.getByLabel("비밀번호 확인").fill(password);
   await newcomer.getByRole("button", { name: "가입 완료" }).click();
