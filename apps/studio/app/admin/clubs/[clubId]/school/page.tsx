@@ -2,7 +2,8 @@ import { clubGenreNames } from "@stage/ui";
 import { notFound } from "next/navigation";
 import { callApi, type AdminClub, type Campus } from "../../../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../../../lib/auth";
-import { AdminFrame, ClubCard } from "../../../admin-frame";
+import { ClubCard } from "../../../../ui/club-card";
+import { AdminFrame } from "../../../admin-frame";
 import { CampusLinkForm } from "./form";
 
 export const metadata = { title: "학교 연결 | STAGE Admin" };

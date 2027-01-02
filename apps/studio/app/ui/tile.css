@@ -1,0 +1,49 @@
+/* Two choices side by side as tiles (STAGE-All-v6 x6TileGrid: S109, S208). The values are the mockup's,
+   measured in the browser at 390px and 1280px. */
+.s-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 18px;
+}
+.s-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 96px;
+  padding: 14px 14px 13px;
+  border: 1px solid var(--s-line);
+  border-radius: 14px;
+  background: var(--s-field);
+  color: var(--s-text);
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.s-tile b {
+  padding-right: 18px;
+  font-size: 15px;
+  font-weight: 720;
+  line-height: 19.5px;
+  letter-spacing: -0.45px;
+}
+.s-tile small {
+  margin-top: 8px;
+  padding-right: 18px;
+  color: var(--s-quiet);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16.8px;
+  letter-spacing: -0.1px;
+}
+.s-tile svg {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+  color: #8d8982;
+  opacity: 0.5;
+}
+@media (min-width: 951px) {
+  .s-tiles {
+    gap: 10px;
+  }
+}

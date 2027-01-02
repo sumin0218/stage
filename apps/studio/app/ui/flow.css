@@ -1,0 +1,115 @@
+/* The narrow pages of the signed-in studio in the confirmed mockup STAGE-All-v6: results, confirmations and
+   choices (S095–S097, S099–S101, S109, S110, S113). The values are the mockup's own, measured in the
+   browser at 390px and 1280px. Two columns: the narrow flow column (flowBox) under a mascot, and the wider
+   pair column (pair), whose second part holds what to do next. */
+
+/* STUDIO at the right of the page head on a phone (S096, S100, S101) */
+.s-local-tag {
+  flex: none;
+}
+
+/* The pair column */
+.s-pair {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 20px 26px;
+  box-sizing: border-box;
+}
+.s-pair-title {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 780;
+  line-height: 32.4px;
+  letter-spacing: -1.215px;
+}
+/* A question or a state as the title (S100, S101) */
+.s-pair-lead {
+  margin-top: 12px;
+  font-size: 30px;
+  line-height: 36px;
+  letter-spacing: -1.35px;
+}
+.s-sub {
+  margin: 10px 0 18px;
+  color: var(--s-body);
+  font-size: 15px;
+  line-height: 25.2px;
+}
+/* What to do next, under the rest (S100, S101) */
+.s-pair > .s-pair-end {
+  padding-top: 20px;
+}
+.s-pair > .s-pair-end .s-cta {
+  margin-top: 0;
+}
+
+/* The mascot: 132px wide, centered */
+.s-mx {
+  width: 132px;
+  height: 124px;
+  margin: 0 auto 24px;
+}
+.s-mx img {
+  display: block;
+}
+.s-mx-fix {
+  margin: 20px auto;
+}
+/* The envelope of the invitation (S099, S101, S109) is lower */
+.s-mx-invite {
+  height: 117.5px;
+}
+/* Under the text, with nothing under it (S101) */
+.s-mx-end {
+  margin: 20px auto 0;
+}
+
+/* The flow column */
+.s-flow {
+  max-width: 490px;
+  margin: 0 auto;
+  padding: 28px 20px 38px;
+  box-sizing: border-box;
+}
+.s-flow h2 {
+  margin: 16px 0;
+  font-size: 27px;
+  font-weight: 780;
+  line-height: 32.4px;
+  letter-spacing: -1.215px;
+}
+/* Without a mascot the title starts the column (S110) */
+.s-flow > h2:first-child {
+  margin-top: 0;
+}
+.s-flow > p:not(.s-link-line) {
+  margin: 10px 0 18px;
+  color: var(--s-body);
+  font-size: 15px;
+  line-height: 25.2px;
+}
+.s-flow .s-cta {
+  margin-top: 18px;
+}
+.s-flow .s-link-line .s-link {
+  margin-top: 18px;
+}
+
+@media (min-width: 951px) {
+  .s-local-tag {
+    display: none;
+  }
+  .s-pair {
+    display: grid;
+    gap: 22px;
+    align-items: start;
+    padding: 20px var(--s-side) 40px;
+  }
+  .s-pair > div + div {
+    padding-top: 20px;
+    border-top: 1px solid #2a2a31;
+  }
+  .s-flow {
+    padding: 28px var(--s-side) 38px;
+  }
+}

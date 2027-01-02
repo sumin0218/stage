@@ -1,6 +1,7 @@
 import { clubGenreNames } from "@stage/ui";
 import { redirect } from "next/navigation";
-import { AdminFrame, ClubCard } from "../../../admin-frame";
+import { ClubCard } from "../../../../ui/club-card";
+import { AdminFrame } from "../../../admin-frame";
 import { RejectForm } from "../decision";
 import { loadApplication } from "../load";
 

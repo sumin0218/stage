@@ -1,10 +1,10 @@
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { callApi, type Campus, type Me, type MyClubApplication } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { schoolCheck } from "../../../lib/cookies";
 import { AccountHeader } from "../../account-frame";
+import { Mascot } from "../../ui/flow";
 import { LocalHead, StudioHead } from "../../ui/studio-head";
 import { ApplicationStep, ApplySteps, ReapplyForm, SchoolCodeStep, SchoolEmailStep } from "./steps";
 import "./apply.css";
@@ -106,14 +106,6 @@ function Frame({ me, title, tag, children }: { me: Me | undefined; title?: strin
 
 function HomeLink({ label = "스튜디오 홈으로" }: { label?: string }) {
   return <p className="s-link-line"><Link href="/" className="s-link">{label}</Link></p>;
-}
-
-function Mascot({ name }: { name: "received" | "approved" }) {
-  return (
-    <div className="s-mx">
-      <Image src={`/flow/${name}.svg`} width={132} height={name === "received" ? 119 : 118} alt="" priority unoptimized />
-    </div>
-  );
 }
 
 // S095

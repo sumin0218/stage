@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { callApi, type ApiResult, type ClubJoinLinkCreated, type ClubMember } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { commonFailure, text, unexpected, type FormState } from "../../../lib/messages";
@@ -102,20 +103,21 @@ export async function createJoinLink(clubId: string): Promise<JoinLinkState> {
   return { token: result.data.token, joinLinkId: result.data.joinLinkId };
 }
 
-export async function disableJoinLink(clubId: string): Promise<JoinLinkState> {
+// S100. Already off counts as done: another officer turned it off or made a new one meanwhile. Either way
+// the club page says the link is off and offers a new one.
+export async function disableJoinLink(clubId: string): Promise<FormState> {
   const token = await requireToken();
   const result = await callApi("DELETE", joinLinkPath(clubId), { token });
-  // Already off: another officer turned it off or made a new one meanwhile, so the page is drawn again.
   if (!result.ok && result.problem.code !== "NOT_FOUND") return joinLinkFailure(clubId, result);
   revalidatePath(clubPath(clubId));
-  return { done: "가입 링크를 껐어요. 이제 그 링크로는 들어올 수 없어요." };
+  redirect(`${clubPath(clubId)}?joinLink=off`);
 }
 
 function joinLinkFailure(clubId: string, result: Failure): JoinLinkState {
   leaveIfSignedOut(result);
   if (result.problem.code === "FORBIDDEN") {
     revalidatePath(clubPath(clubId));
-    return { error: "가입 링크는 임원진만 다룰 수 있어요. 그 사이 역할이 바뀌었을 수 있어요." };
+    return { error: "가입 링크는 임원진만 다룰 수 있습니다. 그 사이 역할이 바뀌었을 수 있습니다." };
   }
   return commonFailure(result, {}) ?? unexpected();
 }

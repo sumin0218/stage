@@ -4,7 +4,8 @@ import { callApi, type AdminClub, type AdminClubApplication, type ClubApplicatio
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { stamp } from "../../../lib/datetime";
 import { applicationStatuses } from "../../../lib/labels";
-import { AdminFrame, Chevron } from "../admin-frame";
+import { Chevron } from "../../ui/tile";
+import { AdminFrame } from "../admin-frame";
 
 export const metadata = { title: "동아리 등록 신청 | STAGE Admin" };
 export const dynamic = "force-dynamic";

@@ -1,26 +1,31 @@
-import { ColorCard } from "@stage/ui";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { callApi, type ClubJoinLinkPreview } from "../../../lib/api";
+import { callApi, type ClubJoinLinkPreview, type Me } from "../../../lib/api";
 import { sessionToken } from "../../../lib/cookies";
-import { LogoutButton } from "../../logout-button";
-import { Shell } from "../../shell";
+import { AccountHeader } from "../../account-frame";
+import { FlowFrame, Mascot } from "../../ui/flow";
 import { signInFirst } from "./actions";
 import { JoinForm } from "./join-form";
-import { linkOff, linkUnknown, tokenShape } from "./texts";
+import { tokenShape, unusable, type Unusable } from "./texts";
 
 // The address carries the link's token, so no page reached from here is told where the user came from.
-export const metadata = { title: "동아리 가입 | STAGE Studio", referrer: "no-referrer" };
+export const metadata = { title: "초대 수락 | STAGE Studio", referrer: "no-referrer" };
 export const dynamic = "force-dynamic";
 
-// UC-29 for the one who got the link. Without a session the page offers login and sign-up and comes
-// back here after either. With one, a member goes straight to the club, and anyone else sees which
-// club the link opens before joining.
+// UC-29 for the one who got the link, in the confirmed mockup (S099, S101). Without a session the page
+// offers login and sign-up and comes back here after either. With one, a member goes straight to the
+// club, and anyone else sees which club the link opens before joining (S099). A link turned off, or no
+// link at all, says so (S101).
 export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const session = await sessionToken();
-  if (!tokenShape.test(token)) return <Unusable text={linkUnknown} signedIn={Boolean(session)} />;
-  if (!session) return <SignedOut token={token} />;
+  if (!session) return tokenShape.test(token) ? <SignedOut token={token} /> : <Ended why="unknown" />;
+
+  const me = await callApi<Me>("GET", "/studio/me", { token: session });
+  // The session has ended: logging in again comes back here.
+  if (!me.ok && me.problem.code === "UNAUTHENTICATED") return <SignedOut token={token} />;
+  const account = me.ok ? me.data : undefined;
+  if (!tokenShape.test(token)) return <Ended me={account} why="unknown" />;
 
   const preview = await callApi<ClubJoinLinkPreview>("POST", "/studio/join-links/lookup", {
     token: session,
@@ -28,66 +33,75 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
   });
   if (!preview.ok) {
     switch (preview.problem.code) {
-      // The session has ended: logging in again comes back here.
       case "UNAUTHENTICATED":
         return <SignedOut token={token} />;
       case "JOIN_LINK_DISABLED":
-        return <Unusable text={linkOff} signedIn />;
+        return <Ended me={account} why="off" />;
       case "NOT_FOUND":
       case "VALIDATION_FAILED":
-        return <Unusable text={linkUnknown} signedIn />;
+        return <Ended me={account} why="unknown" />;
       default:
-        return <Unusable text="지금은 가입 링크를 확인할 수 없어요. 잠시 뒤 다시 시도해 주세요." signedIn />;
+        return <Ended me={account} why="down" />;
     }
   }
   const { club, role } = preview.data;
   if (role) redirect(`/clubs/${encodeURIComponent(club.clubId)}`);
 
+  // S099
   return (
-    <Shell actions={<LogoutButton />} width="narrow">
-      <div className="invitation">
-        <div className="club-head">
-          <strong>{club.name}</strong>
-          {club.description && <p className="lead">{club.description}</p>}
-        </div>
-        <p className="eyebrow">CLUB INVITATION</p>
-        <ColorCard tone="green" title={`${club.name}에 가입할까요?`}>
-          <p className="form-note">가입하면 이 동아리의 부원이 돼요. 공연에서 맡을 역할은 임원진이 따로 정해요.</p>
-          <JoinForm token={token} />
-        </ColorCard>
+    <FlowFrame me={account} title="초대 수락" back="/">
+      <div className="s-flow">
+        <Mascot name="invite" />
+        <h2>{club.name}에 초대받았습니다</h2>
+        <p>가입하면 부원으로 참여합니다.</p>
+        <JoinForm token={token} />
+        <p className="s-link-line"><Link href="/" className="s-link">나중에 하기</Link></p>
       </div>
-    </Shell>
+    </FlowFrame>
   );
 }
 
+// S099 before login. Which club the link opens is read only with a session, so the page names none yet.
 function SignedOut({ token }: { token: string }) {
   return (
-    <Shell width="narrow">
-      <ColorCard tone="yellow" title="동아리 가입" mascot="envelope">
-        <p className="form-note">
-          동아리 임원진이 보낸 가입 링크예요. STAGE 계정으로 로그인하면 이 링크로 돌아와 동아리에 들어올 수 있어요.
-        </p>
-        <div className="member-actions">
+    <div className="s-app">
+      <AccountHeader back="/" login="pc" />
+      <main>
+        <div className="s-flow">
+          <Mascot name="invite" />
+          <h2>동아리에 초대받았습니다</h2>
+          <p>로그인하면 이 링크로 돌아와 부원으로 가입합니다.</p>
           <form action={signInFirst.bind(null, token, "login")}>
-            <button type="submit" className="button">로그인</button>
+            <button type="submit" className="s-cta">로그인하고 가입하기</button>
           </form>
-          <form action={signInFirst.bind(null, token, "signup")}>
-            <button type="submit" className="button button-quiet">계정 만들기</button>
+          <form action={signInFirst.bind(null, token, "signup")} className="s-link-line">
+            <button type="submit" className="s-link">계정 만들기</button>
           </form>
         </div>
-      </ColorCard>
-    </Shell>
+      </main>
+    </div>
   );
 }
 
-function Unusable({ text, signedIn }: { text: string; signedIn: boolean }) {
-  return (
-    <Shell actions={signedIn ? <LogoutButton /> : undefined} width="narrow">
-      <div className="page-head">
-        <h1>동아리 가입</h1>
-        <p className="lead">{text}</p>
+// S101: the link cannot be used. Without a session the top is the one before login, which has its own back.
+function Ended({ me, why }: { me?: Me; why: Unusable }) {
+  const page = (
+    <div className="s-pair">
+      <div>
+        <h2 className="s-pair-title s-pair-lead">{unusable[why].title}</h2>
+        <p className="s-sub">{unusable[why].text}</p>
+        <Mascot name="invite" at="end" />
       </div>
-      <p><Link href="/" className="button button-quiet">스튜디오 홈으로</Link></p>
-    </Shell>
+      <div className="s-pair-end">
+        <Link href="/" className="s-cta">스튜디오 홈</Link>
+      </div>
+    </div>
+  );
+  if (me) return <FlowFrame me={me} title="링크 비활성" back="/" tag>{page}</FlowFrame>;
+  return (
+    <div className="s-app">
+      <AccountHeader back="/" login="pc" />
+      <main>{page}</main>
+    </div>
   );
 }
