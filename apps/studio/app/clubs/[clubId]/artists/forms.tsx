@@ -29,8 +29,7 @@ export function ArtistForm({ action, artist, members, cancel }: {
       {linked ? <p className="artist-note">연결된 부원이 소개와 공개 동의를 관리해요.</p> : (
         <>
           <TextArea name="bio" label="소개" maxLength={1000} defaultValue={state.values?.bio ?? artist?.bio ?? ""} error={state.fields?.bio} />
-          <label className="artist-check"><input name="photoPublicConsent" type="checkbox" defaultChecked={state.values ? state.values.photoConsent === "true" : artist?.photoPublicConsent} />사진 공개에 동의했어요.</label>
-          <label className="artist-check"><input name="bioPublicConsent" type="checkbox" defaultChecked={state.values ? state.values.bioConsent === "true" : artist?.bioPublicConsent} />소개 공개에 동의했어요.</label>
+          <label className="artist-check"><input name="profilePublicConsent" type="checkbox" defaultChecked={state.values ? state.values.profileConsent === "true" : artist?.profilePublicConsent} />사진과 소개 공개에 동의했습니다.</label>
         </>
       )}
       {state.error && <p role="alert" className="artist-error">{state.error}</p>}

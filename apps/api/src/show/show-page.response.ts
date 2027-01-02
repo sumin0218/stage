@@ -71,7 +71,7 @@ function showSummaryResponse({ show, club, phase, booking }: ShowPage, images: P
   };
 }
 
-// PublicArtist. The profile's bio and photo are already empty without consent (R45).
+// PublicArtist. The profile's bio, photo and Instagram handle are already empty without consent (R45).
 function publicArtist(artist: ArtistProfile, images: PageImages) {
   return {
     artistId: artist.artistId,
@@ -80,6 +80,7 @@ function publicArtist(artist: ArtistProfile, images: PageImages) {
     tagline: artist.tagline,
     photoUrl: images.photoUrls.get(artist.artistId) ?? null,
     bio: artist.bio,
+    instagramHandle: artist.instagramHandle,
   };
 }
 

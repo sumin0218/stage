@@ -816,9 +816,9 @@ export interface paths {
         put?: never;
         /**
          * 아티스트 등록
-         * @description accountId를 보내면 그 동아리 구성원의 계정을 연결한다(D12, R41). 연결한 프로필의 소개와 공개 동의는
-         *     연결된 계정만 정하므로, 다른 계정을 연결하면서 bio, photoPublicConsent, bioPublicConsent를 함께 보내면
-         *     ARTIST_LINKED다(R45). accountId가 없으면 외부 아티스트이고, guestType을 보내지 않으면 EXTERNAL이다.
+         * @description accountId를 보내면 그 동아리 구성원의 계정을 연결한다(D12, R41). 연결한 프로필의 소개, 인스타그램 아이디,
+         *     공개 동의는 연결된 계정만 정하므로, 다른 계정을 연결하면서 bio, profilePublicConsent, instagramHandle,
+         *     instagramPublicConsent를 함께 보내면 ARTIST_LINKED다(R45). accountId가 없으면 외부 아티스트이고, guestType을 보내지 않으면 EXTERNAL이다.
          *     accountId와 guestType이나 schoolName을 함께 보내거나, OTHER_SCHOOL에 schoolName이 없거나, EXTERNAL에
          *     schoolName을 보내면 400 VALIDATION_FAILED다(R59). 라인업에도 넣으려면 만든 뒤 PUT
          *     /studio/shows/{showId}/artists/{artistId}를 따로 부른다.
@@ -847,7 +847,8 @@ export interface paths {
         /**
          * 아티스트 수정
          * @description accountId에 null을 보내면 연결을 끊는다. 고친 뒤에도 다른 계정에 연결된 프로필이면 bio,
-         *     photoPublicConsent, bioPublicConsent를 보낼 때 ARTIST_LINKED다(R45). 연결된 부원은 마이페이지에서 고친다(UC-31).
+         *     profilePublicConsent, instagramHandle, instagramPublicConsent를 보낼 때 ARTIST_LINKED다(R45). 연결된 부원은
+         *     PATCH /studio/me/artists/{artistId}로 고친다(UC-31).
          *     guestType과 schoolName은 요청을 적용한 뒤의 프로필로 R59를 본다. 계정을 연결하면 둘 다 비우고, EXTERNAL로
          *     바꾸면 schoolName을 비운다. 연결된 프로필에 보내거나 OTHER_SCHOOL에 학교 이름이 없으면 400 VALIDATION_FAILED다.
          */
@@ -865,7 +866,7 @@ export interface paths {
         /**
          * 아티스트 사진 올리기
          * @description 다른 계정에 연결된 프로필의 사진은 연결된 계정만 바꾸므로 ARTIST_LINKED다(R45). 연결된 부원은
-         *     /studio/me/artists/{artistId}/photo로 올린다. 관객에게는 photoPublicConsent가 true일 때만 보인다.
+         *     /studio/me/artists/{artistId}/photo로 올린다. 관객에게는 profilePublicConsent가 true일 때만 보인다.
          */
         put: operations["putArtistPhoto"];
         post?: never;
@@ -902,6 +903,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/studio/me/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 계정에 연결된 아티스트 프로필 목록
+         * @description 아티스트 공개(S087)가 쓴다. 동아리마다 한 프로필까지다(R41). 동아리 이름 가나다 순이고, 같은 이름이면 동아리 주소 순이다.
+         *     연결된 프로필이 없으면 빈 목록이다.
+         */
+        get: operations["listMyArtists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/me/artists/{artistId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 내 계정에 연결된 아티스트 프로필 고치기
+         * @description 소개, 사진·소개 공개, 인스타그램 아이디, 인스타그램 공개만 고친다(R45). 내 계정에 연결되지 않은 프로필은 404다.
+         *     프로필 행을 잠근 뒤 연결을 읽으므로, 그 사이 임원진이 연결을 끊었으면 404다. 공개 동의를 끄면 다음 요청부터 관객 응답에서 빠진다.
+         */
+        patch: operations["updateMyArtist"];
+        trace?: never;
+    };
     "/studio/me/artists/{artistId}/photo": {
         parameters: {
             query?: never;
@@ -912,7 +955,7 @@ export interface paths {
         get?: never;
         /**
          * 내 계정에 연결된 아티스트 프로필의 사진 올리기
-         * @description 내 계정에 연결되지 않은 프로필은 404다. 관객에게는 photoPublicConsent가 true일 때만 보인다(R45).
+         * @description 내 계정에 연결되지 않은 프로필은 404다. 관객에게는 profilePublicConsent가 true일 때만 보인다(R45).
          */
         put: operations["putMyArtistPhoto"];
         post?: never;
@@ -1839,7 +1882,7 @@ export interface components {
             slug: components["schemas"]["Slug"];
             name: string;
         };
-        /** @description 출연자. 사진과 소개는 공개 동의가 있을 때만 담고 없으면 null이다 */
+        /** @description 출연자. 사진과 소개는 사진·소개 공개가, 인스타그램 아이디는 인스타그램 공개가 있을 때만 담고 없으면 null이다 */
         PublicArtist: {
             /** Format: uuid */
             artistId: string;
@@ -1853,6 +1896,8 @@ export interface components {
              */
             photoUrl: string | null;
             bio: string | null;
+            /** @description 인스타그램 아이디(@ 없이). 출연자 페이지에 "@아이디"로 보인다. 인스타그램 공개가 없거나 아이디가 없으면 null */
+            instagramHandle: string | null;
         };
         /** @description 관객에게 보여 주는 일반 예매 상태 */
         BookingInfo: {
@@ -2515,10 +2560,18 @@ export interface components {
             /** @description 다른 대학의 학교 이름. guestType이 OTHER_SCHOOL일 때만 보내고, 그때는 꼭 보낸다. 앞뒤 공백을 지운다 */
             schoolName?: string;
             bio?: string;
-            /** @default false */
-            photoPublicConsent: boolean;
-            /** @default false */
-            bioPublicConsent: boolean;
+            /**
+             * @description 사진과 소개를 관객에게 보여도 된다는 동의(사진·소개 공개)
+             * @default false
+             */
+            profilePublicConsent: boolean;
+            /** @description 인스타그램 아이디. 앞의 @ 하나와 앞뒤 공백을 지우고 소문자로 저장한다. 영문, 숫자, 마침표, 밑줄로 30자까지다. null이나 빈 문자열은 비운다 */
+            instagramHandle?: string | null;
+            /**
+             * @description 출연자 페이지에 인스타그램 아이디를 보여도 된다는 동의(인스타그램 공개)
+             * @default false
+             */
+            instagramPublicConsent: boolean;
         };
         /** @description 보낸 필드만 바꾼다 */
         ArtistUpdateRequest: {
@@ -2536,8 +2589,12 @@ export interface components {
             /** @description 다른 대학의 학교 이름. 고친 뒤 OTHER_SCHOOL인 프로필은 학교 이름이 있어야 하고, 아니면 없어야 한다 */
             schoolName?: string | null;
             bio?: string | null;
-            photoPublicConsent?: boolean;
-            bioPublicConsent?: boolean;
+            /** @description 사진과 소개를 관객에게 보여도 된다는 동의(사진·소개 공개) */
+            profilePublicConsent?: boolean;
+            /** @description 인스타그램 아이디. 앞의 @ 하나와 앞뒤 공백을 지우고 소문자로 저장한다. 영문, 숫자, 마침표, 밑줄로 30자까지다. null이나 빈 문자열은 비운다 */
+            instagramHandle?: string | null;
+            /** @description 출연자 페이지에 인스타그램 아이디를 보여도 된다는 동의(인스타그램 공개) */
+            instagramPublicConsent?: boolean;
         };
         StudioArtist: {
             /** Format: uuid */
@@ -2561,13 +2618,37 @@ export interface components {
              * @description 사진의 서명된 주소. 공개 동의와 상관없이 담는다. 두 시간 뒤 만료된다
              */
             photoUrl: string | null;
-            photoPublicConsent: boolean;
             bio: string | null;
-            bioPublicConsent: boolean;
+            /** @description 사진·소개 공개. 켜져 있어야 관객에게 사진과 소개가 보인다(R45) */
+            profilePublicConsent: boolean;
+            /** @description 인스타그램 아이디(@ 없이). 관객에게는 instagramPublicConsent가 true일 때만 보인다 */
+            instagramHandle: string | null;
+            /** @description 인스타그램 공개 */
+            instagramPublicConsent: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /** @description 내 계정에 연결된 아티스트 프로필과 그 동아리(UC-31) */
+        MyArtist: components["schemas"]["StudioArtist"] & {
+            club: components["schemas"]["ArtistClub"];
+        };
+        ArtistClub: {
+            /** Format: uuid */
+            clubId: string;
+            slug: components["schemas"]["Slug"];
+            name: string;
+        };
+        /** @description 보낸 필드만 바꾼다. 연결된 계정이 정하는 필드만 받는다. 이름, 주소 이름, 한 줄 소개, 계정 연결은 임원진이 고친다(R45) */
+        MyArtistUpdateRequest: {
+            bio?: string | null;
+            /** @description 사진과 소개를 관객에게 보여도 된다는 동의(사진·소개 공개) */
+            profilePublicConsent?: boolean;
+            /** @description 인스타그램 아이디. 앞의 @ 하나와 앞뒤 공백을 지우고 소문자로 저장한다. 영문, 숫자, 마침표, 밑줄로 30자까지다. null이나 빈 문자열은 비운다 */
+            instagramHandle?: string | null;
+            /** @description 출연자 페이지에 인스타그램 아이디를 보여도 된다는 동의(인스타그램 공개) */
+            instagramPublicConsent?: boolean;
         };
         ShowCreateRequest: {
             slug: components["schemas"]["Slug"];
@@ -4915,6 +4996,56 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
+        };
+    };
+    listMyArtists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 내 아티스트 프로필 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyArtist"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateMyArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artistId: components["parameters"]["ArtistId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyArtistUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 고친 아티스트 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyArtist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     putMyArtistPhoto: {

@@ -1,10 +1,10 @@
 // Artist profile rules (UC-03, D12, D15, R45). The service reads the profile and passes it in.
 // No Nest, Drizzle or pg here.
 
-// The fields only the account linked to a profile decides: its photo and bio and whether audiences
-// may see them (R45). Officers keep the name, the slug and the link.
-// The photo has its own routes, so a request body never carries it.
-export const ownerFields = ['bio', 'photoPublicConsent', 'bioPublicConsent'] as const;
+// The fields only the account linked to a profile decides: its photo, bio and Instagram handle and
+// whether audiences may see them (R45, decisions 12 and 20). Officers keep the name, the slug, the
+// tagline and the link. The photo has its own routes, so a request body never carries it.
+export const ownerFields = ['bio', 'profilePublicConsent', 'instagramHandle', 'instagramPublicConsent'] as const;
 export type OwnerField = (typeof ownerFields)[number] | 'photo';
 
 // R45: a profile linked to another account after this change takes none of its owner's fields from an
@@ -22,6 +22,17 @@ export function ownerFieldsRefusal(
 // The owner fields a request carries. A field sent as null or false counts: it still changes a choice.
 export function ownerFieldsIn(request: Partial<Record<OwnerField, unknown>>): OwnerField[] {
   return ownerFields.filter((field) => request[field] !== undefined);
+}
+
+// Decision 20: Instagram account names are letters, digits, periods and underscores, 30 at most, and
+// case does not matter (artists_instagram_handle_check).
+export const instagramHandlePattern = /^[a-z0-9._]{1,30}$/;
+
+// The handle as stored: spaces around it and one leading @ go, letters go lowercase. Empty is none.
+// The result may still break the pattern; the caller checks it.
+export function instagramHandleOf(input: string): string | null {
+  const handle = input.trim().replace(/^@/, '').toLowerCase();
+  return handle === '' ? null : handle;
 }
 
 // D44, D52: where an artist without an account comes from. OTHER_SCHOOL names the school.

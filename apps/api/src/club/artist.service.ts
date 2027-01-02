@@ -4,7 +4,7 @@ import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { prepareImage } from '../storage/image.js';
 import { ImageUploads } from '../storage/image-uploads.js';
-import { ArtistRepository, type ArtistRow, type ArtistValues } from './artist.repository.js';
+import { ArtistRepository, type ArtistClub, type ArtistRow, type ArtistValues, type OwnerValues } from './artist.repository.js';
 import { ClubRepository } from './club.repository.js';
 import { compareArtists, type GuestRequest, guestFieldsAfter, type GuestType, ownerFieldsIn, ownerFieldsRefusal } from './domain/artist.js';
 
@@ -20,6 +20,13 @@ export interface StudioArtist extends ArtistRow {
   account: LinkedAccount | null;
 }
 
+// MyArtist in openapi.yaml: a profile linked to the account, with its club (UC-31).
+export interface MyArtist extends StudioArtist {
+  club: ArtistClub;
+}
+
+const clubNames = new Intl.Collator('ko');
+
 export interface ArtistCreate {
   slug: string;
   name: string;
@@ -28,8 +35,9 @@ export interface ArtistCreate {
   guestType?: GuestType;
   schoolName?: string;
   bio?: string | null;
-  photoPublicConsent?: boolean;
-  bioPublicConsent?: boolean;
+  profilePublicConsent?: boolean;
+  instagramHandle?: string | null;
+  instagramPublicConsent?: boolean;
 }
 
 export type ArtistUpdate = Partial<
@@ -81,8 +89,9 @@ export class ArtistService {
         name: request.name,
         tagline: request.tagline ?? null,
         bio: request.bio ?? null,
-        photoPublicConsent: request.photoPublicConsent ?? false,
-        bioPublicConsent: request.bioPublicConsent ?? false,
+        profilePublicConsent: request.profilePublicConsent ?? false,
+        instagramHandle: request.instagramHandle ?? null,
+        instagramPublicConsent: request.instagramPublicConsent ?? false,
       });
       return (await this.withAccounts([artist]))[0]!;
     });
@@ -127,6 +136,28 @@ export class ArtistService {
 
   removePhoto(clubId: string, actorId: string, artistId: string): Promise<StudioArtist> {
     return this.removePhotoOf(() => this.photoTarget(clubId, actorId, artistId, true));
+  }
+
+  // UC-31: the profiles linked to the account, by club name and then club slug. One a club (R41).
+  listMine(actorId: string): Promise<MyArtist[]> {
+    return this.transactions.run(async () => {
+      const rows = (await this.artists.linkedWithClubs(actorId)).sort(
+        (a, b) => clubNames.compare(a.club.name, b.club.name) || (a.club.slug < b.club.slug ? -1 : a.club.slug > b.club.slug ? 1 : 0),
+      );
+      return this.withAccounts(rows);
+    });
+  }
+
+  // UC-31: the linked account sets its own bio, Instagram handle and consents (R45). The row lock comes
+  // before the link is read, so an officer taking the link off meanwhile either ran first, and this is
+  // 404, or waits until this commits.
+  updateMine(actorId: string, artistId: string, patch: OwnerValues): Promise<MyArtist> {
+    return this.transactions.run(async () => {
+      await this.ownProfile(actorId, artistId, true);
+      await this.artists.updateOwned(artistId, patch);
+      const [mine] = await this.artists.linkedWithClubs(actorId, artistId);
+      return (await this.withAccounts([mine!]))[0]!;
+    });
   }
 
   // UC-31: the member's own profile, in any of its clubs. 404 for a profile not linked to it.
@@ -175,7 +206,7 @@ export class ArtistService {
     return artist;
   }
 
-  private async withAccounts(rows: ArtistRow[]): Promise<StudioArtist[]> {
+  private async withAccounts<T extends ArtistRow>(rows: T[]): Promise<(T & { account: LinkedAccount | null })[]> {
     const ids = rows.flatMap(({ accountId }) => (accountId ? [accountId] : []));
     const accounts = new Map((await this.auth.linkedAccountsOf(ids)).map((account) => [account.accountId, account]));
     return rows.map((row) => ({ ...row, account: (row.accountId && accounts.get(row.accountId)) || null }));

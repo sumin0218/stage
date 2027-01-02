@@ -21,6 +21,8 @@ export interface PublicArtist {
   tagline: string | null;
   photoKey: string | null;
   bio: string | null;
+  // Only with 인스타그램 공개 (decision 12).
+  instagramHandle: string | null;
 }
 
 // An artist as a show's lineup names it in the studio (UC-05): the photo without the consent check,
@@ -89,19 +91,21 @@ export class ClubRepository {
         name: artists.name,
         tagline: artists.tagline,
         photoKey: artists.photoKey,
-        photoPublicConsent: artists.photoPublicConsent,
         bio: artists.bio,
-        bioPublicConsent: artists.bioPublicConsent,
+        profilePublicConsent: artists.profilePublicConsent,
+        instagramHandle: artists.instagramHandle,
+        instagramPublicConsent: artists.instagramPublicConsent,
       })
       .from(artists)
       .where(and(eq(artists.clubId, clubId), inArray(artists.id, [...artistIds])));
-    return rows.map(({ artistId, slug, name, tagline, photoKey, photoPublicConsent, bio, bioPublicConsent }) => ({
+    return rows.map(({ artistId, slug, name, tagline, photoKey, bio, profilePublicConsent, instagramHandle, instagramPublicConsent }) => ({
       artistId,
       slug,
       name,
       tagline,
-      photoKey: photoPublicConsent ? photoKey : null,
-      bio: bioPublicConsent ? bio : null,
+      photoKey: profilePublicConsent ? photoKey : null,
+      bio: profilePublicConsent ? bio : null,
+      instagramHandle: instagramPublicConsent ? instagramHandle : null,
     }));
   }
 

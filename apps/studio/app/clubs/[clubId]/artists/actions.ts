@@ -47,11 +47,10 @@ export async function changeArtist(
     const slug = text(form, "slug").trim();
     const accountId = text(form, "accountId");
     const bio = text(form, "bio").trim();
-    const photoConsent = form.has("photoPublicConsent");
-    const bioConsent = form.has("bioPublicConsent");
-    const values = { name, slug, accountId, bio, photoConsent: String(photoConsent), bioConsent: String(bioConsent) };
+    const profileConsent = form.has("profilePublicConsent");
+    const values = { name, slug, accountId, bio, profileConsent: String(profileConsent) };
     // Private guest fields are sent only when the target profile is a guest.
-    const visibleFields = accountId ? {} : { bio, photoPublicConsent: photoConsent, bioPublicConsent: bioConsent };
+    const visibleFields = accountId ? {} : { bio, profilePublicConsent: profileConsent };
     if (command === "create") {
       const body: Pick<ArtistCreateRequest, "name" | "slug"> & Partial<ArtistCreateRequest> = { name, slug, ...(accountId ? { accountId } : {}), ...visibleFields };
       result = await callApi<StudioArtist>("POST", api, { token, body });

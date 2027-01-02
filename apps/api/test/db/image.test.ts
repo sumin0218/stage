@@ -562,10 +562,10 @@ test('UC-02, #156: club members read a member\'s account photo in the member lis
 interface StudioArtist {
   artistId: string;
   photoUrl: string | null;
-  photoPublicConsent: boolean;
+  profilePublicConsent: boolean;
 }
 
-async function artist(clubId: string, values: { accountId?: string; photoPublicConsent?: boolean } = {}) {
+async function artist(clubId: string, values: { accountId?: string; profilePublicConsent?: boolean } = {}) {
   const [row] = await db()
     .insert(artists)
     .values({ clubId, slug: `artist-${hex()}`, name: '나래', ...values })
@@ -603,7 +603,7 @@ test('UC-03, UC-31, R45: officers set a guest photo; a linked profile takes its 
   const byId = new Map(listed.map((row) => [row.artistId, row]));
   assert.equal(byId.get(guest)!.photoUrl, guestPhoto.photoUrl);
   assert.equal(byId.get(linked)!.photoUrl, ownPhotoSet.photoUrl);
-  assert.ok(listed.every((row) => row.photoPublicConsent === false));
+  assert.ok(listed.every((row) => row.profilePublicConsent === false));
 
   assert.equal(ok<StudioArtist>(await call('DELETE', ownPhoto(linked), member)).photoUrl, null);
   assert.equal(ok<StudioArtist>(await call('DELETE', clubPhoto(guest), officer)).photoUrl, null);
@@ -614,8 +614,8 @@ test('UC-20, UC-22: the show and performer pages show the poster, and an artist 
   t.after(removeMade);
   const { clubId, clubSlug, president } = await club();
   const { showId, slug } = await createShow(clubId, president);
-  const shown = await artist(clubId, { photoPublicConsent: true });
-  const hidden = await artist(clubId, { photoPublicConsent: false });
+  const shown = await artist(clubId, { profilePublicConsent: true });
+  const hidden = await artist(clubId, { profilePublicConsent: false });
   for (const artistId of [shown, hidden]) {
     ok(await upload(`/studio/clubs/${clubId}/artists/${artistId}/photo`, president, await picture('#1f4fd1')));
   }

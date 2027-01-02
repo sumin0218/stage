@@ -111,9 +111,10 @@ type Artist = {
   guestType: 'OTHER_SCHOOL' | 'EXTERNAL' | null;
   schoolName: string | null;
   photoUrl: string | null;
-  photoPublicConsent: boolean;
   bio: string | null;
-  bioPublicConsent: boolean;
+  profilePublicConsent: boolean;
+  instagramHandle: string | null;
+  instagramPublicConsent: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -132,7 +133,7 @@ function expectProblem(response: { statusCode: number; json: () => unknown; body
 
 async function stored(artistId: string) {
   const [row] = await db()
-    .select({ accountId: artists.accountId, bio: artists.bio, bioPublicConsent: artists.bioPublicConsent, name: artists.name })
+    .select({ accountId: artists.accountId, bio: artists.bio, profilePublicConsent: artists.profilePublicConsent, name: artists.name })
     .from(artists)
     .where(eq(artists.id, artistId));
   return row;
@@ -146,22 +147,36 @@ test('UC-03: an officer adds a guest and a member profile; every member reads th
       name: '  게스트 DJ ',
       tagline: ' 디제이 ',
       bio: '   ',
-      photoPublicConsent: true,
+      profilePublicConsent: true,
+      instagramHandle: ' @Guest.DJ ',
     });
     assert.deepEqual(Object.keys(guest).sort(), [
-      'account', 'artistId', 'bio', 'bioPublicConsent', 'createdAt', 'guestType', 'name', 'photoPublicConsent', 'photoUrl', 'schoolName', 'slug',
-      'tagline', 'updatedAt',
+      'account', 'artistId', 'bio', 'createdAt', 'guestType', 'instagramHandle', 'instagramPublicConsent', 'name', 'photoUrl',
+      'profilePublicConsent', 'schoolName', 'slug', 'tagline', 'updatedAt',
     ]);
-    // A blank bio is stored as none; photos come with uploads (#29). The tagline is trimmed (decision 19).
+    // A blank bio is stored as none; photos come with uploads (#29). The tagline is trimmed (decision 19),
+    // and the Instagram handle loses its @ and capitals (decision 20).
     assert.deepEqual(
-      { name: guest.name, tagline: guest.tagline, account: guest.account, bio: guest.bio, photoUrl: guest.photoUrl, photo: guest.photoPublicConsent, bioConsent: guest.bioPublicConsent },
-      { name: '게스트 DJ', tagline: '디제이', account: null, bio: null, photoUrl: null, photo: true, bioConsent: false },
+      {
+        name: guest.name, tagline: guest.tagline, account: guest.account, bio: guest.bio, photoUrl: guest.photoUrl,
+        consent: guest.profilePublicConsent, instagram: guest.instagramHandle, instagramConsent: guest.instagramPublicConsent,
+      },
+      { name: '게스트 DJ', tagline: '디제이', account: null, bio: null, photoUrl: null, consent: true, instagram: 'guest.dj', instagramConsent: false },
     );
+    const badHandle = expectProblem(
+      await call('POST', artistsUrl(clubId), officer, { slug: `bad-${hex()}`, name: '게스트', instagramHandle: 'guest dj' }),
+      400,
+      'VALIDATION_FAILED',
+    );
+    assert.equal((badHandle.errors as { field: string }[])[0]!.field, 'instagramHandle');
 
     // D12: a member's profile is linked to its account. The bio and consent stay that member's to set.
     const linked = await create(clubId, officer, { slug: 'naerae', name: '엠씨 나래', accountId: member.accountId });
     assert.deepEqual(linked.account, { accountId: member.accountId, name: '나래', school: null });
-    assert.deepEqual([linked.tagline, linked.bio, linked.photoPublicConsent, linked.bioPublicConsent], [null, null, false, false]);
+    assert.deepEqual(
+      [linked.tagline, linked.bio, linked.profilePublicConsent, linked.instagramHandle, linked.instagramPublicConsent],
+      [null, null, false, null, false],
+    );
 
     // Any member reads the list, by name: ㄱ before ㅇ.
     const list = await call('GET', artistsUrl(clubId), member);
@@ -274,13 +289,13 @@ test('R45: officers keep the name, slug and link of a linked profile; its bio an
   await rolledBack(async () => {
     const { clubId, president, officer, member } = await term();
     // Linking another account and setting its bio or consent at once is refused, false and null included.
-    for (const fields of [{ bio: '소개' }, { photoPublicConsent: false }, { bioPublicConsent: true }]) {
+    for (const fields of [{ bio: '소개' }, { profilePublicConsent: false }, { instagramHandle: 'na.rae' }, { instagramPublicConsent: true }]) {
       const response = await call('POST', artistsUrl(clubId), officer, { slug: `m-${hex()}`, name: '나래', accountId: member.accountId, ...fields });
       expectProblem(response, 403, 'ARTIST_LINKED');
     }
     const linked = await create(clubId, officer, { slug: 'naerae', name: '나래', accountId: member.accountId });
     const url = artistUrl(clubId, linked.artistId);
-    for (const fields of [{ bio: '임원진이 쓴 소개' }, { bio: null }, { photoPublicConsent: true }, { bioPublicConsent: false }]) {
+    for (const fields of [{ bio: '임원진이 쓴 소개' }, { bio: null }, { profilePublicConsent: true }, { instagramHandle: null }, { instagramPublicConsent: false }]) {
       expectProblem(await call('PATCH', url, officer, fields), 403, 'ARTIST_LINKED');
     }
     const renamed = await call('PATCH', url, president, { name: '엠씨 나래', slug: 'mc-naerae' });
@@ -291,20 +306,112 @@ test('R45: officers keep the name, slug and link of a linked profile; its bio an
     expectProblem(await call('PATCH', artistUrl(clubId, guest.artistId), officer, { accountId: president.accountId, bio: 'x' }), 403, 'ARTIST_LINKED');
 
     // Taking the link off gives the profile back to the officers, in the same request too.
-    const unlinked = await call('PATCH', url, officer, { accountId: null, bio: '이제 게스트', bioPublicConsent: true });
+    const unlinked = await call('PATCH', url, officer, { accountId: null, bio: '이제 게스트', profilePublicConsent: true });
     assert.equal(unlinked.statusCode, 200, unlinked.body);
     assert.deepEqual(
-      [(unlinked.json() as Artist).account, (unlinked.json() as Artist).bio, (unlinked.json() as Artist).bioPublicConsent],
+      [(unlinked.json() as Artist).account, (unlinked.json() as Artist).bio, (unlinked.json() as Artist).profilePublicConsent],
       [null, '이제 게스트', true],
     );
 
     // An officer's own profile is its own to fill in; the president may not touch it.
-    const own = await create(clubId, officer, { slug: 'garam', name: '가람', accountId: officer.accountId, bio: '가람 소개', bioPublicConsent: true });
+    const own = await create(clubId, officer, { slug: 'garam', name: '가람', accountId: officer.accountId, bio: '가람 소개', profilePublicConsent: true });
     assert.deepEqual([own.account?.accountId, own.bio], [officer.accountId, '가람 소개']);
     expectProblem(await call('PATCH', artistUrl(clubId, own.artistId), president, { bio: '대표가 쓴 소개' }), 403, 'ARTIST_LINKED');
     const edited = await call('PATCH', artistUrl(clubId, own.artistId), officer, { bio: '고친 소개' });
     assert.equal(edited.statusCode, 200, edited.body);
     assert.equal((await stored(own.artistId)).bio, '고친 소개');
+  });
+});
+
+type MyArtist = Artist & { club: { clubId: string; slug: string; name: string } };
+const myArtistsUrl = '/studio/me/artists';
+const myArtistUrl = (artistId: string) => `${myArtistsUrl}/${artistId}`;
+
+test('UC-31: a member lists its own profiles club by club and sets their bio, handle and consents (R45)', async () => {
+  await rolledBack(async () => {
+    const { clubId, president, officer, member } = await term();
+    // Nothing linked yet: an empty list, not 404.
+    const none = await call('GET', myArtistsUrl, member);
+    assert.equal(none.statusCode, 200, none.body);
+    assert.deepEqual(none.json(), []);
+
+    // The member is in a second club too, whose name sorts first.
+    const [other] = await db().insert(clubs).values({ genre: 'HIP_HOP', slug: `uc31-${hex()}`, name: '가온' }).returning({ id: clubs.id, slug: clubs.slug });
+    await db().insert(clubMembers).values([
+      { clubId: other.id, accountId: officer.accountId, role: 'PRESIDENT' },
+      { clubId: other.id, accountId: member.accountId, role: 'MEMBER' },
+    ]);
+    const here = await create(clubId, officer, { slug: 'naerae', name: '나래', tagline: '보컬', accountId: member.accountId });
+    const there = await create(other.id, officer, { slug: 'nare', name: '나래', accountId: member.accountId });
+    await create(clubId, officer, { slug: 'guest', name: '게스트', bio: '게스트 소개' });
+
+    const listed = await call('GET', myArtistsUrl, member);
+    assert.equal(listed.statusCode, 200, listed.body);
+    const mine = listed.json() as MyArtist[];
+    assert.deepEqual(
+      mine.map(({ artistId, club, tagline }) => [artistId, club.name, tagline]),
+      [[there.artistId, '가온', null], [here.artistId, '랩인', '보컬']],
+    );
+    assert.deepEqual(mine[0]!.club, { clubId: other.id, slug: other.slug, name: '가온' });
+    assert.deepEqual(
+      Object.keys(mine[1]!).sort(),
+      [...Object.keys(here), 'club'].sort(),
+      'a StudioArtist with its club',
+    );
+    assert.deepEqual([mine[1]!.account?.accountId, mine[1]!.profilePublicConsent, mine[1]!.instagramPublicConsent], [member.accountId, false, false]);
+    // The officer has no profile of its own, and the president sees only its own (none).
+    assert.deepEqual((await call('GET', myArtistsUrl, president)).json(), []);
+
+    // The member fills in its own profile; the handle is kept without @ and in lower case.
+    const set = await call('PATCH', myArtistUrl(here.artistId), member, {
+      bio: '나래 소개', profilePublicConsent: true, instagramHandle: ' @Na.Rae ', instagramPublicConsent: true,
+    });
+    assert.equal(set.statusCode, 200, set.body);
+    const saved = set.json() as MyArtist;
+    assert.deepEqual(
+      [saved.bio, saved.profilePublicConsent, saved.instagramHandle, saved.instagramPublicConsent, saved.club.name, saved.name, saved.slug],
+      ['나래 소개', true, 'na.rae', true, '랩인', '나래', 'naerae'],
+    );
+    assert.ok(Date.parse(saved.updatedAt) >= Date.parse(here.updatedAt));
+
+    // Only the fields sent change; null clears the bio and the handle.
+    const off = await call('PATCH', myArtistUrl(here.artistId), member, { instagramPublicConsent: false });
+    assert.deepEqual(
+      [(off.json() as MyArtist).bio, (off.json() as MyArtist).profilePublicConsent, (off.json() as MyArtist).instagramHandle, (off.json() as MyArtist).instagramPublicConsent],
+      ['나래 소개', true, 'na.rae', false],
+    );
+    const cleared = await call('PATCH', myArtistUrl(here.artistId), member, { bio: null, instagramHandle: null });
+    assert.deepEqual([(cleared.json() as MyArtist).bio, (cleared.json() as MyArtist).instagramHandle], [null, null]);
+    assert.deepEqual(await stored(here.artistId), { accountId: member.accountId, bio: null, profilePublicConsent: true, name: '나래' });
+    // The other club's profile is its own row and stays as it was.
+    assert.deepEqual(await stored(there.artistId), { accountId: member.accountId, bio: null, profilePublicConsent: false, name: '나래' });
+
+    // The officers' fields are not the member's to change here, and the body needs one field.
+    for (const body of [{ name: '엠씨 나래' }, { slug: 'mc' }, { tagline: '랩' }, { accountId: null }, { guestType: 'EXTERNAL' }, {}]) {
+      expectProblem(await call('PATCH', myArtistUrl(here.artistId), member, body), 400, 'VALIDATION_FAILED');
+    }
+    const badHandle = expectProblem(await call('PATCH', myArtistUrl(here.artistId), member, { instagramHandle: 'na rae' }), 400, 'VALIDATION_FAILED');
+    assert.deepEqual(fieldsOf(badHandle), ['instagramHandle']);
+    expectProblem(await call('PATCH', myArtistUrl(here.artistId), member, { instagramHandle: 'a'.repeat(31) }), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('PATCH', myArtistUrl(here.artistId), member, { profilePublicConsent: 'yes' }), 400, 'VALIDATION_FAILED');
+
+    // No one else reaches the profile by this route, officers included; a guest profile has no owner.
+    const guests = (await call('GET', artistsUrl(clubId), officer)).json() as Artist[];
+    const guest = guests.find(({ slug }) => slug === 'guest')!;
+    for (const [who, id] of [[officer, here.artistId], [president, here.artistId], [member, guest.artistId], [member, uuidv7()]] as const) {
+      expectProblem(await call('PATCH', myArtistUrl(id), who, { bio: '남이 쓴 소개' }), 404, 'NOT_FOUND');
+    }
+    assert.equal((await stored(here.artistId)).bio, null);
+    const anonymous = await app.inject({ method: 'GET', url: myArtistsUrl });
+    assert.equal(anonymous.statusCode, 401, anonymous.body);
+    const anonymousEdit = await app.inject({ method: 'PATCH', url: myArtistUrl(here.artistId), payload: { bio: 'x' } });
+    assert.equal(anonymousEdit.statusCode, 401, anonymousEdit.body);
+
+    // Once the link is off, the profile leaves the member's list and the route is 404.
+    const unlinked = await call('PATCH', artistUrl(clubId, here.artistId), officer, { accountId: null });
+    assert.equal(unlinked.statusCode, 200, unlinked.body);
+    assert.deepEqual(((await call('GET', myArtistsUrl, member)).json() as MyArtist[]).map(({ artistId }) => artistId), [there.artistId]);
+    expectProblem(await call('PATCH', myArtistUrl(here.artistId), member, { bio: 'x' }), 404, 'NOT_FOUND');
   });
 });
 
@@ -314,7 +421,7 @@ test('R41: expelling a member takes the link off and keeps the profile', async (
     const linked = await create(clubId, officer, { slug: 'naerae', name: '나래', accountId: member.accountId });
     const expelled = await call('DELETE', memberUrl(clubId, member.accountId), officer);
     assert.equal(expelled.statusCode, 204, expelled.body);
-    assert.deepEqual(await stored(linked.artistId), { accountId: null, bio: null, bioPublicConsent: false, name: '나래' });
+    assert.deepEqual(await stored(linked.artistId), { accountId: null, bio: null, profilePublicConsent: false, name: '나래' });
     const list = await call('GET', artistsUrl(clubId), officer);
     // R59: the foreign key cannot fill in a guest type, and a former member is neither kind, so the
     // profile stays without one until an officer sets it.
@@ -557,7 +664,7 @@ test('scenario "아티스트에 연결하는 사이 그 부원을 방출한다":
   await commit();
   assert.equal((await expel).statusCode, 204);
   // The profile stays without its link (R41).
-  assert.deepEqual(await stored(guest.artistId), { accountId: null, bio: null, bioPublicConsent: false, name: '게스트' });
+  assert.deepEqual(await stored(guest.artistId), { accountId: null, bio: null, profilePublicConsent: false, name: '게스트' });
 });
 
 test('R45: an officer\'s bio waiting behind another officer\'s link sees the link and is refused', async (t) => {
@@ -575,7 +682,23 @@ test('R45: an officer\'s bio waiting behind another officer\'s link sees the lin
   await someoneWaitsOnLock();
   await commit();
   expectProblem(await edit, 403, 'ARTIST_LINKED');
-  assert.deepEqual(await stored(guest.artistId), { accountId: member.accountId, bio: '처음 소개', bioPublicConsent: false, name: '게스트' });
+  assert.deepEqual(await stored(guest.artistId), { accountId: member.accountId, bio: '처음 소개', profilePublicConsent: false, name: '게스트' });
+});
+
+test('R45: the member\'s own edit waiting behind an officer taking the link off finds no profile', async (t) => {
+  t.after(removeCommitted);
+  const { clubId, officer, member } = await committedTerm();
+  const linked = await create(clubId, officer, { slug: 'naerae', name: '나래', accountId: member.accountId });
+  const repository = app.get(ArtistRepository);
+  const commit = await hold(async () => {
+    await repository.lockForEdit(clubId, linked.artistId);
+    await repository.update(clubId, linked.artistId, { accountId: null });
+  });
+  const edit = call('PATCH', myArtistUrl(linked.artistId), member, { bio: '나래 소개', profilePublicConsent: true });
+  await someoneWaitsOnLock();
+  await commit();
+  expectProblem(await edit, 404, 'NOT_FOUND');
+  assert.deepEqual(await stored(linked.artistId), { accountId: null, bio: null, profilePublicConsent: false, name: '나래' });
 });
 
 test('R59: an officer\'s guest type waiting behind another officer\'s link sees the link and is refused', async (t) => {
