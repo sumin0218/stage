@@ -13,6 +13,10 @@ export function MyArtistSection({ artist, first }: { artist: MyArtist; first: bo
   const [state, action, pending] = useActionState(saveMyArtist.bind(null, artist.artistId), {} as FormState);
   const ids = { bio: useId(), handle: useId(), handleHint: useId() };
   const values = state.values ?? {};
+  // After a refused save the form is drawn again, so each field keeps what was sent, consents included:
+  // an opt-out typed beside a wrong handle must not fall back to the saved consent.
+  const consent = (name: "profilePublicConsent" | "instagramPublicConsent") =>
+    name in values ? values[name] === "1" : artist[name];
   return (
     <section className={first ? "s-artist" : "s-artist s-mp-next"} aria-label={`${artist.name} · ${artist.club.name}`}>
       <div className="s-mp-head s-mp-top">
@@ -58,11 +62,11 @@ export function MyArtistSection({ artist, first }: { artist: MyArtist; first: bo
         {state.fields?.instagramHandle && <span className="s-field-error">{state.fields.instagramHandle}</span>}
         <div className="s-agrees">
           <label className="s-agree">
-            <input type="checkbox" name="profilePublicConsent" defaultChecked={artist.profilePublicConsent} />
+            <input type="checkbox" name="profilePublicConsent" defaultChecked={consent("profilePublicConsent")} />
             사진과 소개 공개
           </label>
           <label className="s-agree">
-            <input type="checkbox" name="instagramPublicConsent" defaultChecked={artist.instagramPublicConsent} />
+            <input type="checkbox" name="instagramPublicConsent" defaultChecked={consent("instagramPublicConsent")} />
             인스타그램 공개
           </label>
         </div>

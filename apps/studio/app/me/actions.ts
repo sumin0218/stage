@@ -66,7 +66,13 @@ export async function saveMyProfile(_previous: FormState, form: FormData): Promi
   const values = { name, birthDate };
   const phoneToken = (await readPhoneCheck())?.phoneToken;
   const digits = (value: string) => value.replace(/\D/g, "");
-  if (!phoneToken && text(form, "phoneVerified") !== "1" && digits(text(form, "phone")) !== digits(text(form, "savedPhone"))) {
+  // A changed number is saved only with a live phone token. The page may still say 인증 완료 after the
+  // token's cookie ran out, and the API would then keep the old number, so that asks for the code again.
+  if (!phoneToken && digits(text(form, "phone")) !== digits(text(form, "savedPhone"))) {
+    if (text(form, "phoneVerified") === "1") {
+      await endPhoneCheck();
+      return { error: "휴대전화 인증이 만료됐습니다. 번호를 다시 인증해 주세요.", phoneReset: true, values };
+    }
     return { error: "입력한 내용을 확인해 주세요.", fields: { phone: "바꾼 휴대전화 번호를 인증해 주세요." }, values };
   }
   const school = schoolFrom(form);
@@ -112,14 +118,21 @@ export async function saveMyArtist(artistId: string, _previous: FormState, form:
   const token = await requireToken();
   const bio = text(form, "bio").trim();
   const instagramHandle = text(form, "instagramHandle").trim();
-  const values = { bio, instagramHandle };
+  const profilePublicConsent = form.has("profilePublicConsent");
+  const instagramPublicConsent = form.has("instagramPublicConsent");
+  const values = {
+    bio,
+    instagramHandle,
+    profilePublicConsent: profilePublicConsent ? "1" : "",
+    instagramPublicConsent: instagramPublicConsent ? "1" : "",
+  };
   const result = await callApi<MyArtist>("PATCH", artistPath(artistId), {
     token,
     body: {
       bio: bio || null,
       instagramHandle: instagramHandle || null,
-      profilePublicConsent: form.has("profilePublicConsent"),
-      instagramPublicConsent: form.has("instagramPublicConsent"),
+      profilePublicConsent,
+      instagramPublicConsent,
     },
   });
   leaveIfSignedOut(result);

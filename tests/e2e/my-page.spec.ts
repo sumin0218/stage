@@ -1,6 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { alertWith, apiSession, callApi, logIn, noSideScroll, registerClub, signUp, stageAdmin, studio } from "./helpers";
+import {
+  alertWith,
+  apiSession,
+  callApi,
+  formatPhone,
+  logIn,
+  noSideScroll,
+  registerClub,
+  signUp,
+  stageAdmin,
+  studio,
+  textedCode,
+  uniquePhone,
+} from "./helpers";
 
 test.use({ actionTimeout: 12_000 });
 
@@ -47,9 +60,14 @@ test("UC-31: a member edits the linked artist profile and the account profile fr
   const handle = profile.getByLabel("인스타그램 아이디");
   await profile.getByLabel("소개", { exact: true }).fill("랩인의 보컬입니다.");
   await handle.fill("na rae!");
+  const photoConsent = profile.getByRole("checkbox", { name: "사진과 소개 공개" });
+  await expect(photoConsent).not.toBeChecked();
+  await photoConsent.check();
   await profile.getByRole("button", { name: "저장", exact: true }).click();
   await expect(profile.getByText("인스타그램 아이디는 영문, 숫자, 마침표, 밑줄로 30자까지 적어 주세요.")).toBeVisible();
   await expect(handle).toHaveValue("na rae!");
+  // A refused save keeps every choice that was sent, so the next save does not bring the old consent back.
+  await expect(photoConsent).toBeChecked();
 
   // The handle is kept without the @ and in small letters (R45).
   await handle.fill("@Na.Rae");
@@ -84,6 +102,20 @@ test("UC-31: a member edits the linked artist profile and the account profile fr
   await page.getByRole("button", { name: "프로필 저장" }).click();
   await expect(page.getByText("바꾼 휴대전화 번호를 인증해 주세요.")).toBeVisible();
   await expect(alertWith(page, "입력한 내용을 확인해 주세요.")).toBeVisible();
+
+  // A number verified on the page whose token ran out meanwhile is not saved as if it were: the page
+  // asks for the code again instead of keeping the old number under 저장했습니다.
+  const newPhone = uniquePhone();
+  await phone.fill(formatPhone(newPhone));
+  await page.getByRole("button", { name: "인증", exact: true }).click();
+  await page.getByLabel("인증번호").fill(await textedCode(newPhone));
+  await page.getByRole("button", { name: "확인", exact: true }).click();
+  await expect(page.getByText("인증한 번호입니다")).toBeVisible();
+  await page.context().clearCookies({ name: "stage_phone_token" });
+  await page.getByRole("button", { name: "프로필 저장" }).click();
+  await expect(alertWith(page, "휴대전화 인증이 만료됐습니다. 번호를 다시 인증해 주세요.")).toBeVisible();
+  await expect(page).toHaveURL(`${studio}/me/profile`);
+  await expect(phone).toBeEditable();
 
   await phone.fill(savedPhone);
   await page.getByLabel("본명").fill("이나라");
