@@ -13,11 +13,14 @@ import { requireDatabaseUrl } from '../../src/config.js';
 import {
   accounts,
   accountSessions,
+  campuses,
   clubApplications,
   clubMembers,
   clubs,
   emailVerifications,
   outboxEvents,
+  schoolEmailDomains,
+  schools,
   stageAdmins,
 } from '../../src/database/schema.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
@@ -29,7 +32,6 @@ await app.init();
 await (app.getHttpAdapter().getInstance() as FastifyInstance).ready();
 const transactions = app.get(TransactionService);
 const db = () => transactions.executor();
-after(() => app.close());
 
 class Rollback extends Error {
   constructor() {
@@ -49,7 +51,32 @@ async function rolledBack(work: () => Promise<void>) {
 
 const hex = () => randomBytes(5).toString('hex');
 const passwordHash = await slowHash('correct horse battery');
-const schoolEmail = () => `uc30-${hex()}@stage-test.ac.kr`;
+
+// D56: applications choose a campus whose school owns the email's domain (R61). This run's school is
+// committed before the tests with a domain of its own and removed after them, once the races below
+// have deleted the clubs and applications that point at it.
+const testDomain = `uc30-${hex()}.stage-test.ac.kr`;
+const schoolEmail = () => `uc30-${hex()}@${testDomain}`;
+const [testSchool] = await db().insert(schools).values({ name: `UC30 테스트대학교 ${hex()}` }).returning({ schoolId: schools.id, name: schools.name });
+const [testCampusRow] = await db()
+  .insert(campuses)
+  .values({ schoolId: testSchool!.schoolId, name: null, region: '서울특별시' })
+  .returning({ campusId: campuses.id });
+await db().insert(schoolEmailDomains).values({ schoolId: testSchool!.schoolId, domain: testDomain });
+const testCampus = {
+  campusId: testCampusRow!.campusId,
+  schoolId: testSchool!.schoolId,
+  schoolName: testSchool!.name,
+  campusName: null,
+  name: testSchool!.name,
+  region: '서울특별시',
+};
+after(async () => {
+  await db().delete(schoolEmailDomains).where(eq(schoolEmailDomains.schoolId, testCampus.schoolId));
+  await db().delete(campuses).where(eq(campuses.schoolId, testCampus.schoolId));
+  await db().delete(schools).where(eq(schools.id, testCampus.schoolId));
+  await app.close();
+});
 
 interface Staff {
   accountId: string;
@@ -75,7 +102,7 @@ async function makeAdmin(who: Staff) {
   await db().insert(stageAdmins).values({ accountId: who.accountId });
 }
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 function call(method: Method, url: string, who: Staff | undefined, payload?: object) {
   const headers = who?.token ? { authorization: `Bearer ${who.token}` } : undefined;
   return app.inject({ method, url, payload, headers });
@@ -135,7 +162,7 @@ const form = (slug: string, overrides: object = {}) => ({
   name: '랩인',
   genre: 'HIP_HOP',
   description: '경희대 힙합 동아리',
-  schoolName: '경희대학교',
+  campusId: testCampus.campusId,
   homepageUrl: 'https://rapin.example.com',
   instagramUrl: 'https://instagram.com/rapin_khu',
   note: '회장, 2027년 1학기',
@@ -184,7 +211,7 @@ test('UC-30: an account applies with a school email, an admin approves, the appl
     assert.equal(created.statusCode, 201, created.body);
     const application = created.json();
     assert.deepEqual(Object.keys(application).sort(), [
-      'applicationId', 'clubId', 'createdAt', 'decidedAt', 'description', 'genre', 'homepageUrl', 'instagramUrl', 'name', 'note',
+      'applicationId', 'campus', 'clubId', 'createdAt', 'decidedAt', 'description', 'genre', 'homepageUrl', 'instagramUrl', 'name', 'note',
       'presidentPostLink', 'previousApplicationId', 'rejectReason', 'schoolEmail', 'schoolName', 'slug', 'status',
     ]);
     assert.deepEqual(
@@ -195,7 +222,8 @@ test('UC-30: an account applies with a school email, an admin approves, the appl
         name: '랩인',
         genre: 'HIP_HOP',
         description: '경희대 힙합 동아리',
-        schoolName: '경희대학교',
+        campus: testCampus,
+        schoolName: testCampus.name,
         schoolEmail: school,
         homepageUrl: 'https://rapin.example.com',
         instagramUrl: 'https://instagram.com/rapin_khu',
@@ -260,6 +288,8 @@ test('UC-30: an account applies with a school email, an admin approves, the appl
     assert.deepEqual({ ...listed, createdAt: undefined }, {
       clubId, slug, name: '랩인', genre: 'HIP_HOP', createdAt: undefined, memberCount: 1,
       president: { accountId: applicant.accountId, name: '손수민' },
+      // D56: the campus comes from the application, whose school name and mail domain stay beside it.
+      campus: testCampus, applicationSchoolName: testCampus.name, applicationEmailDomain: testDomain,
     });
 
     // R44: decided once.
@@ -304,12 +334,16 @@ test('UC-30 step 5: a rejection keeps its reason, mails it and frees the account
   });
 });
 
-test('school verification takes .ac.kr addresses only and needs a session', async () => {
+test('R61: school verification takes a listed school domain or one under it, and needs a session', async () => {
   await rolledBack(async () => {
     const applicant = await staff('손수민');
-    for (const email of ['uc30@gmail.com', 'uc30@ac.kr', 'uc30@khu.ac.kr.example.com']) {
+    for (const email of ['uc30@gmail.com', 'uc30@ac.kr', `uc30@${testDomain}.example.com`, `uc30@unlisted-${hex()}.ac.kr`, `uc30@x${testDomain}`]) {
       expectProblem(await call('POST', '/studio/school-verifications', applicant, { email }), 422, 'NOT_SCHOOL_EMAIL');
     }
+    // A name under a registered domain is the same school's mail (mail.hongik.ac.kr under hongik.ac.kr).
+    assert.equal((await call('POST', '/studio/school-verifications', applicant, { email: `uc30@mail.${testDomain}` })).statusCode, 202);
+    // The seed holds the public data's schools: khu.ac.kr is 경희대학교 (D56).
+    assert.equal((await call('POST', '/studio/school-verifications', applicant, { email: 'uc30@khu.ac.kr' })).statusCode, 202);
     expectProblem(await call('POST', '/studio/school-verifications', applicant, { email: 'not-an-email' }), 400, 'VALIDATION_FAILED');
     expectProblem(await call('POST', '/studio/school-verifications', undefined, { email: schoolEmail() }), 401, 'UNAUTHENTICATED');
     expectProblem(
@@ -362,7 +396,8 @@ test('malformed applications are 400 and keep the token', async () => {
       [{ name: '   ' }, 'name'],
       [{ name: '가'.repeat(51) }, 'name'],
       [{ description: 'a'.repeat(1001) }, 'description'],
-      [{ schoolName: '' }, 'schoolName'],
+      [{ campusId: undefined }, 'campusId'],
+      [{ campusId: 'campus' }, 'campusId'],
       // D34: the genre is one of the eight, in the contract's spelling.
       [{ genre: undefined }, 'genre'],
       [{ genre: 'JAZZ' }, 'genre'],
@@ -389,6 +424,137 @@ test('malformed applications are 400 and keep the token', async () => {
       assert.ok((problem.errors as { field: string }[]).some((error) => error.field === field), JSON.stringify(overrides));
     }
     assert.equal((await apply(applicant, token, `uc30-${hex()}`, { description: '' })).json().description, null);
+  });
+});
+
+type CampusView = typeof testCampus;
+const campusesFor = async (who: Staff, emailDomain: string) => {
+  const response = await call('GET', `/studio/campuses?emailDomain=${encodeURIComponent(emailDomain)}`, who);
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json() as CampusView[];
+};
+
+test('R61, D56: the form lists the campuses a school email fits, and an application names one of them', async () => {
+  await rolledBack(async () => {
+    const applicant = await staff('손수민');
+    // UC-30 step 3: the verified domain, a name under it, capitals and spaces all find the school.
+    assert.deepEqual(await campusesFor(applicant, testDomain), [testCampus]);
+    assert.deepEqual(await campusesFor(applicant, `mail.${testDomain}`), [testCampus]);
+    assert.deepEqual(await campusesFor(applicant, ` @${testDomain.toUpperCase()} `), [testCampus]);
+    assert.deepEqual(await campusesFor(applicant, `unlisted-${hex()}.ac.kr`), []);
+    expectProblem(await call('GET', '/studio/campuses?emailDomain=not%20a%20domain', applicant), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('GET', '/studio/campuses', applicant), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('GET', `/studio/campuses?emailDomain=${testDomain}`, undefined), 401, 'UNAUTHENTICATED');
+    // The seed gives 경희대학교 both campuses, each with its own hip-hop club (D56).
+    const khu = await campusesFor(applicant, 'khu.ac.kr');
+    assert.deepEqual(khu.map((campus) => campus.name), ['경희대학교 국제캠퍼스', '경희대학교 서울캠퍼스']);
+    assert.deepEqual(khu.map((campus) => campus.region), ['경기도', '서울특별시']);
+
+    // Another school's campus, or one the list does not have, is refused. Each request here joins the
+    // test's transaction, so each gets its own token; on its own a refused request rolls back and keeps it.
+    const slug = `uc30-${hex()}`;
+    expectProblem(await apply(applicant, await confirmedToken(schoolEmail()), slug, { campusId: khu[0]!.campusId }), 422, 'SCHOOL_EMAIL_MISMATCH');
+    const missing = expectProblem(await apply(applicant, await confirmedToken(schoolEmail()), slug, { campusId: uuidv7() }), 422, 'REFERENCE_NOT_FOUND');
+    assert.equal(missing.field, 'campusId');
+
+    // A second campus and a domain narrowed to it: that domain fits only that campus, while the
+    // school-wide domain fits both, the unnamed campus first.
+    const [second] = await db()
+      .insert(campuses)
+      .values({ schoolId: testCampus.schoolId, name: '제2캠퍼스', region: '경기도' })
+      .returning({ campusId: campuses.id });
+    const narrowed = `g.${testDomain}`;
+    await db().insert(schoolEmailDomains).values({ schoolId: testCampus.schoolId, domain: narrowed, campusId: second!.campusId });
+    const secondView = { ...testCampus, campusId: second!.campusId, campusName: '제2캠퍼스', name: `${testCampus.name} 제2캠퍼스`, region: '경기도' };
+    assert.deepEqual(await campusesFor(applicant, testDomain), [testCampus, secondView]);
+    assert.deepEqual(await campusesFor(applicant, narrowed), [secondView]);
+    assert.deepEqual(await campusesFor(applicant, `mail.${narrowed}`), [secondView]);
+    const narrowedEmail = `uc30-${hex()}@${narrowed}`;
+    expectProblem(await apply(applicant, await confirmedToken(narrowedEmail), slug), 422, 'SCHOOL_EMAIL_MISMATCH');
+    const filedThere = await apply(applicant, await confirmedToken(narrowedEmail), slug, { campusId: second!.campusId });
+    assert.equal(filedThere.statusCode, 201, filedThere.body);
+    assert.deepEqual([filedThere.json().campus, filedThere.json().schoolName], [secondView, secondView.name]);
+  });
+});
+
+test('D56: approving copies the campus to the club; an admin links a club made before the list', async () => {
+  await rolledBack(async () => {
+    const admin = await staff('운영자');
+    await makeAdmin(admin);
+    const applicant = await staff('손수민');
+    const { applicationId } = await filed(applicant, `uc30-${hex()}`);
+    const approved = await call('POST', `${applicationUrl(applicationId)}/approve`, admin);
+    assert.equal(approved.statusCode, 200, approved.body);
+    const clubId = approved.json().clubId as string;
+    const view = await call('GET', `/admin/clubs/${clubId}`, admin);
+    assert.equal(view.statusCode, 200, view.body);
+    assert.deepEqual(
+      [view.json().campus, view.json().applicationSchoolName, view.json().applicationEmailDomain],
+      [testCampus, testCampus.name, testDomain],
+    );
+    // The school email itself stays out of the admin club view.
+    assert.ok(!JSON.stringify(view.json()).includes('@'));
+    const listed = (await call('GET', '/admin/clubs', admin)).json() as { clubId: string; campus: unknown }[];
+    assert.deepEqual(listed.find((club) => club.clubId === clubId)?.campus, testCampus);
+
+    // A club made before D13 has no application and no campus until an admin links it (S184).
+    const [old] = await db()
+      .insert(clubs)
+      .values({ slug: `uc30-${hex()}`, name: '옛 동아리', genre: 'HIP_HOP' })
+      .returning({ id: clubs.id });
+    const before = (await call('GET', `/admin/clubs/${old!.id}`, admin)).json();
+    assert.deepEqual([before.campus, before.applicationSchoolName, before.applicationEmailDomain, before.memberCount], [null, null, null, 0]);
+    const linked = await call('PUT', `/admin/clubs/${old!.id}/campus`, admin, { campusId: testCampus.campusId });
+    assert.equal(linked.statusCode, 200, linked.body);
+    assert.deepEqual(linked.json().campus, testCampus);
+    const missing = expectProblem(await call('PUT', `/admin/clubs/${old!.id}/campus`, admin, { campusId: uuidv7() }), 422, 'REFERENCE_NOT_FOUND');
+    assert.equal(missing.field, 'campusId');
+    expectProblem(await call('PUT', `/admin/clubs/${old!.id}/campus`, admin, { campusId: null }), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('PUT', `/admin/clubs/${uuidv7()}/campus`, admin, { campusId: testCampus.campusId }), 404, 'NOT_FOUND');
+    expectProblem(await call('GET', `/admin/clubs/${uuidv7()}`, admin), 404, 'NOT_FOUND');
+    for (const [method, url] of [['GET', `/admin/clubs/${old!.id}`], ['PUT', `/admin/clubs/${old!.id}/campus`]] as const) {
+      expectProblem(await call(method, url, applicant, { campusId: testCampus.campusId }), 403, 'FORBIDDEN');
+    }
+
+    // Both clubs count for the school in the school list (S183).
+    const schoolsFound = (await call('GET', `/admin/schools?q=${encodeURIComponent(testCampus.schoolName)}`, admin)).json();
+    assert.deepEqual(schoolsFound, [
+      { schoolId: testCampus.schoolId, name: testCampus.schoolName, campusCount: 1, clubCount: 2, emailDomains: [testDomain] },
+    ]);
+  });
+});
+
+test('D56: an application filed before the school list picks a campus when it is filed again', async () => {
+  await rolledBack(async () => {
+    const admin = await staff('운영자');
+    await makeAdmin(admin);
+    const applicant = await staff('손수민');
+    const email = schoolEmail();
+    const [old] = await db()
+      .insert(clubApplications)
+      .values({
+        accountId: applicant.accountId,
+        slug: `uc30-${hex()}`,
+        name: '랩인',
+        genre: 'HIP_HOP',
+        schoolName: '스테이지대',
+        schoolEmail: email,
+        homepageUrl: 'https://rapin.example.com',
+        instagramUrl: 'https://instagram.com/rapin_khu',
+        note: '회장',
+        status: 'REJECTED',
+        rejectReason: '학교를 확인할 수 없습니다.',
+        decidedByAccountId: admin.accountId,
+        decidedAt: sql`statement_timestamp()`,
+      })
+      .returning({ id: clubApplications.id });
+    const mine = (await call('GET', '/studio/club-applications', applicant)).json() as { campus: unknown; schoolName: string }[];
+    assert.deepEqual([mine[0]!.campus, mine[0]!.schoolName], [null, '스테이지대']);
+    const problem = expectProblem(await reapply(applicant, old!.id, { name: '랩인 크루' }), 400, 'VALIDATION_FAILED');
+    assert.deepEqual((problem.errors as { field: string }[]).map((error) => error.field), ['campusId']);
+    const again = await reapply(applicant, old!.id, { campusId: testCampus.campusId });
+    assert.equal(again.statusCode, 201, again.body);
+    assert.deepEqual([again.json().campus, again.json().schoolName, again.json().schoolEmail], [testCampus, testCampus.name, email]);
   });
 });
 
@@ -442,7 +608,8 @@ test('R54: the applicant fixes a rejected application and files it again', async
       name: '랩인 크루',
       genre: 'DANCE',
       description: '경희대 힙합 동아리',
-      schoolName: '경희대학교',
+      campus: testCampus,
+      schoolName: testCampus.name,
       schoolEmail: first.school,
       homepageUrl: 'https://rapin.example.com',
       instagramUrl: 'https://instagram.com/rapin_khu',
@@ -568,7 +735,8 @@ test('R54: only your own rejected application is filed again, and the refusals c
       [{ slug: 'Rap-In' }, 'slug'],
       [{ name: '  ' }, 'name'],
       [{ name: null }, 'name'],
-      [{ schoolName: '' }, 'schoolName'],
+      [{ campusId: null }, 'campusId'],
+      [{ campusId: 'campus' }, 'campusId'],
       [{ genre: null }, 'genre'],
       [{ genre: 'JAZZ' }, 'genre'],
       [{ homepageUrl: null }, 'homepageUrl'],

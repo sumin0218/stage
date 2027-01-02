@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: STAGE API
-  version: 0.18.0
+  version: 0.19.0
   description: |
     관객 API(`/public`), 운영 API(`/studio`), 관리자 API(`/admin`)의 계약이다. 경로, 인증, 오류 코드,
     요청 키, 공연 일정과 상태의 규칙은 docs/architecture/api.md에 있다.
@@ -29,6 +29,8 @@ tags:
     description: 검표, 현장 발급, 수동 입장, 입장 현황. 입구는 두지 않는다(D47)
   - name: stats
     description: 통계, 입장 현황, 방문 유입
+  - name: school
+    description: 학교 목록, 캠퍼스, 학교 메일 도메인(D56)
 paths:
   /actuator/health:
     get:
@@ -549,7 +551,7 @@ paths:
       operationId: requestSchoolVerification
       x-stage-status: implemented
       summary: 학교 메일 인증 코드 보내기
-      description: 동아리 등록 신청에 쓸 학교 메일로 인증 코드를 보낸다. `.ac.kr`로 끝나는 주소만 받는다(UC-30).
+      description: 동아리 등록 신청에 쓸 학교 메일로 인증 코드를 보낸다. 학교 목록에 등록한 메일 도메인이나 그 아래 도메인의 주소만 받는다(UC-30, D56, R61).
       security:
         - staffSession: []
       x-stage-roles: [ACCOUNT]
@@ -571,7 +573,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '422':
-          description: NOT_SCHOOL_EMAIL
+          description: NOT_SCHOOL_EMAIL. 학교 목록에 없는 메일 도메인이다
           content:
             application/problem+json:
               schema:
@@ -772,6 +774,7 @@ paths:
       description: |
         학교 메일 인증 토큰과 함께 신청을 대기 상태로 넣는다. 인증 토큰은 한 번만 쓴다(R5).
         대기 중인 신청이 있는 계정(R42)과, 동아리나 다른 대기 중 신청이 쓰는 주소(R43)는 받지 않는다(UC-30).
+        학교 메일은 고른 캠퍼스의 학교 메일 도메인이어야 한다(R61). `schoolName`에는 신청할 때의 캠퍼스 이름을 적는다.
       security:
         - staffSession: []
       x-stage-roles: [ACCOUNT]
@@ -800,6 +803,12 @@ paths:
                 $ref: '#/components/schemas/StudioProblem'
         '410':
           description: VERIFICATION_EXPIRED. 학교 메일 인증 토큰이 만료됐거나 이미 썼다
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: SCHOOL_EMAIL_MISMATCH(학교 메일이 고른 캠퍼스의 메일 도메인과 맞지 않는다, R61), REFERENCE_NOT_FOUND(campusId. 목록에 없는 캠퍼스)
           content:
             application/problem+json:
               schema:
@@ -835,6 +844,7 @@ paths:
         학교 메일을 바꿀 때만 새 메일의 인증 토큰을 보낸다. 보내지 않으면 반려된 신청에서 인증한 학교 메일을 다시 쓴다(정할 것 10).
         반려된 신청은 이유와 함께 그대로 남고, 새 신청의 previousApplicationId가 그 신청을 가리킨다.
         대기 중인 신청이 있는 계정(R42)과 동아리나 다른 대기 중 신청이 쓰는 주소(R43)는 처음 신청과 같이 받지 않는다.
+        학교 메일이 캠퍼스에 맞는지도 다시 본다(R61). 학교 목록 전에 낸 신청(캠퍼스 없음)을 다시 낼 때는 campusId를 보낸다.
       security:
         - staffSession: []
       x-stage-roles: [ACCOUNT]
@@ -875,6 +885,46 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/StudioProblem'
+        '422':
+          description: SCHOOL_EMAIL_MISMATCH(학교 메일이 고른 캠퍼스의 메일 도메인과 맞지 않는다, R61), REFERENCE_NOT_FOUND(campusId. 목록에 없는 캠퍼스)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /studio/campuses:
+    get:
+      tags: [school]
+      operationId: listCampusesForEmailDomain
+      x-stage-status: implemented
+      summary: 학교 메일 도메인에 맞는 캠퍼스
+      description: |
+        동아리 등록 신청 화면이 인증한 학교 메일의 도메인으로 고를 수 있는 캠퍼스를 찾는다(UC-30, R61).
+        등록한 도메인과 그 아래 도메인이 맞고, 한 캠퍼스로 좁힌 도메인은 그 캠퍼스만 준다. 캠퍼스 이름 순이다.
+        메일 주소 전체가 아니라 @ 뒤만 보낸다.
+      security:
+        - staffSession: []
+      x-stage-roles: [ACCOUNT]
+      parameters:
+        - name: emailDomain
+          in: query
+          required: true
+          description: 학교 메일의 @ 뒤(예 khu.ac.kr)
+          schema:
+            type: string
+            maxLength: 253
+      responses:
+        '200':
+          description: 캠퍼스. 맞는 학교가 없으면 빈 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Campus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /studio/join-links/lookup:
     post:
       tags: [club]
@@ -1688,6 +1738,365 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/AdminClub'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/clubs/{clubId}:
+    get:
+      tags: [club]
+      operationId: getAdminClub
+      x-stage-status: implemented
+      summary: 동아리 상세
+      description: 학교 연결 화면(S184)이 쓴다. 승인한 신청에 적힌 학교 이름과 학교 메일 도메인을 함께 준다(UC-41).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+      responses:
+        '200':
+          description: 동아리
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminClub'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/clubs/{clubId}/campus:
+    put:
+      tags: [club]
+      operationId: linkClubCampus
+      x-stage-status: implemented
+      summary: 동아리를 캠퍼스에 잇기
+      description: 동아리가 가리키는 캠퍼스를 정한다. 이미 이어진 동아리도 바꿀 수 있다(UC-41, D56).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ClubId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClubCampusRequest'
+      responses:
+        '200':
+          description: 이은 동아리
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminClub'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: REFERENCE_NOT_FOUND(campusId)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /admin/schools:
+    get:
+      tags: [school]
+      operationId: listSchools
+      x-stage-status: implemented
+      summary: 학교 목록
+      description: 학교를 이름 순으로 준다. `q`가 있으면 학교 이름에 그 글자가 들어간 학교만 준다(UC-41).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 60
+      responses:
+        '200':
+          description: 학교
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminSchool'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [school]
+      operationId: createSchool
+      x-stage-status: implemented
+      summary: 학교 등록
+      description: 학교와 이름 없는 캠퍼스 하나, 메일 도메인 하나를 함께 만든다(UC-41, S183).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolCreateRequest'
+      responses:
+        '201':
+          description: 만든 학교
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSchoolDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: ALREADY_EXISTS(name)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /admin/schools/{schoolId}:
+    get:
+      tags: [school]
+      operationId: getSchool
+      x-stage-status: implemented
+      summary: 학교 상세
+      description: 캠퍼스와 메일 도메인, 캠퍼스마다 이어진 동아리 수를 준다(UC-41).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: 학교
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSchoolDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [school]
+      operationId: updateSchool
+      x-stage-status: implemented
+      summary: 학교 이름 고치기
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolUpdateRequest'
+      responses:
+        '200':
+          description: 고친 학교
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSchoolDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: ALREADY_EXISTS(name)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /admin/schools/{schoolId}/campuses:
+    post:
+      tags: [school]
+      operationId: createCampus
+      x-stage-status: implemented
+      summary: 캠퍼스 더하기
+      description: 데이터에 없는 분교나 이원화 캠퍼스를 더한다(UC-41, D56).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CampusCreateRequest'
+      responses:
+        '201':
+          description: 캠퍼스를 더한 학교
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSchoolDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: ALREADY_EXISTS(campusName)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /admin/schools/{schoolId}/campuses/{campusId}:
+    patch:
+      tags: [school]
+      operationId: updateCampus
+      x-stage-status: implemented
+      summary: 캠퍼스 고치기
+      description: 캠퍼스 이름과 시·도를 고친다. 캠퍼스 이름을 null로 보내면 이름 없는 캠퍼스가 된다(R62).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - $ref: '#/components/parameters/CampusId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CampusUpdateRequest'
+      responses:
+        '200':
+          description: 캠퍼스를 고친 학교
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSchoolDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: ALREADY_EXISTS(campusName)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+  /admin/schools/{schoolId}/email-domains/{emailDomain}:
+    put:
+      tags: [school]
+      operationId: putSchoolEmailDomain
+      x-stage-status: implemented
+      summary: 메일 도메인 더하기와 좁히기
+      description: 도메인이 없으면 더하고, 있으면 좁힐 캠퍼스만 바꾼다. campusId가 null이면 학교의 모든 캠퍼스에 맞는다(R61, R62).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - $ref: '#/components/parameters/EmailDomain'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolEmailDomainRequest'
+      responses:
+        '200':
+          description: 도메인을 고친 학교
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSchoolDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: REFERENCE_NOT_FOUND(campusId. 이 학교의 캠퍼스가 아니다)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/StudioProblem'
+    delete:
+      tags: [school]
+      operationId: deleteSchoolEmailDomain
+      x-stage-status: implemented
+      summary: 메일 도메인 빼기
+      description: 그 도메인의 학교 메일로는 이 학교에 신청하지 못한다. 이미 낸 신청은 그대로다.
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - $ref: '#/components/parameters/EmailDomain'
+      responses:
+        '200':
+          description: 도메인을 뺀 학교
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSchoolDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/campuses:
+    get:
+      tags: [school]
+      operationId: listAllCampuses
+      x-stage-status: implemented
+      summary: 모든 캠퍼스
+      description: 학교 연결 화면(S184)의 캠퍼스 고르기에 쓴다. 학교 이름, 캠퍼스 이름 순이다(UC-41).
+      security:
+        - staffSession: []
+      x-stage-roles: [STAGE_ADMIN]
+      responses:
+        '200':
+          description: 캠퍼스
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Campus'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2725,6 +3134,28 @@ components:
       schema:
         type: string
         format: uuid
+    SchoolId:
+      name: schoolId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CampusId:
+      name: campusId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EmailDomain:
+      name: emailDomain
+      in: path
+      required: true
+      description: 학교 메일의 @ 뒤(예 khu.ac.kr)
+      schema:
+        type: string
+        maxLength: 253
     AccountId:
       name: accountId
       in: path
@@ -2940,6 +3371,7 @@ components:
         - ARTIST_IN_USE
         - ARTIST_LINKED
         - NOT_SCHOOL_EMAIL
+        - SCHOOL_EMAIL_MISMATCH
         - APPLICATION_PENDING
         - APPLICATION_DECIDED
         - APPLICATION_NOT_REJECTED
@@ -3600,10 +4032,170 @@ components:
           items:
             $ref: '#/components/schemas/ShowRole'
 
+    # 학교
+    Region:
+      type: string
+      description: 시·도(2026년 공공 데이터의 이름)
+      enum: [서울특별시, 부산광역시, 대구광역시, 인천광역시, 광주광역시, 대전광역시, 울산광역시, 세종특별자치시, 경기도, 강원특별자치도, 충청북도, 충청남도, 전북특별자치도, 전라남도, 경상북도, 경상남도, 제주특별자치도]
+    Campus:
+      type: object
+      description: 학교 목록의 캠퍼스(D56). 동아리와 동아리 등록 신청이 가리킨다
+      required: [campusId, schoolId, schoolName, campusName, name, region]
+      properties:
+        campusId:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        schoolName:
+          type: string
+        campusName:
+          type: string
+          nullable: true
+          description: 캠퍼스 이름. 없으면 그 학교의 하나뿐인 캠퍼스다
+        name:
+          type: string
+          description: 화면에 보일 이름. 학교 이름 뒤에 캠퍼스 이름을 붙인다(예 경희대학교 국제캠퍼스)
+        region:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Region'
+    AdminSchool:
+      type: object
+      required: [schoolId, name, campusCount, clubCount, emailDomains]
+      properties:
+        schoolId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        campusCount:
+          type: integer
+          minimum: 1
+        clubCount:
+          type: integer
+          minimum: 0
+          description: 이 학교 캠퍼스에 이어진 동아리 수
+        emailDomains:
+          type: array
+          description: 메일 도메인, 가나다 순
+          items:
+            type: string
+    AdminCampus:
+      type: object
+      required: [campusId, campusName, name, region, clubCount]
+      properties:
+        campusId:
+          type: string
+          format: uuid
+        campusName:
+          type: string
+          nullable: true
+        name:
+          type: string
+        region:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Region'
+        clubCount:
+          type: integer
+          minimum: 0
+    SchoolEmailDomain:
+      type: object
+      required: [domain, campusId]
+      properties:
+        domain:
+          type: string
+        campusId:
+          type: string
+          format: uuid
+          nullable: true
+          description: 좁힌 캠퍼스. 없으면 학교의 모든 캠퍼스에 맞는다
+    AdminSchoolDetail:
+      type: object
+      required: [schoolId, name, campuses, emailDomains]
+      properties:
+        schoolId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        campuses:
+          type: array
+          description: 이름 없는 캠퍼스를 먼저, 그다음 캠퍼스 이름 순
+          items:
+            $ref: '#/components/schemas/AdminCampus'
+        emailDomains:
+          type: array
+          items:
+            $ref: '#/components/schemas/SchoolEmailDomain'
+    SchoolCreateRequest:
+      type: object
+      required: [name, emailDomain]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        emailDomain:
+          type: string
+          description: 학교 메일의 @ 뒤. 대문자와 앞의 @는 빼고 저장한다
+          maxLength: 253
+    SchoolUpdateRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+    CampusCreateRequest:
+      type: object
+      required: [campusName]
+      properties:
+        campusName:
+          type: string
+          minLength: 1
+          maxLength: 40
+        region:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Region'
+    CampusUpdateRequest:
+      type: object
+      description: 보낸 값만 바꾼다. 하나는 보낸다
+      minProperties: 1
+      properties:
+        campusName:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 40
+        region:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Region'
+    SchoolEmailDomainRequest:
+      type: object
+      required: [campusId]
+      properties:
+        campusId:
+          type: string
+          format: uuid
+          nullable: true
+    ClubCampusRequest:
+      type: object
+      required: [campusId]
+      properties:
+        campusId:
+          type: string
+          format: uuid
+
     # 운영 API: 동아리
     ClubApplicationCreateRequest:
       type: object
-      required: [slug, name, genre, schoolName, homepageUrl, instagramUrl, note, schoolVerificationToken]
+      required: [slug, name, genre, campusId, homepageUrl, instagramUrl, note, schoolVerificationToken]
       properties:
         slug:
           $ref: '#/components/schemas/Slug'
@@ -3616,10 +4208,10 @@ components:
         description:
           type: string
           maxLength: 1000
-        schoolName:
+        campusId:
           type: string
-          minLength: 1
-          maxLength: 50
+          format: uuid
+          description: 동아리가 있는 캠퍼스. 학교 메일이 이 캠퍼스의 메일 도메인이어야 한다(R61)
         homepageUrl:
           type: string
           description: 동아리 홈페이지 주소. https로 시작한다(D51)
@@ -3659,10 +4251,10 @@ components:
           nullable: true
           maxLength: 1000
           description: null이나 빈 문자열은 소개를 비운다
-        schoolName:
+        campusId:
           type: string
-          minLength: 1
-          maxLength: 50
+          format: uuid
+          description: 반려된 신청에 캠퍼스가 없으면(학교 목록 전에 낸 신청) 보내야 한다
         homepageUrl:
           type: string
           maxLength: 500
@@ -3688,7 +4280,7 @@ components:
     MyClubApplication:
       type: object
       description: 신청자 본인이 보는 신청. 학교 메일과 신청 메모는 신청자와 STAGE 관리자만 본다(ADR 0008)
-      required: [applicationId, slug, name, genre, description, schoolName, schoolEmail, homepageUrl, instagramUrl, presidentPostLink, note, previousApplicationId, status, rejectReason, clubId, createdAt, decidedAt]
+      required: [applicationId, slug, name, genre, description, campus, schoolName, schoolEmail, homepageUrl, instagramUrl, presidentPostLink, note, previousApplicationId, status, rejectReason, clubId, createdAt, decidedAt]
       properties:
         applicationId:
           type: string
@@ -3702,8 +4294,14 @@ components:
         description:
           type: string
           nullable: true
+        campus:
+          description: 고른 캠퍼스. 학교 목록 전에 낸 신청은 비어 있다(D56)
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Campus'
         schoolName:
           type: string
+          description: 신청할 때의 캠퍼스 이름. 학교 목록 전에 낸 신청은 신청자가 적은 학교 이름이다
         schoolEmail:
           $ref: '#/components/schemas/Email'
         homepageUrl:
@@ -3780,7 +4378,7 @@ components:
           maxLength: 500
     AdminClub:
       type: object
-      required: [clubId, slug, name, genre, createdAt, memberCount, president]
+      required: [clubId, slug, name, genre, campus, applicationSchoolName, applicationEmailDomain, createdAt, memberCount, president]
       properties:
         clubId:
           type: string
@@ -3791,6 +4389,19 @@ components:
           type: string
         genre:
           $ref: '#/components/schemas/ClubGenre'
+        campus:
+          description: 학교 연결. 학교 목록 전에 만든 동아리는 STAGE 관리자가 잇기 전까지 비어 있다(D56)
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Campus'
+        applicationSchoolName:
+          type: string
+          nullable: true
+          description: 승인한 신청에 적힌 학교 이름. 신청 없이 만든 동아리(D13 전)는 비어 있다
+        applicationEmailDomain:
+          type: string
+          nullable: true
+          description: 승인한 신청의 학교 메일 도메인(@ 뒤). 학교 메일을 지운 뒤에는 비어 있다
         createdAt:
           type: string
           format: date-time

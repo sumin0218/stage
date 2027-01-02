@@ -351,7 +351,7 @@ export interface paths {
         put?: never;
         /**
          * 학교 메일 인증 코드 보내기
-         * @description 동아리 등록 신청에 쓸 학교 메일로 인증 코드를 보낸다. `.ac.kr`로 끝나는 주소만 받는다(UC-30).
+         * @description 동아리 등록 신청에 쓸 학교 메일로 인증 코드를 보낸다. 학교 목록에 등록한 메일 도메인이나 그 아래 도메인의 주소만 받는다(UC-30, D56, R61).
          */
         post: operations["requestSchoolVerification"];
         delete?: never;
@@ -468,6 +468,7 @@ export interface paths {
          * 동아리 등록 신청
          * @description 학교 메일 인증 토큰과 함께 신청을 대기 상태로 넣는다. 인증 토큰은 한 번만 쓴다(R5).
          *     대기 중인 신청이 있는 계정(R42)과, 동아리나 다른 대기 중 신청이 쓰는 주소(R43)는 받지 않는다(UC-30).
+         *     학교 메일은 고른 캠퍼스의 학교 메일 도메인이어야 한다(R61). `schoolName`에는 신청할 때의 캠퍼스 이름을 적는다.
          */
         post: operations["createClubApplication"];
         delete?: never;
@@ -491,8 +492,31 @@ export interface paths {
          *     학교 메일을 바꿀 때만 새 메일의 인증 토큰을 보낸다. 보내지 않으면 반려된 신청에서 인증한 학교 메일을 다시 쓴다(정할 것 10).
          *     반려된 신청은 이유와 함께 그대로 남고, 새 신청의 previousApplicationId가 그 신청을 가리킨다.
          *     대기 중인 신청이 있는 계정(R42)과 동아리나 다른 대기 중 신청이 쓰는 주소(R43)는 처음 신청과 같이 받지 않는다.
+         *     학교 메일이 캠퍼스에 맞는지도 다시 본다(R61). 학교 목록 전에 낸 신청(캠퍼스 없음)을 다시 낼 때는 campusId를 보낸다.
          */
         post: operations["reapplyClubApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/campuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 학교 메일 도메인에 맞는 캠퍼스
+         * @description 동아리 등록 신청 화면이 인증한 학교 메일의 도메인으로 고를 수 있는 캠퍼스를 찾는다(UC-30, R61).
+         *     등록한 도메인과 그 아래 도메인이 맞고, 한 캠퍼스로 좁힌 도메인은 그 캠퍼스만 준다. 캠퍼스 이름 순이다.
+         *     메일 주소 전체가 아니라 @ 뒤만 보낸다.
+         */
+        get: operations["listCampusesForEmailDomain"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -870,6 +894,175 @@ export interface paths {
          * @description STAGE에 등록된 모든 동아리를 이름 순으로 준다. 구성원과 공연 내용은 담지 않는다(D14).
          */
         get: operations["listAdminClubs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/clubs/{clubId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 동아리 상세
+         * @description 학교 연결 화면(S184)이 쓴다. 승인한 신청에 적힌 학교 이름과 학교 메일 도메인을 함께 준다(UC-41).
+         */
+        get: operations["getAdminClub"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/clubs/{clubId}/campus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 동아리를 캠퍼스에 잇기
+         * @description 동아리가 가리키는 캠퍼스를 정한다. 이미 이어진 동아리도 바꿀 수 있다(UC-41, D56).
+         */
+        put: operations["linkClubCampus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/schools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 학교 목록
+         * @description 학교를 이름 순으로 준다. `q`가 있으면 학교 이름에 그 글자가 들어간 학교만 준다(UC-41).
+         */
+        get: operations["listSchools"];
+        put?: never;
+        /**
+         * 학교 등록
+         * @description 학교와 이름 없는 캠퍼스 하나, 메일 도메인 하나를 함께 만든다(UC-41, S183).
+         */
+        post: operations["createSchool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/schools/{schoolId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 학교 상세
+         * @description 캠퍼스와 메일 도메인, 캠퍼스마다 이어진 동아리 수를 준다(UC-41).
+         */
+        get: operations["getSchool"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 학교 이름 고치기 */
+        patch: operations["updateSchool"];
+        trace?: never;
+    };
+    "/admin/schools/{schoolId}/campuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 캠퍼스 더하기
+         * @description 데이터에 없는 분교나 이원화 캠퍼스를 더한다(UC-41, D56).
+         */
+        post: operations["createCampus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/schools/{schoolId}/campuses/{campusId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 캠퍼스 고치기
+         * @description 캠퍼스 이름과 시·도를 고친다. 캠퍼스 이름을 null로 보내면 이름 없는 캠퍼스가 된다(R62).
+         */
+        patch: operations["updateCampus"];
+        trace?: never;
+    };
+    "/admin/schools/{schoolId}/email-domains/{emailDomain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 메일 도메인 더하기와 좁히기
+         * @description 도메인이 없으면 더하고, 있으면 좁힐 캠퍼스만 바꾼다. campusId가 null이면 학교의 모든 캠퍼스에 맞는다(R61, R62).
+         */
+        put: operations["putSchoolEmailDomain"];
+        post?: never;
+        /**
+         * 메일 도메인 빼기
+         * @description 그 도메인의 학교 메일로는 이 학교에 신청하지 못한다. 이미 낸 신청은 그대로다.
+         */
+        delete: operations["deleteSchoolEmailDomain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/campuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 모든 캠퍼스
+         * @description 학교 연결 화면(S184)의 캠퍼스 고르기에 쓴다. 학교 이름, 캠퍼스 이름 순이다(UC-41).
+         */
+        get: operations["listAllCampuses"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1346,7 +1539,7 @@ export interface components {
          * @description 오류 코드. 뜻과 HTTP 상태는 docs/architecture/api.md의 오류 코드 표에 있다
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "PRESIDENT_CANNOT_LEAVE" | "LEAD_CANNOT_LEAVE" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "SHOW_PHOTO_LIMIT_REACHED" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "FORBIDDEN" | "NOT_FOUND" | "REFERENCE_NOT_FOUND" | "ALREADY_EXISTS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "EMAIL_ALREADY_REGISTERED" | "VERIFICATION_CODE_MISMATCH" | "VERIFICATION_EXPIRED" | "ACCOUNT_NOT_FOUND" | "NOT_CLUB_MEMBER" | "TARGET_IS_PRESIDENT" | "TARGET_IS_OFFICER" | "TARGET_NOT_OFFICER" | "TARGET_IS_LEAD" | "PRESIDENT_CANNOT_LEAVE" | "LEAD_CANNOT_LEAVE" | "OFFICER_IS_STAFF" | "ARTIST_IN_USE" | "ARTIST_LINKED" | "NOT_SCHOOL_EMAIL" | "SCHOOL_EMAIL_MISMATCH" | "APPLICATION_PENDING" | "APPLICATION_DECIDED" | "APPLICATION_NOT_REJECTED" | "JOIN_LINK_DISABLED" | "INVALID_SHOW_STATUS" | "PUBLISH_REQUIREMENTS_MISSING" | "TICKETING_MODE_LOCKED" | "TICKETING_DISABLED" | "PERFORMER_NOT_FOUND" | "IMAGE_TOO_LARGE" | "IMAGE_TYPE_UNSUPPORTED" | "IMAGE_INVALID" | "SHOW_PHOTO_LIMIT_REACHED" | "INVENTORY_NOT_CONFIGURED" | "CAPACITY_EXCEEDED" | "INVITE_QUOTA_OVER_ALLOCATION" | "ALLOCATION_BELOW_USAGE" | "INSUFFICIENT_REMAINING" | "INVITE_QUOTA_EXCEEDED" | "BOOKING_NOT_OPEN" | "SOLD_OUT" | "IDEMPOTENCY_KEY_REUSED" | "INVITE_LINK_UNAVAILABLE" | "ALREADY_CHECKED_IN" | "TICKET_CANCELED" | "TICKET_WRONG_SHOW" | "TICKET_NOT_FOUND";
         FieldError: {
             /** @description 맞지 않는 필드의 경로. 예 allocations[2].allocation */
             field: string;
@@ -1737,12 +1930,93 @@ export interface components {
             clubRole: components["schemas"]["ClubRole"];
             roles: components["schemas"]["ShowRole"][];
         };
+        /**
+         * @description 시·도(2026년 공공 데이터의 이름)
+         * @enum {string}
+         */
+        Region: "서울특별시" | "부산광역시" | "대구광역시" | "인천광역시" | "광주광역시" | "대전광역시" | "울산광역시" | "세종특별자치시" | "경기도" | "강원특별자치도" | "충청북도" | "충청남도" | "전북특별자치도" | "전라남도" | "경상북도" | "경상남도" | "제주특별자치도";
+        /** @description 학교 목록의 캠퍼스(D56). 동아리와 동아리 등록 신청이 가리킨다 */
+        Campus: {
+            /** Format: uuid */
+            campusId: string;
+            /** Format: uuid */
+            schoolId: string;
+            schoolName: string;
+            /** @description 캠퍼스 이름. 없으면 그 학교의 하나뿐인 캠퍼스다 */
+            campusName: string | null;
+            /** @description 화면에 보일 이름. 학교 이름 뒤에 캠퍼스 이름을 붙인다(예 경희대학교 국제캠퍼스) */
+            name: string;
+            region: components["schemas"]["Region"] | null;
+        };
+        AdminSchool: {
+            /** Format: uuid */
+            schoolId: string;
+            name: string;
+            campusCount: number;
+            /** @description 이 학교 캠퍼스에 이어진 동아리 수 */
+            clubCount: number;
+            /** @description 메일 도메인, 가나다 순 */
+            emailDomains: string[];
+        };
+        AdminCampus: {
+            /** Format: uuid */
+            campusId: string;
+            campusName: string | null;
+            name: string;
+            region: components["schemas"]["Region"] | null;
+            clubCount: number;
+        };
+        SchoolEmailDomain: {
+            domain: string;
+            /**
+             * Format: uuid
+             * @description 좁힌 캠퍼스. 없으면 학교의 모든 캠퍼스에 맞는다
+             */
+            campusId: string | null;
+        };
+        AdminSchoolDetail: {
+            /** Format: uuid */
+            schoolId: string;
+            name: string;
+            /** @description 이름 없는 캠퍼스를 먼저, 그다음 캠퍼스 이름 순 */
+            campuses: components["schemas"]["AdminCampus"][];
+            emailDomains: components["schemas"]["SchoolEmailDomain"][];
+        };
+        SchoolCreateRequest: {
+            name: string;
+            /** @description 학교 메일의 @ 뒤. 대문자와 앞의 @는 빼고 저장한다 */
+            emailDomain: string;
+        };
+        SchoolUpdateRequest: {
+            name: string;
+        };
+        CampusCreateRequest: {
+            campusName: string;
+            region?: components["schemas"]["Region"] | null;
+        };
+        /** @description 보낸 값만 바꾼다. 하나는 보낸다 */
+        CampusUpdateRequest: {
+            campusName?: string | null;
+            region?: components["schemas"]["Region"] | null;
+        };
+        SchoolEmailDomainRequest: {
+            /** Format: uuid */
+            campusId: string | null;
+        };
+        ClubCampusRequest: {
+            /** Format: uuid */
+            campusId: string;
+        };
         ClubApplicationCreateRequest: {
             slug: components["schemas"]["Slug"];
             name: string;
             genre: components["schemas"]["ClubGenre"];
             description?: string;
-            schoolName: string;
+            /**
+             * Format: uuid
+             * @description 동아리가 있는 캠퍼스. 학교 메일이 이 캠퍼스의 메일 도메인이어야 한다(R61)
+             */
+            campusId: string;
             /** @description 동아리 홈페이지 주소. https로 시작한다(D51) */
             homepageUrl: string;
             /** @description 동아리 공식 인스타그램 계정 주소. https://instagram.com/계정 형식이고 화면은 계정 이름을 @와 함께 보인다(D51) */
@@ -1761,7 +2035,11 @@ export interface components {
             genre?: components["schemas"]["ClubGenre"];
             /** @description null이나 빈 문자열은 소개를 비운다 */
             description?: string | null;
-            schoolName?: string;
+            /**
+             * Format: uuid
+             * @description 반려된 신청에 캠퍼스가 없으면(학교 목록 전에 낸 신청) 보내야 한다
+             */
+            campusId?: string;
             /** @description 반려된 신청에 홈페이지 주소가 없으면(2026-12-31 전에 낸 신청) 보내야 한다 */
             homepageUrl?: string;
             /** @description 반려된 신청에 인스타그램 주소가 없으면 보내야 한다 */
@@ -1780,6 +2058,9 @@ export interface components {
             name: string;
             genre: components["schemas"]["ClubGenre"];
             description: string | null;
+            /** @description 고른 캠퍼스. 학교 목록 전에 낸 신청은 비어 있다(D56) */
+            campus: components["schemas"]["Campus"] | null;
+            /** @description 신청할 때의 캠퍼스 이름. 학교 목록 전에 낸 신청은 신청자가 적은 학교 이름이다 */
             schoolName: string;
             schoolEmail: components["schemas"]["Email"];
             /** @description 동아리 홈페이지 주소(D51). 공식 SNS 링크 하나만 받던 때(마이그레이션 0014 전)의 신청은 비어 있을 수 있다 */
@@ -1830,6 +2111,12 @@ export interface components {
             slug: components["schemas"]["Slug"];
             name: string;
             genre: components["schemas"]["ClubGenre"];
+            /** @description 학교 연결. 학교 목록 전에 만든 동아리는 STAGE 관리자가 잇기 전까지 비어 있다(D56) */
+            campus: components["schemas"]["Campus"] | null;
+            /** @description 승인한 신청에 적힌 학교 이름. 신청 없이 만든 동아리(D13 전)는 비어 있다 */
+            applicationSchoolName: string | null;
+            /** @description 승인한 신청의 학교 메일 도메인(@ 뒤). 학교 메일을 지운 뒤에는 비어 있다 */
+            applicationEmailDomain: string | null;
             /** Format: date-time */
             createdAt: string;
             memberCount: number;
@@ -2437,6 +2724,10 @@ export interface components {
     parameters: {
         ShowId: string;
         ClubId: string;
+        SchoolId: string;
+        CampusId: string;
+        /** @description 학교 메일의 @ 뒤(예 khu.ac.kr) */
+        EmailDomain: string;
         AccountId: string;
         /** @description 공연 대표 사진 ID */
         PhotoId: string;
@@ -3089,7 +3380,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description NOT_SCHOOL_EMAIL */
+            /** @description NOT_SCHOOL_EMAIL. 학교 목록에 없는 메일 도메인이다 */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3345,6 +3636,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
+            /** @description SCHOOL_EMAIL_MISMATCH(학교 메일이 고른 캠퍼스의 메일 도메인과 맞지 않는다, R61), REFERENCE_NOT_FOUND(campusId. 목록에 없는 캠퍼스) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
         };
     };
     reapplyClubApplication: {
@@ -3400,6 +3700,40 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StudioProblem"];
                 };
             };
+            /** @description SCHOOL_EMAIL_MISMATCH(학교 메일이 고른 캠퍼스의 메일 도메인과 맞지 않는다, R61), REFERENCE_NOT_FOUND(campusId. 목록에 없는 캠퍼스) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    listCampusesForEmailDomain: {
+        parameters: {
+            query: {
+                /** @description 학교 메일의 @ 뒤(예 khu.ac.kr) */
+                emailDomain: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 캠퍼스. 맞는 학교가 없으면 빈 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campus"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     lookupClubJoinLink: {
@@ -4229,6 +4563,364 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminClub"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminClub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 동아리 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminClub"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    linkClubCampus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: components["parameters"]["ClubId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClubCampusRequest"];
+            };
+        };
+        responses: {
+            /** @description 이은 동아리 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminClub"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description REFERENCE_NOT_FOUND(campusId) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    listSchools: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 학교 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchool"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createSchool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchoolCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 만든 학교 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description ALREADY_EXISTS(name) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    getSchool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schoolId: components["parameters"]["SchoolId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 학교 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateSchool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schoolId: components["parameters"]["SchoolId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchoolUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 고친 학교 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALREADY_EXISTS(name) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    createCampus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schoolId: components["parameters"]["SchoolId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampusCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 캠퍼스를 더한 학교 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALREADY_EXISTS(campusName) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    updateCampus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schoolId: components["parameters"]["SchoolId"];
+                campusId: components["parameters"]["CampusId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampusUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 캠퍼스를 고친 학교 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALREADY_EXISTS(campusName) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    putSchoolEmailDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schoolId: components["parameters"]["SchoolId"];
+                /** @description 학교 메일의 @ 뒤(예 khu.ac.kr) */
+                emailDomain: components["parameters"]["EmailDomain"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchoolEmailDomainRequest"];
+            };
+        };
+        responses: {
+            /** @description 도메인을 고친 학교 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description REFERENCE_NOT_FOUND(campusId. 이 학교의 캠퍼스가 아니다) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    deleteSchoolEmailDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schoolId: components["parameters"]["SchoolId"];
+                /** @description 학교 메일의 @ 뒤(예 khu.ac.kr) */
+                emailDomain: components["parameters"]["EmailDomain"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 도메인을 뺀 학교 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAllCampuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 캠퍼스 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campus"][];
                 };
             };
             401: components["responses"]["Unauthorized"];

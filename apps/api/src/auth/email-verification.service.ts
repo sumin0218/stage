@@ -2,9 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { NotificationFacade } from '../notification/notification.facade.js';
+import { SchoolFacade } from '../school/school.facade.js';
 import { AccountRepository } from './account.repository.js';
 import { retryAfterSeconds, verification } from './domain/limits.js';
-import { isSchoolEmail } from './domain/school-email.js';
 import {
   hashesEqual,
   newVerificationCode,
@@ -42,6 +42,7 @@ export class EmailVerificationService {
     @Inject(VerificationRepository) private readonly verifications: VerificationRepository,
     @Inject(AccountRepository) private readonly accounts: AccountRepository,
     @Inject(NotificationFacade) private readonly notification: NotificationFacade,
+    @Inject(SchoolFacade) private readonly schools: SchoolFacade,
   ) {}
 
   // UC-01 step 1. An email that already has an account is sent to login instead.
@@ -55,9 +56,9 @@ export class EmailVerificationService {
   }
 
   // UC-30 step 2: a signed-in applicant proves a school email. Any account may ask; the email need not
-  // be its account email.
+  // be its account email. Only a listed school's mail domain, or one under it, gets a code (R61, D56).
   async requestForSchool(email: string): Promise<VerificationStarted> {
-    if (!isSchoolEmail(email)) throw new AppError('NOT_SCHOOL_EMAIL');
+    if (!(await this.schools.isListedSchoolEmail(email))) throw new AppError('NOT_SCHOOL_EMAIL');
     const code = newVerificationCode();
     const codeHash = await slowHash(code);
     return this.transactions.run(() => this.start('SCHOOL', email, code, codeHash));

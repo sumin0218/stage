@@ -13,6 +13,7 @@ import {
   signUp,
   stageAdmin,
   studio,
+  testCampus,
   uniqueSchoolEmail,
 } from "./helpers";
 
@@ -32,6 +33,7 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   // A club registered by someone else holds a slug the applicant will try first.
   const taken = `e2e-${hex()}`;
   await registerClub(await signUp("다른 대표", "other"), admin.token, { name: `E2E 기존 ${hex()}`, slug: taken });
+  const campusId = await testCampus(admin.token);
 
   await logIn(page, applicant);
   await expect(page.getByText("아직 가입한 동아리가 없어요.", { exact: false })).toBeVisible();
@@ -43,17 +45,19 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
 
   // Step 2 comes first on screen: the school email is checked before the form (S092, S093).
   await expect(page.getByRole("heading", { name: "동아리 등록 신청" })).toBeVisible();
-  await expect(page.getByText(".ac.kr 주소만 사용할 수 있습니다.")).toBeVisible();
-  await page.getByLabel("학교 메일").fill(`e2e-${hex()}@gmail.com`);
+  await expect(page.getByText("학교 목록에 있는 학교의 메일만 사용할 수 있습니다.")).toBeVisible();
+  // R61: an address of no school in the list is refused, even one ending in .ac.kr.
+  await page.getByLabel("학교 메일").fill(`e2e-${hex()}@not-listed.ac.kr`);
   await page.getByRole("button", { name: "인증 코드 받기" }).click();
-  await expect(alertWith(page, "학교에서 받은 메일 주소만 사용할 수 있습니다.")).toBeVisible();
+  await expect(alertWith(page, "학교 목록에서 이 메일의 학교를 찾지 못했습니다.")).toBeVisible();
   await page.getByLabel("학교 메일").fill(schoolEmail);
   await page.getByRole("button", { name: "인증 코드 받기" }).click();
   await expect(page.getByRole("heading", { name: "인증 코드 입력" })).toBeVisible();
   await page.getByLabel("인증 코드").fill(await mailedCode(schoolEmail));
   await page.getByRole("button", { name: "인증 코드 확인" }).click();
 
-  // Step 1 (S094). The genre starts at 힙합 (D34). Capitals are taken as the same lowercase slug.
+  // Step 1 (S094). The genre starts at 힙합 (D34). Capitals are taken as the same lowercase slug. The
+  // school is the campus the email fits, chosen already when there is one (D56).
   await expect(page.getByRole("heading", { name: "신청 내용" })).toBeVisible();
   await expect(page.getByText(`${schoolEmail} 인증 완료`)).toBeVisible();
   const genre = page.getByLabel("장르");
@@ -63,7 +67,9 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   await genre.selectOption({ label: "밴드" });
   await page.getByLabel("동아리 주소").fill(taken);
   await page.getByLabel("소개 (선택)").fill("e2e로 신청한 동아리");
-  await page.getByLabel("학교 이름").fill("스테이지대학교");
+  const school = page.getByRole("combobox", { name: "학교", exact: true });
+  await expect(school.locator("option:not([disabled])")).toHaveText(["스테이지대학교"]);
+  await expect(school).toHaveValue(campusId);
   await page.getByLabel("홈페이지 주소").fill("https://stage-e2e.example.com");
   await page.getByLabel("인스타그램 주소").fill("https://instagram.com/stage_e2e");
   await page.getByLabel("신청 메모").fill("회장, 2027년 1학기");
@@ -127,6 +133,14 @@ test("UC-30: apply with a school email, a STAGE admin approves, and the applican
   await expect(adminPage.locator("dl.facts").last()).toContainText(admin.account.name);
   await adminPage.getByRole("link", { name: "신청 목록으로" }).click();
   await expect(adminPage.getByRole("link", { name })).toHaveCount(0);
+
+  // D56: the club takes the application's campus, so the admin finds it linked already (S184).
+  const club = adminPage.locator("li.member").filter({ has: adminPage.getByText(name, { exact: true }) });
+  await expect(club).toContainText(`대표 ${applicant.name} · 학교 스테이지대학교`);
+  await club.getByRole("link", { name: "학교 바꾸기" }).click();
+  await expect(adminPage.getByRole("heading", { name: "학교와 동아리 연결", level: 2 })).toBeVisible();
+  await expect(adminPage.getByRole("combobox", { name: "학교", exact: true })).toHaveValue(campusId);
+  await noSideScroll(adminPage);
   await adminContext.close();
 
   // R35, R44: the result goes to the account email, the application page shows the approval (S097), and

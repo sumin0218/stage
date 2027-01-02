@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { callApi, type Me, type MyClubApplication } from "../../../lib/api";
+import { callApi, type Campus, type Me, type MyClubApplication } from "../../../lib/api";
 import { leaveIfSignedOut, requireToken } from "../../../lib/auth";
 import { schoolCheck } from "../../../lib/cookies";
 import { AccountHeader } from "../../account-frame";
@@ -21,6 +21,15 @@ type Search = { expired?: string; sent?: string; new?: string };
 // - rejected: S096, to fix it and file it again (R54).
 // - approved: S097.
 // - none: the steps.
+// R61: the campuses a school email may apply for. An empty list means the school left the list
+// after the email was verified.
+async function campusesFor(token: string, email: string): Promise<Campus[]> {
+  const domain = email.slice(email.lastIndexOf("@") + 1);
+  const result = await callApi<Campus[]>("GET", `/studio/campuses?emailDomain=${encodeURIComponent(domain)}`, { token });
+  leaveIfSignedOut(result);
+  return result.ok ? result.data : [];
+}
+
 export default async function ApplyPage({ searchParams }: { searchParams: Promise<Search> }) {
   const token = await requireToken();
   const { expired, sent, new: fresh } = await searchParams;
@@ -56,7 +65,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   if (!startingOver && latest?.status === "REJECTED") {
     return (
       <Frame me={me} title="반려된 신청" tag>
-        <ReapplyForm application={latest} />
+        <ReapplyForm application={latest} campuses={latest.campus ? [] : await campusesFor(token, latest.schoolEmail)} />
       </Frame>
     );
   }
@@ -65,7 +74,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   if (check?.verificationToken) {
     return (
       <Frame me={me} title="동아리 등록">
-        <ApplicationStep email={check.email} />
+        <ApplicationStep email={check.email} campuses={await campusesFor(token, check.email)} />
       </Frame>
     );
   }

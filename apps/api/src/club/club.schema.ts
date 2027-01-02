@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { boolean, check, foreignKey, index, pgEnum, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { accounts } from '../auth/auth.schema.js';
 import { createdAt, id, slugCheck, timestamptz, updatedAt } from '../database/columns.js';
+import { campuses } from '../school/school.schema.js';
 import { guestTypes } from './domain/artist.js';
 import { clubGenres } from './domain/club-application.js';
 
@@ -23,11 +24,16 @@ export const clubs = pgTable(
     // Copied from the approved application (D51). Clubs approved before migration 0014 may lack one.
     homepageUrl: text(),
     instagramUrl: text(),
+    // D56: the campus the club belongs to, copied from the approved application. Clubs made before
+    // migration 0020 have none until a STAGE admin links them (UC-41).
+    campusId: uuid(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique('clubs_slug_key').on(t.slug),
+    foreignKey({ name: 'clubs_campus_id_fkey', columns: [t.campusId], foreignColumns: [campuses.id] }),
+    index('clubs_campus_id_idx').on(t.campusId),
     slugCheck('clubs_slug_check', t.slug),
     check('clubs_homepage_url_check', sql`${t.homepageUrl} LIKE 'https://%'`),
     check('clubs_instagram_url_check', sql`${t.instagramUrl} LIKE 'https://%'`),
@@ -45,7 +51,11 @@ export const clubApplications = pgTable(
     slug: text().notNull(),
     name: text().notNull(),
     description: text(),
+    // D56: the campus chosen from the school list; school_name keeps its name as it was when filed.
+    // Applications filed before migration 0020 have no campus and the school name the applicant typed.
+    campusId: uuid(),
     schoolName: text().notNull(),
+    // R61: under a mail domain of the campus's school, checked by the service when filed.
     schoolEmail: text().notNull(),
     // D34. Migration 0015 gave the applications before it HIP_HOP.
     genre: clubGenre().notNull(),
@@ -71,6 +81,7 @@ export const clubApplications = pgTable(
       foreignColumns: [accounts.id],
     }),
     foreignKey({ name: 'club_applications_club_id_fkey', columns: [t.clubId], foreignColumns: [clubs.id] }),
+    foreignKey({ name: 'club_applications_campus_id_fkey', columns: [t.campusId], foreignColumns: [campuses.id] }),
     // R54: an application filed again points at an earlier application of the same account.
     unique('club_applications_id_account_id_key').on(t.id, t.accountId),
     foreignKey({
@@ -93,13 +104,14 @@ export const clubApplications = pgTable(
     check('club_applications_reject_reason_check', sql`(${t.status} = 'REJECTED') = (${t.rejectReason} IS NOT NULL)`),
     check(
       'club_applications_school_email_check',
-      sql`${t.schoolEmail} = lower(${t.schoolEmail}) AND ${t.schoolEmail} LIKE '%_@%_.ac.kr'`,
+      sql`${t.schoolEmail} = lower(${t.schoolEmail}) AND ${t.schoolEmail} LIKE '%_@%_.%_'`,
     ),
     check('club_applications_homepage_url_check', sql`${t.homepageUrl} LIKE 'https://%'`),
     check('club_applications_instagram_url_check', sql`${t.instagramUrl} LIKE 'https://%'`),
     check('club_applications_president_post_link_check', sql`${t.presidentPostLink} LIKE 'https://%'`),
     index('club_applications_status_created_at_idx').on(t.status, t.createdAt),
     index('club_applications_account_id_idx').on(t.accountId),
+    index('club_applications_campus_id_idx').on(t.campusId),
   ],
 );
 

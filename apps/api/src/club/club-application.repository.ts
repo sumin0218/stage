@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { TransactionService } from '../database/transaction.service.js';
 import { clubApplications } from './club.schema.js';
 import type { ClubApplicationStatus, ClubGenre } from './domain/club-application.js';
@@ -11,6 +11,8 @@ export interface ClubApplicationRow {
   name: string;
   genre: ClubGenre;
   description: string | null;
+  // D56. Applications filed before migration 0020 have none; their school name is what was typed.
+  campusId: string | null;
   schoolName: string;
   schoolEmail: string;
   // Both are set on every application filed since migration 0014 (D51). An earlier one had a single
@@ -34,6 +36,8 @@ export interface ClubApplicationInput {
   name: string;
   genre: ClubGenre;
   description: string | null;
+  campusId: string;
+  // The campus's display name when filed (D56).
   schoolName: string;
   schoolEmail: string;
   homepageUrl: string;
@@ -50,6 +54,7 @@ const columns = {
   name: clubApplications.name,
   genre: clubApplications.genre,
   description: clubApplications.description,
+  campusId: clubApplications.campusId,
   schoolName: clubApplications.schoolName,
   schoolEmail: clubApplications.schoolEmail,
   homepageUrl: clubApplications.homepageUrl,
@@ -131,6 +136,17 @@ export class ClubApplicationRepository {
       .from(clubApplications)
       .where(eq(clubApplications.id, applicationId));
     return row;
+  }
+
+  // The approved application of each club, for the school link screen (S184). Clubs made before D13
+  // have none.
+  approvedOfClubs(clubIds: readonly string[]): Promise<{ clubId: string; schoolName: string; schoolEmail: string }[]> {
+    if (clubIds.length === 0) return Promise.resolve([]);
+    return this.transactions
+      .executor()
+      .select({ clubId: sql<string>`${clubApplications.clubId}`, schoolName: clubApplications.schoolName, schoolEmail: clubApplications.schoolEmail })
+      .from(clubApplications)
+      .where(and(inArray(clubApplications.clubId, [...clubIds]), eq(clubApplications.status, 'APPROVED')));
   }
 
   // R44: the decision holds the row until its transaction ends, so a second decision waits and then

@@ -24,6 +24,17 @@ const applyPath = "/clubs/apply";
 // Where a filed application lands: S095, then S113 from its button.
 const sentPath = `${applyPath}?sent=1`;
 const slugRule = "영문 소문자와 숫자를 하이픈(-)으로 이어 60자까지 적어 주세요.";
+// R61: the chosen campus and the verified email, as both forms answer them.
+function campusFailure(code: string, values: Record<string, string>): FormState | undefined {
+  if (code === "SCHOOL_EMAIL_MISMATCH") {
+    return { error: "학교 메일이 고른 캠퍼스와 맞지 않습니다. 다른 캠퍼스를 골라 주세요.", fields: { campusId: "학교 메일에 맞는 캠퍼스를 골라 주세요." }, values };
+  }
+  if (code === "REFERENCE_NOT_FOUND") {
+    return { error: "목록에 없는 캠퍼스입니다. 다시 골라 주세요.", fields: { campusId: "캠퍼스를 골라 주세요." }, values };
+  }
+  return undefined;
+}
+
 const linkRules = {
   homepageUrl: "https://로 시작하는 홈페이지 주소를 적어 주세요.",
   instagramUrl: "https://instagram.com/계정 형식으로 인스타그램 주소를 적어 주세요.",
@@ -41,8 +52,8 @@ async function sendCode(email: string): Promise<FormState> {
     const values = { email };
     if (result.problem.code === "NOT_SCHOOL_EMAIL") {
       return {
-        error: "학교에서 받은 메일 주소만 사용할 수 있습니다.",
-        fields: { email: ".ac.kr로 끝나는 학교 메일을 적어 주세요." },
+        error: "학교 목록에서 이 메일의 학교를 찾지 못했습니다.",
+        fields: { email: "학교에서 받은 메일 주소인지 확인해 주세요." },
         values,
       };
     }
@@ -105,7 +116,7 @@ export async function submitApplication(_previous: FormState, form: FormData): P
     genre: text(form, "genre"),
     slug: text(form, "slug"),
     description: text(form, "description"),
-    schoolName: text(form, "schoolName"),
+    campusId: text(form, "campusId"),
     homepageUrl: text(form, "homepageUrl"),
     instagramUrl: text(form, "instagramUrl"),
     note: text(form, "note"),
@@ -141,13 +152,15 @@ export async function submitApplication(_previous: FormState, form: FormData): P
         values,
       };
   }
+  const campus = campusFailure(result.problem.code, values);
+  if (campus) return campus;
   const state =
     commonFailure(result, {
       name: "동아리 이름을 50자까지 적어 주세요.",
       genre: "장르를 골라 주세요.",
       slug: slugRule,
       description: "소개는 1000자까지 적을 수 있습니다.",
-      schoolName: "학교 이름을 50자까지 적어 주세요.",
+      campusId: "캠퍼스를 골라 주세요.",
       homepageUrl: linkRules.homepageUrl,
       instagramUrl: linkRules.instagramUrl,
       note: "직책과 임기를 1000자까지 적어 주세요.",
@@ -164,11 +177,13 @@ export async function reapplyApplication(applicationId: string, _previous: FormS
     homepageUrl: text(form, "homepageUrl").trim(),
     instagramUrl: text(form, "instagramUrl").trim(),
     presidentPostLink: text(form, "presidentPostLink").trim(),
+    // Only an application filed before the school list sends one (D56).
+    campusId: text(form, "campusId"),
   };
   const result = await callApi<MyClubApplication>(
     "POST",
     `/studio/club-applications/${encodeURIComponent(applicationId)}/reapply`,
-    { token, body: { ...values, presidentPostLink: values.presidentPostLink || null } },
+    { token, body: { ...values, presidentPostLink: values.presidentPostLink || null, campusId: values.campusId || undefined } },
   );
   if (result.ok) redirect(sentPath);
   leaveIfSignedOut(result);
@@ -184,7 +199,9 @@ export async function reapplyApplication(applicationId: string, _previous: FormS
         values,
       };
   }
-  return { ...(commonFailure(result, linkRules) ?? unexpected()), values };
+  const campus = campusFailure(result.problem.code, values);
+  if (campus) return campus;
+  return { ...(commonFailure(result, { ...linkRules, campusId: "캠퍼스를 골라 주세요." }) ?? unexpected()), values };
 }
 
 // Starts over with another school email. It stays on the steps even after a decided application.

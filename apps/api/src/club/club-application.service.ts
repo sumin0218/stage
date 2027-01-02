@@ -3,6 +3,7 @@ import { AuthFacade, type AccountSummary } from '../auth/auth.facade.js';
 import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import { NotificationFacade } from '../notification/notification.facade.js';
+import { SchoolFacade, type Campus } from '../school/school.facade.js';
 import {
   ClubApplicationRepository,
   type ClubApplicationInput,
@@ -11,7 +12,7 @@ import {
 import { ClubRepository } from './club.repository.js';
 import { decisionRefusal, reapplyRefusal, type ClubApplicationStatus } from './domain/club-application.js';
 
-type ApplicationValues = Omit<ClubApplicationInput, 'accountId' | 'schoolEmail' | 'previousApplicationId'>;
+type ApplicationValues = Omit<ClubApplicationInput, 'accountId' | 'schoolName' | 'schoolEmail' | 'previousApplicationId'>;
 
 export type ClubApplicationRequest = ApplicationValues & { schoolVerificationToken: string };
 
@@ -19,7 +20,12 @@ export type ClubApplicationRequest = ApplicationValues & { schoolVerificationTok
 // rejected application's; without a token the verified school email stays (정할 것 10).
 export type ClubReapplyRequest = Partial<ApplicationValues> & { schoolVerificationToken?: string };
 
-export interface AdminClubApplication extends ClubApplicationRow {
+// An application with the campus it chose, if any (D56).
+export interface ClubApplicationView extends ClubApplicationRow {
+  campus: Campus | null;
+}
+
+export interface AdminClubApplication extends ClubApplicationView {
   applicant: AccountSummary;
   decidedBy: { accountId: string; name: string } | null;
 }
@@ -28,6 +34,7 @@ export interface AdminClubApplication extends ClubApplicationRow {
 // approving it makes the club (docs/architecture/contexts.md, 경계를 정한 곳 6). The school email
 // check and the first president go through the auth facade; the result mail is an outbox event in
 // the same transaction (R35, R44). The admin routes check the STAGE admin role before they get here.
+// The chosen campus and the school email's fit with it go through the school facade (R61).
 @Injectable()
 export class ClubApplicationService {
   constructor(
@@ -36,23 +43,27 @@ export class ClubApplicationService {
     @Inject(ClubRepository) private readonly clubs: ClubRepository,
     @Inject(AuthFacade) private readonly auth: AuthFacade,
     @Inject(NotificationFacade) private readonly notification: NotificationFacade,
+    @Inject(SchoolFacade) private readonly schools: SchoolFacade,
   ) {}
 
   // Steps 1–2. The school token ends with the insert, so a failed insert leaves it usable (R5).
   // The row goes in before the club slug is read: an insert that met a pending row being approved
   // has waited for that approval, so the read below sees the club it made (R43).
-  apply(accountId: string, request: ClubApplicationRequest): Promise<ClubApplicationRow> {
+  // R61: the verified email has to fit the chosen campus; the campus's name is kept as the school name.
+  apply(accountId: string, request: ClubApplicationRequest): Promise<ClubApplicationView> {
     const { schoolVerificationToken, ...values } = request;
     return this.transactions.run(async () => {
       const schoolEmail = await this.auth.useSchoolVerification(schoolVerificationToken);
-      return this.file({ ...values, accountId, schoolEmail, previousApplicationId: null });
+      const campus = await this.schools.campusForEmail(values.campusId, schoolEmail);
+      const application = await this.file({ ...values, accountId, schoolName: campus.name, schoolEmail, previousApplicationId: null });
+      return { ...application, campus };
     });
   }
 
   // The applicant fixes a rejected application and files it again (R54). The rejected one stays as
   // it was, with its reason. A rejected application no longer changes, so it needs no lock; a second
   // filing at once meets the pending one through R42.
-  reapply(accountId: string, previousApplicationId: string, request: ClubReapplyRequest): Promise<ClubApplicationRow> {
+  reapply(accountId: string, previousApplicationId: string, request: ClubReapplyRequest): Promise<ClubApplicationView> {
     const { schoolVerificationToken, ...changes } = request;
     return this.transactions.run(async () => {
       const previous = await this.applications.findOwn(previousApplicationId, accountId);
@@ -65,22 +76,30 @@ export class ClubApplicationService {
           : await this.auth.useSchoolVerification(schoolVerificationToken);
       const kept = <K extends keyof ApplicationValues>(key: K) =>
         changes[key] === undefined ? previous[key] : (changes[key] as ApplicationValues[K]);
-      // An application filed before D51 has one of the two addresses; filing it again needs both.
+      // An application filed before D51 has one of the two addresses, and one filed before D56 no
+      // campus; filing it again needs them all.
       const homepageUrl = kept('homepageUrl');
       const instagramUrl = kept('instagramUrl');
-      if (homepageUrl === null || instagramUrl === null) {
-        const missing = Object.entries({ homepageUrl, instagramUrl }).filter(([, value]) => value === null);
+      const campusId = kept('campusId');
+      if (homepageUrl === null || instagramUrl === null || campusId === null) {
+        const missing = Object.entries({ homepageUrl, instagramUrl, campusId }).filter(([, value]) => value === null);
         throw new AppError('VALIDATION_FAILED', {
-          errors: missing.map(([field]) => ({ field, message: '다시 신청하려면 이 주소를 적어 주세요.' })),
+          errors: missing.map(([field]) => ({
+            field,
+            message: field === 'campusId' ? '다시 신청하려면 학교 목록에서 캠퍼스를 골라 주세요.' : '다시 신청하려면 이 주소를 적어 주세요.',
+          })),
         });
       }
-      return this.file({
+      // R61 again: the email, the campus or the school's domains may have changed since.
+      const campus = await this.schools.campusForEmail(campusId, schoolEmail);
+      const application = await this.file({
         accountId,
         slug: kept('slug'),
         name: kept('name'),
         genre: kept('genre'),
         description: kept('description'),
-        schoolName: kept('schoolName'),
+        campusId,
+        schoolName: campus.name,
         homepageUrl,
         instagramUrl,
         presidentPostLink: kept('presidentPostLink'),
@@ -88,6 +107,7 @@ export class ClubApplicationService {
         schoolEmail,
         previousApplicationId,
       });
+      return { ...application, campus };
     });
   }
 
@@ -102,8 +122,8 @@ export class ClubApplicationService {
     return application;
   }
 
-  mine(accountId: string): Promise<ClubApplicationRow[]> {
-    return this.transactions.run(() => this.applications.ofAccount(accountId));
+  mine(accountId: string): Promise<ClubApplicationView[]> {
+    return this.transactions.run(async () => this.withCampuses(await this.applications.ofAccount(accountId)));
   }
 
   list(status: ClubApplicationStatus): Promise<AdminClubApplication[]> {
@@ -123,8 +143,8 @@ export class ClubApplicationService {
   // was taken meanwhile, nothing changes and the application stays pending for the admin to reject.
   approve(adminId: string, applicationId: string): Promise<AdminClubApplication> {
     return this.decide(applicationId, async (application) => {
-      const { slug, name, genre, description, homepageUrl, instagramUrl } = application;
-      const club = await this.clubs.create({ slug, name, genre, description, homepageUrl, instagramUrl });
+      const { slug, name, genre, description, homepageUrl, instagramUrl, campusId } = application;
+      const club = await this.clubs.create({ slug, name, genre, description, homepageUrl, instagramUrl, campusId });
       if (!club) throw new AppError('ALREADY_EXISTS', { field: 'slug' });
       await this.auth.addFirstPresident(club.clubId, application.accountId);
       return this.applications.approve(applicationId, adminId, club.clubId);
@@ -158,7 +178,14 @@ export class ClubApplicationService {
     });
   }
 
-  private async forAdmin(applications: ClubApplicationRow[]): Promise<AdminClubApplication[]> {
+  private async withCampuses(applications: ClubApplicationRow[]): Promise<ClubApplicationView[]> {
+    const ids = applications.flatMap((row) => (row.campusId ? [row.campusId] : []));
+    const campuses = new Map((await this.schools.campuses(ids)).map((campus) => [campus.campusId, campus]));
+    return applications.map((row) => ({ ...row, campus: (row.campusId && campuses.get(row.campusId)) || null }));
+  }
+
+  private async forAdmin(rows: ClubApplicationRow[]): Promise<AdminClubApplication[]> {
+    const applications = await this.withCampuses(rows);
     const ids = new Set(applications.flatMap((row) => [row.accountId, ...(row.decidedByAccountId ? [row.decidedByAccountId] : [])]));
     const accounts = new Map((await this.auth.accountsOf([...ids])).map((account) => [account.accountId, account]));
     return applications.map((row) => {

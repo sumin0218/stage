@@ -7,10 +7,10 @@ import { emailField, slugField, ZodPipe } from '../common/validation.js';
 import { uploadedImage } from '../storage/image-body.js';
 import { ImageStorage } from '../storage/image-storage.js';
 import { ArtistService, type StudioArtist } from './artist.service.js';
-import type { ClubApplicationRow } from './club-application.repository.js';
-import { ClubApplicationService } from './club-application.service.js';
+import { ClubApplicationService, type ClubApplicationView } from './club-application.service.js';
 import type { ClubRow } from './club.repository.js';
 import { ClubService } from './club.service.js';
+import { campusResponse } from '../school/school.facade.js';
 import { guestTypes } from './domain/artist.js';
 import { clubGenres, isInstagramProfile } from './domain/club-application.js';
 
@@ -22,6 +22,7 @@ const applicationName = z.string().trim().min(1).max(50);
 const clubGenre = z.enum(clubGenres);
 // An empty description is stored as none.
 const applicationDescription = z.string().max(1000).trim().transform((value) => value || null);
+// R59: the school of an artist from another school. An application chooses a campus instead (D56).
 const schoolName = z.string().trim().min(1).max(50);
 // D51: both addresses are required. The Instagram one is the club's profile page.
 const homepageUrl = z.string().trim().max(500).pipe(httpsLink);
@@ -41,7 +42,7 @@ const clubApplicationRequest = z.object({
   name: applicationName,
   genre: clubGenre,
   description: applicationDescription.optional().transform((value) => value ?? null),
-  schoolName,
+  campusId: z.uuid(),
   homepageUrl,
   instagramUrl,
   presidentPostLink: presidentPostLink.optional().transform((value) => value ?? null),
@@ -55,7 +56,7 @@ const clubReapplyRequest = z.object({
   name: applicationName.optional(),
   genre: clubGenre.optional(),
   description: applicationDescription.nullable().optional(),
-  schoolName: schoolName.optional(),
+  campusId: z.uuid().optional(),
   homepageUrl: homepageUrl.optional(),
   instagramUrl: instagramUrl.optional(),
   presidentPostLink: presidentPostLink.nullable().optional(),
@@ -345,7 +346,7 @@ export class ClubJoinStudioController {
 
 // The applicant's own view and the base of the admin view. The school email and the note appear
 // only here and in the admin API (ADR 0008).
-export function myApplicationResponse(application: ClubApplicationRow) {
+export function myApplicationResponse(application: ClubApplicationView) {
   const { applicationId, slug, name, genre, description, schoolName, schoolEmail, homepageUrl, instagramUrl, presidentPostLink, note, status } =
     application;
   return {
@@ -354,6 +355,7 @@ export function myApplicationResponse(application: ClubApplicationRow) {
     name,
     genre,
     description,
+    campus: application.campus && campusResponse(application.campus),
     schoolName,
     schoolEmail,
     homepageUrl,
@@ -389,8 +391,10 @@ async function artistResponse(storage: ImageStorage, artist: StudioArtist) {
   };
 }
 
+// Club in openapi.yaml. The campus link stays out until the club screens show the school (#133).
 function clubResponse(club: ClubRow) {
-  return { ...club, createdAt: club.createdAt.toISOString() };
+  const { clubId, slug, name, genre, description, homepageUrl, instagramUrl, createdAt } = club;
+  return { clubId, slug, name, genre, description, homepageUrl, instagramUrl, createdAt: createdAt.toISOString() };
 }
 
 function joinLinkResponse(link: JoinLink) {

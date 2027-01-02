@@ -34,6 +34,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <div className="page-head">
         <h1>STAGE 관리</h1>
         <p className="lead">동아리 등록 신청을 확인해 승인하거나 반려해요.</p>
+        {/* UC-41. The ADMIN home of the mockup (S208) with its cards comes with #133. */}
+        <p className="panel-actions">
+          <Link href="/admin/schools" className="button button-quiet">학교 관리</Link>
+        </p>
       </div>
 
       <section className="panel" aria-labelledby="applications">
@@ -103,7 +107,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   <span className="tag">{clubGenreNames[club.genre]} · 구성원 {club.memberCount}명</span>
                 </div>
                 <span className="member-email email">/{club.slug}</span>
-                <span className="form-note">대표 {club.president?.name ?? "없음"}</span>
+                <span className="form-note">대표 {club.president?.name ?? "없음"} · 학교 {club.campus?.name ?? "연결 전"}</span>
+                <Link href={`/admin/clubs/${encodeURIComponent(club.clubId)}/school`} className="row-link-meta">
+                  {club.campus ? "학교 바꾸기" : "학교 연결"}
+                </Link>
               </li>
             ))}
           </ul>
