@@ -57,11 +57,14 @@ export class EmailVerificationService {
 
   // UC-30 step 2: a signed-in applicant proves a school email. Any account may ask; the email need not
   // be its account email. Only a listed school's mail domain, or one under it, gets a code (R61, D56).
+  // The school lookup joins the request's one transaction, like the account check above.
   async requestForSchool(email: string): Promise<VerificationStarted> {
-    if (!(await this.schools.isListedSchoolEmail(email))) throw new AppError('NOT_SCHOOL_EMAIL');
     const code = newVerificationCode();
     const codeHash = await slowHash(code);
-    return this.transactions.run(() => this.start('SCHOOL', email, code, codeHash));
+    return this.transactions.run(async () => {
+      if (!(await this.schools.isListedSchoolEmail(email))) throw new AppError('NOT_SCHOOL_EMAIL');
+      return this.start('SCHOOL', email, code, codeHash);
+    });
   }
 
   // UC-30: the school token is used once, in the transaction that files the application (R5). If that
