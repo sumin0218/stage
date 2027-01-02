@@ -509,12 +509,37 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 학교 메일 도메인에 맞는 캠퍼스
-         * @description 동아리 등록 신청 화면이 인증한 학교 메일의 도메인으로 고를 수 있는 캠퍼스를 찾는다(UC-30, R61).
-         *     등록한 도메인과 그 아래 도메인이 맞고, 한 캠퍼스로 좁힌 도메인은 그 캠퍼스만 준다. 캠퍼스 이름 순이다.
+         * 캠퍼스 찾기
+         * @description `emailDomain`과 `query` 가운데 하나만 보낸다. 둘 다 보내거나 둘 다 빼면 400이다.
+         *     `emailDomain`은 동아리 등록 신청 화면이 인증한 학교 메일의 도메인으로 고를 수 있는 캠퍼스를 찾는다(UC-30, R61).
+         *     등록한 도메인과 그 아래 도메인이 맞고, 한 캠퍼스로 좁힌 도메인은 그 캠퍼스만 준다. 학교 이름, 캠퍼스 이름 순이다.
          *     메일 주소 전체가 아니라 @ 뒤만 보낸다.
+         *     `query`는 학교 소속 선택 화면이 학교를 이름으로 찾는다(D36, #155). 띄어 쓴 낱말이 모두
+         *     '학교 이름 캠퍼스 이름'에 들어 있는 캠퍼스를 20개까지 준다. 대소문자는 가리지 않는다.
+         *     학교 이름이 `query`로 시작하는 캠퍼스를 먼저, 그다음 학교 이름, 캠퍼스 이름 순이다.
          */
-        get: operations["listCampusesForEmailDomain"];
+        get: operations["listCampuses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/campuses/{campusId}/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 캠퍼스의 학과 목록
+         * @description 학교 소속 선택 화면이 고른 캠퍼스의 학과를 보인다(D36, R63, #155). 이름 가나다 순이고 나누지 않는다.
+         *     학과가 없는 캠퍼스는 빈 목록이다. 목록에 없는 학과는 STAGE 관리자가 더한다(UC-41).
+         */
+        get: operations["listDepartments"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1069,6 +1094,50 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/campuses/{campusId}/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 학과 더하기
+         * @description 목록에 없는 학과를 캠퍼스에 더한다(UC-41, R63). 이어진 공백은 하나로 줄이고 앞뒤 공백은 지운다.
+         */
+        post: operations["createDepartment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/campuses/{campusId}/departments/{departmentName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 학과 빼기
+         * @description 학과가 아닌 항목이나 잘못 더한 학과를 목록에서 뺀다(UC-41).
+         */
+        delete: operations["deleteDepartment"];
+        options?: never;
+        head?: never;
+        /**
+         * 학과 이름 고치기
+         * @description 학과 이름을 고친다(UC-41, R63). 데이터가 20자에서 자른 이름을 여기서 고친다(ADR 0017).
+         */
+        patch: operations["renameDepartment"];
         trace?: never;
     };
     "/studio/clubs/{clubId}/shows": {
@@ -1948,6 +2017,15 @@ export interface components {
             name: string;
             region: components["schemas"]["Region"] | null;
         };
+        /** @description 캠퍼스 학과 목록의 한 항목(R63). 이름이 캠퍼스 안에서 하나라 이름으로 가리킨다 */
+        Department: {
+            /** @example 미디어커뮤니케이션학과 */
+            name: string;
+        };
+        DepartmentRequest: {
+            /** @description 이어진 공백은 하나로 줄이고 앞뒤 공백은 지운 뒤 1–60자 */
+            name: string;
+        };
         AdminSchool: {
             /** Format: uuid */
             schoolId: string;
@@ -1965,6 +2043,8 @@ export interface components {
             name: string;
             region: components["schemas"]["Region"] | null;
             clubCount: number;
+            /** @description 이 캠퍼스의 학과 수 */
+            departmentCount: number;
         };
         SchoolEmailDomain: {
             domain: string;
@@ -2726,6 +2806,8 @@ export interface components {
         ClubId: string;
         SchoolId: string;
         CampusId: string;
+        /** @description 학과 이름. 경로에 넣을 때 인코딩한다(예 토목/환경공학부는 토목%2F환경공학부) */
+        DepartmentName: string;
         /** @description 학교 메일의 @ 뒤(예 khu.ac.kr) */
         EmailDomain: string;
         AccountId: string;
@@ -3711,11 +3793,13 @@ export interface operations {
             };
         };
     };
-    listCampusesForEmailDomain: {
+    listCampuses: {
         parameters: {
-            query: {
+            query?: {
                 /** @description 학교 메일의 @ 뒤(예 khu.ac.kr) */
-                emailDomain: string;
+                emailDomain?: string;
+                /** @description 학교나 캠퍼스 이름의 일부(예 경희 국제) */
+                query?: string;
             };
             header?: never;
             path?: never;
@@ -3723,7 +3807,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 캠퍼스. 맞는 학교가 없으면 빈 목록 */
+            /** @description 캠퍼스. 맞는 캠퍼스가 없으면 빈 목록 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3734,6 +3818,31 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listDepartments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campusId: components["parameters"]["CampusId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 학과 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     lookupClubJoinLink: {
@@ -4925,6 +5034,112 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    createDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campusId: components["parameters"]["CampusId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentRequest"];
+            };
+        };
+        responses: {
+            /** @description 더한 학과 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALREADY_EXISTS(name) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
+        };
+    };
+    deleteDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campusId: components["parameters"]["CampusId"];
+                /** @description 학과 이름. 경로에 넣을 때 인코딩한다(예 토목/환경공학부는 토목%2F환경공학부) */
+                departmentName: components["parameters"]["DepartmentName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 뺐다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    renameDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campusId: components["parameters"]["CampusId"];
+                /** @description 학과 이름. 경로에 넣을 때 인코딩한다(예 토목/환경공학부는 토목%2F환경공학부) */
+                departmentName: components["parameters"]["DepartmentName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentRequest"];
+            };
+        };
+        responses: {
+            /** @description 고친 학과 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description ALREADY_EXISTS(name) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StudioProblem"];
+                };
+            };
         };
     };
     createShow: {

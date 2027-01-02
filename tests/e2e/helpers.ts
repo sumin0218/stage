@@ -12,7 +12,7 @@ export const password = "stage-e2e-password";
 export const uniqueEmail = (label: string) => `e2e-${label}-${randomBytes(5).toString("hex")}@example.com`;
 // Mailpit takes mail for any domain, so a made-up school works as one once it is in the school list
 // (UC-30, R61). Call testCampus before the school email check.
-const testSchool = { name: "스테이지대학교", emailDomain: "stage-test.ac.kr" };
+export const testSchool = { name: "스테이지대학교", emailDomain: "stage-test.ac.kr" };
 export const uniqueSchoolEmail = (label: string) => `e2e-${label}-${randomBytes(5).toString("hex")}@${testSchool.emailDomain}`;
 
 interface MailpitSearch {

@@ -31,6 +31,7 @@ export type Campus = Schemas["Campus"];
 export type Region = Schemas["Region"];
 export type AdminSchool = Schemas["AdminSchool"];
 export type AdminSchoolDetail = Schemas["AdminSchoolDetail"];
+export type Department = Schemas["Department"];
 export type ClubJoinLink = Schemas["ClubJoinLink"];
 export type ClubJoinLinkCreated = Schemas["ClubJoinLinkCreated"];
 export type ClubJoinLinkPreview = Schemas["ClubJoinLinkPreview"];

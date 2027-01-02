@@ -1,16 +1,17 @@
-// UC-41 and D56 against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db): the seed,
-// the STAGE admin school routes and the constraints that hold R62. Every test runs inside one run()
-// that ends by throwing, so nothing is left behind.
+// UC-41, D56 and D36 against a migrated, isolated PostgreSQL (pnpm db:migrate, then pnpm test:db): the
+// seeds, the campus search and department lists, the STAGE admin routes and the constraints that hold
+// R62 and R63. Every test runs inside one run() that ends by throwing, so nothing is left behind, except
+// the race, which commits and removes what it made.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, test } from 'node:test';
-import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from '../../src/app.js';
 import { newSessionToken, slowHash, tokenHash } from '../../src/auth/secrets.js';
 import { requireDatabaseUrl } from '../../src/config.js';
 import { violation } from '../../src/database/constraint.js';
-import { accounts, accountSessions, campuses, schoolEmailDomains, schools, stageAdmins } from '../../src/database/schema.js';
+import { accounts, accountSessions, campuses, departments, schoolEmailDomains, schools, stageAdmins } from '../../src/database/schema.js';
 import { TransactionService } from '../../src/database/transaction.service.js';
 import { uuidv7 } from '../../src/database/uuid.js';
 
@@ -78,7 +79,7 @@ function expectProblem(response: { statusCode: number; json: () => unknown; body
 interface Detail {
   schoolId: string;
   name: string;
-  campuses: { campusId: string; campusName: string | null; name: string; region: string | null; clubCount: number }[];
+  campuses: { campusId: string; campusName: string | null; name: string; region: string | null; clubCount: number; departmentCount: number }[];
   emailDomains: { domain: string; campusId: string | null }[];
 }
 
@@ -132,6 +133,9 @@ test('UC-41: only a STAGE admin reaches the school routes, before any lookup', a
       ['PUT', `/admin/schools/${id}/email-domains/stage.ac.kr`, { campusId: null }],
       ['DELETE', `/admin/schools/${id}/email-domains/stage.ac.kr`],
       ['GET', '/admin/campuses'],
+      ['POST', `/admin/campuses/${id}/departments`, { name: '경영학과' }],
+      ['PATCH', `/admin/campuses/${id}/departments/${encodeURIComponent('경영학과')}`, { name: '경영학부' }],
+      ['DELETE', `/admin/campuses/${id}/departments/${encodeURIComponent('경영학과')}`],
     ];
     for (const [method, url, payload] of routes) {
       expectProblem(await call(method, url, member, payload), 403, 'FORBIDDEN');
@@ -150,7 +154,7 @@ test('UC-41: an admin registers a school, adds a campus, names the first one and
     assert.deepEqual({ ...created, schoolId: undefined, campuses: created.campuses.map((c) => ({ ...c, campusId: undefined })) }, {
       schoolId: undefined,
       name,
-      campuses: [{ campusId: undefined, campusName: null, name, region: null, clubCount: 0 }],
+      campuses: [{ campusId: undefined, campusName: null, name, region: null, clubCount: 0, departmentCount: 0 }],
       emailDomains: [{ domain, campusId: null }],
     });
     const { schoolId } = created;
@@ -264,4 +268,168 @@ test('R62: school names, campus names and narrowed domains hold in the database'
       await rejects('school_email_domains_domain_check', () => db().insert(schoolEmailDomains).values({ schoolId: school!.id, domain }));
     }
   });
+});
+
+async function departmentNames(school: string, campus: string | null): Promise<string[]> {
+  const rows = await db()
+    .select({ name: departments.name })
+    .from(departments)
+    .innerJoin(campuses, eq(campuses.id, departments.campusId))
+    .innerJoin(schools, eq(schools.id, campuses.schoolId))
+    .where(and(eq(schools.name, school), campus === null ? isNull(campuses.name) : eq(campuses.name, campus)));
+  return rows.map((row) => row.name);
+}
+
+async function campusId(school: string, campus: string | null): Promise<string> {
+  const [row] = await db()
+    .select({ id: campuses.id })
+    .from(campuses)
+    .innerJoin(schools, eq(schools.id, campuses.schoolId))
+    .where(and(eq(schools.name, school), campus === null ? isNull(campuses.name) : eq(campuses.name, campus)));
+  return row!.id;
+}
+
+test('R63: migration 0021 seeds each campus its own departments from the public data (ADR 0017)', async () => {
+  const [total] = await db().select({ n: count() }).from(departments);
+  assert.ok(total!.n >= 13640, `${total!.n} departments`);
+  // 고려대학교(세종) rows go to 세종캠퍼스; 경희대학교 rows find their campus by the address.
+  assert.ok((await departmentNames('고려대학교', '세종캠퍼스')).includes('약학과'));
+  assert.ok(!(await departmentNames('고려대학교', '서울캠퍼스')).includes('약학과'));
+  assert.ok((await departmentNames('경희대학교', '국제캠퍼스')).includes('국제학과'));
+  assert.ok((await departmentNames('경희대학교', '서울캠퍼스')).includes('경영학과'));
+  // No catch-all names, and no bracket a 20-character cut left open.
+  const [odd] = await db()
+    .select({ n: count() })
+    .from(departments)
+    .where(
+      sql`${departments.name} LIKE '기타%' OR length(regexp_replace(${departments.name}, '[^(]', '', 'g')) <> length(regexp_replace(${departments.name}, '[^)]', '', 'g'))`,
+    );
+  assert.equal(odd!.n, 0);
+});
+
+test('D36: an account finds a campus by the words of its name and lists its departments', async () => {
+  await rolledBack(async () => {
+    const member = await staff('손수민');
+    const search = async (query: string) => {
+      const response = await call('GET', `/studio/campuses?query=${encodeURIComponent(query)}`, member);
+      assert.equal(response.statusCode, 200, response.body);
+      return response.json() as { campusId: string; name: string; schoolName: string }[];
+    };
+    assert.deepEqual((await search('경희 국제')).map((campus) => campus.name), ['경희대학교 국제캠퍼스']);
+    assert.deepEqual((await search('  KYUNG  ')).map((campus) => campus.name), []);
+    // Schools that start with the word come first, then the campuses named after it; at most 20.
+    const seoul = await search('서울');
+    assert.equal(seoul.length, 20);
+    assert.ok(seoul.every((campus) => campus.name.includes('서울')));
+    const firstOther = seoul.findIndex((campus) => !campus.schoolName.startsWith('서울'));
+    assert.ok(firstOther === -1 || seoul.slice(firstOther).every((campus) => !campus.schoolName.startsWith('서울')));
+    assert.ok(seoul[0]!.schoolName.startsWith('서울'));
+    // % and _ are plain characters, not patterns.
+    assert.deepEqual(await search('%'), []);
+    assert.deepEqual(await search('_'), []);
+    for (const url of ['/studio/campuses', '/studio/campuses?query=', '/studio/campuses?query=경희&emailDomain=khu.ac.kr']) {
+      expectProblem(await call('GET', encodeURI(url), member), 400, 'VALIDATION_FAILED');
+    }
+    expectProblem(await call('GET', '/studio/campuses?query=%EA%B2%BD%ED%9D%AC', undefined), 401, 'UNAUTHENTICATED');
+
+    const [global] = await search('경희대학교 국제');
+    const listed = await call('GET', `/studio/campuses/${global!.campusId}/departments`, member);
+    assert.equal(listed.statusCode, 200, listed.body);
+    const names = (listed.json() as { name: string }[]).map((department) => department.name);
+    assert.ok(names.includes('국제학과'));
+    assert.deepEqual(names, [...names].sort(new Intl.Collator('ko').compare));
+    expectProblem(await call('GET', `/studio/campuses/${uuidv7()}/departments`, member), 404, 'NOT_FOUND');
+    expectProblem(await call('GET', '/studio/campuses/khu/departments', member), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('GET', `/studio/campuses/${global!.campusId}/departments`, undefined), 401, 'UNAUTHENTICATED');
+  });
+});
+
+test('UC-41: an admin adds, renames and removes a campus department (R63)', async () => {
+  await rolledBack(async () => {
+    const stageAdmin = await admin();
+    const created = expectDetail(await call('POST', '/admin/schools', stageAdmin, { name: `스테이지대학교 ${hex()}`, emailDomain: `stage-${hex()}.ac.kr` }), 201);
+    const campus = created.campuses[0]!.campusId;
+    const base = `/admin/campuses/${campus}/departments`;
+    const path = (name: string) => `${base}/${encodeURIComponent(name)}`;
+    const list = async () => ((await call('GET', `/studio/campuses/${campus}/departments`, stageAdmin)).json() as { name: string }[]).map((d) => d.name);
+
+    // Runs of spaces become one and the ends go, as the seed stores names.
+    const added = await call('POST', base, stageAdmin, { name: '  실용음악과   보컬전공 ' });
+    assert.equal(added.statusCode, 201, added.body);
+    assert.deepEqual(added.json(), { name: '실용음악과 보컬전공' });
+    assert.equal((await call('POST', base, stageAdmin, { name: '경영학과' })).statusCode, 201);
+    const taken = expectProblem(await call('POST', base, stageAdmin, { name: '경영학과 ' }), 409, 'ALREADY_EXISTS');
+    assert.equal(taken.field, 'name');
+    for (const name of ['', '   ', '가'.repeat(61)]) expectProblem(await call('POST', base, stageAdmin, { name }), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('POST', base, stageAdmin, {}), 400, 'VALIDATION_FAILED');
+    expectProblem(await call('POST', `/admin/campuses/${uuidv7()}/departments`, stageAdmin, { name: '경영학과' }), 404, 'NOT_FOUND');
+    const detail = expectDetail(await call('GET', `/admin/schools/${created.schoolId}`, stageAdmin));
+    assert.equal(detail.campuses[0]!.departmentCount, 2);
+
+    // A name with a slash travels as %2F in the path.
+    const renamed = await call('PATCH', path('실용음악과 보컬전공'), stageAdmin, { name: '토목/환경공학부' });
+    assert.equal(renamed.statusCode, 200, renamed.body);
+    assert.deepEqual(renamed.json(), { name: '토목/환경공학부' });
+    assert.deepEqual(await list(), ['경영학과', '토목/환경공학부']);
+    expectProblem(await call('PATCH', path('토목/환경공학부'), stageAdmin, { name: '경영학과' }), 409, 'ALREADY_EXISTS');
+    expectProblem(await call('PATCH', path('없는학과'), stageAdmin, { name: '새학과' }), 404, 'NOT_FOUND');
+    expectProblem(await call('PATCH', `/admin/campuses/${uuidv7()}/departments/${encodeURIComponent('경영학과')}`, stageAdmin, { name: '경영학부' }), 404, 'NOT_FOUND');
+    assert.equal((await call('PATCH', path('경영학과'), stageAdmin, { name: '경영학과' })).statusCode, 200);
+
+    const removed = await call('DELETE', path('토목/환경공학부'), stageAdmin);
+    assert.equal(removed.statusCode, 204, removed.body);
+    assert.equal(removed.body, '');
+    expectProblem(await call('DELETE', path('토목/환경공학부'), stageAdmin), 404, 'NOT_FOUND');
+    assert.deepEqual(await list(), ['경영학과']);
+  });
+});
+
+test('R63: department names hold once per campus in the database', async () => {
+  await rolledBack(async () => {
+    const campus = await campusId('경희대학교', '국제캠퍼스');
+    await rejects('departments_pkey', () => db().insert(departments).values({ campusId: campus, name: '국제학과' }));
+    for (const name of [' 국제학과', '국제학과 ', '', '가'.repeat(61)]) {
+      await rejects('departments_name_check', () => db().insert(departments).values({ campusId: campus, name }));
+    }
+    await rejects('departments_campus_id_fkey', () => db().insert(departments).values({ campusId: uuidv7(), name: '국제학과' }));
+    // The same name on another campus of the same school is another department.
+    await db().insert(departments).values({ campusId: await campusId('경희대학교', '서울캠퍼스'), name: '국제학과' });
+  });
+});
+
+test('R63: two admins adding one department to a campus at once leave one row', async (t) => {
+  const made: { accounts: string[]; schools: string[] } = { accounts: [], schools: [] };
+  t.after(async () => {
+    const campusIds = made.schools.length
+      ? (await db().select({ id: campuses.id }).from(campuses).where(inArray(campuses.schoolId, made.schools))).map((row) => row.id)
+      : [];
+    if (campusIds.length) await db().delete(departments).where(inArray(departments.campusId, campusIds));
+    if (made.schools.length) {
+      await db().delete(schoolEmailDomains).where(inArray(schoolEmailDomains.schoolId, made.schools));
+      await db().delete(campuses).where(inArray(campuses.schoolId, made.schools));
+      await db().delete(schools).where(inArray(schools.id, made.schools));
+    }
+    if (made.accounts.length) {
+      await db().delete(stageAdmins).where(inArray(stageAdmins.accountId, made.accounts));
+      await db().delete(accountSessions).where(inArray(accountSessions.accountId, made.accounts));
+      await db().delete(accounts).where(inArray(accounts.id, made.accounts));
+    }
+  });
+  const first = await admin();
+  const second = await admin();
+  made.accounts.push(first.accountId, second.accountId);
+  const created = expectDetail(await call('POST', '/admin/schools', first, { name: `스테이지대학교 ${hex()}`, emailDomain: `stage-${hex()}.ac.kr` }), 201);
+  made.schools.push(created.schoolId);
+  const base = `/admin/campuses/${created.campuses[0]!.campusId}/departments`;
+  for (let round = 0; round < 4; round++) {
+    const name = `동시학과 ${round}`;
+    const responses = await Promise.all([call('POST', base, first, { name }), call('POST', base, second, { name })]);
+    assert.deepEqual(responses.map((r) => r.statusCode).sort(), [201, 409], `round ${round}: ${responses.map((r) => r.body).join(' ')}`);
+    assert.equal(responses.find((r) => r.statusCode === 409)!.json().code, 'ALREADY_EXISTS');
+  }
+  const [rows] = await db()
+    .select({ n: count() })
+    .from(departments)
+    .where(eq(departments.campusId, created.campuses[0]!.campusId));
+  assert.equal(rows!.n, 4);
 });

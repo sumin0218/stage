@@ -1,4 +1,4 @@
-// Rules for the school list (D56, R61, R62). No Nest, Drizzle or pg here.
+// Rules for the school list and the department lists (D56, R61–R63). No Nest, Drizzle or pg here.
 
 // 시·도 as the public data names them in 2026. A campus may leave it empty when an admin does not
 // know it yet; the explore filter (#137) reads it later.
@@ -95,6 +95,34 @@ export function compareCampuses(
 
 export function compareSchools(a: { name: string }, b: { name: string }): number {
   return names.compare(a.name, b.name);
+}
+
+// The campus search of the affiliation picker (D36): the words of the query, lowercased. A campus
+// matches when every word is in its display name.
+export function searchWords(query: string): string[] {
+  return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+export const campusSearchLimit = 20;
+
+// Campuses whose school name starts with the first word come first, the rest in compareCampuses order,
+// so 서울 finds 서울대학교 before 건국대학교 서울캠퍼스.
+export function compareSearchResults(firstWord: string) {
+  const leads = (campus: { schoolName: string }) => campus.schoolName.toLowerCase().startsWith(firstWord);
+  return (a: { schoolName: string; campusName: string | null }, b: { schoolName: string; campusName: string | null }) =>
+    Number(leads(b)) - Number(leads(a)) || compareCampuses(a, b);
+}
+
+// R63: a department name as stored. Runs of spaces become one and the ends are trimmed, the way the seed
+// stores the public data's names; departments_name_check holds the trimmed 1–60 characters.
+export function normalizeDepartmentName(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+export const departmentNameMax = 60;
+
+export function compareDepartmentNames(a: string, b: string): number {
+  return names.compare(a, b);
 }
 
 // Korean second-level names under which a school registers its own name, such as ac.kr.

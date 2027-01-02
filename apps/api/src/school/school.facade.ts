@@ -3,17 +3,21 @@ import { AppError } from '../common/app-error.js';
 import { TransactionService } from '../database/transaction.service.js';
 import {
   campusDisplayName,
+  campusSearchLimit,
   compareCampuses,
+  compareDepartmentNames,
   compareSchools,
+  compareSearchResults,
   coveringDomains,
   emailDomainOf,
   emailDomainScope,
+  searchWords,
   type Region,
 } from './domain/school.js';
 import { SchoolRepository, type CampusRow } from './school.repository.js';
 
 export type { Region } from './domain/school.js';
-export { isRegistrableEmailDomain, normalizeEmailDomain, regions } from './domain/school.js';
+export { departmentNameMax, isRegistrableEmailDomain, normalizeDepartmentName, normalizeEmailDomain, regions } from './domain/school.js';
 
 // Campus in openapi.yaml: a campus with its school's name and the name screens show (D56).
 export interface Campus {
@@ -23,6 +27,11 @@ export interface Campus {
   campusName: string | null;
   name: string;
   region: Region | null;
+}
+
+// Department in openapi.yaml: one entry of a campus's department list (R63).
+export interface Department {
+  name: string;
 }
 
 export interface SchoolSummary {
@@ -98,6 +107,29 @@ export class SchoolFacade {
 
   allCampuses(): Promise<Campus[]> {
     return this.transactions.run(async () => (await this.schools.allCampuses()).map(campusOf).sort(compareCampuses));
+  }
+
+  // D36: the affiliation picker finds a campus by the words of its school and campus names.
+  searchCampuses(query: string): Promise<Campus[]> {
+    const words = searchWords(query);
+    return this.transactions.run(async () =>
+      (await this.schools.searchCampuses(words))
+        .map(campusOf)
+        .sort(compareSearchResults(words[0] ?? ''))
+        .slice(0, campusSearchLimit),
+    );
+  }
+
+  // R63: a campus's departments in Korean order. NOT_FOUND if there is no such campus.
+  departments(campusId: string): Promise<Department[]> {
+    return this.transactions.run(async () => {
+      await this.requireCampus(campusId);
+      return (await this.schools.departmentsOf(campusId)).sort(compareDepartmentNames).map((name) => ({ name }));
+    });
+  }
+
+  departmentCounts(campusIds: readonly string[]): Promise<Map<string, number>> {
+    return this.transactions.run(() => this.schools.departmentCounts(campusIds));
   }
 
   // UC-41 from here on. The caller has checked the STAGE admin role.
@@ -186,5 +218,34 @@ export class SchoolFacade {
       if (!(await this.schools.deleteDomain(schoolId, domain))) throw new AppError('NOT_FOUND');
       return this.school(schoolId);
     });
+  }
+
+  // R63: names arrive normalized (normalizeDepartmentName). Campuses are never deleted, so the campus
+  // read here is still there when the row goes in.
+  addDepartment(campusId: string, name: string): Promise<Department> {
+    return this.transactions.run(async () => {
+      await this.requireCampus(campusId);
+      if (!(await this.schools.insertDepartment(campusId, name))) throw new AppError('ALREADY_EXISTS', { field: 'name' });
+      return { name };
+    });
+  }
+
+  renameDepartment(campusId: string, from: string, to: string): Promise<Department> {
+    return this.transactions.run(async () => {
+      const renamed = await this.schools.renameDepartment(campusId, from, to);
+      if (renamed === 'taken') throw new AppError('ALREADY_EXISTS', { field: 'name' });
+      if (!renamed) throw new AppError('NOT_FOUND');
+      return { name: to };
+    });
+  }
+
+  deleteDepartment(campusId: string, name: string): Promise<void> {
+    return this.transactions.run(async () => {
+      if (!(await this.schools.deleteDepartment(campusId, name))) throw new AppError('NOT_FOUND');
+    });
+  }
+
+  private async requireCampus(campusId: string): Promise<void> {
+    if ((await this.schools.campusesIn([campusId])).length === 0) throw new AppError('NOT_FOUND');
   }
 }

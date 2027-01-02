@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import type { AdminSchoolDetail } from "../../../../lib/api";
 import { regions } from "../../../../lib/labels";
@@ -50,8 +51,8 @@ function CampusSelect({ campuses, value, label }: { campuses: Campus[]; value: s
   );
 }
 
-// One campus: its row opens the form that renames it or sets its 시·도. An empty name makes it the
-// school's unnamed campus, which reads as the school itself (R62).
+// One campus: its row opens the form that renames it or sets its 시·도, and the way to its department
+// list (R63). An empty name makes it the school's unnamed campus, which reads as the school itself (R62).
 export function CampusFold({ schoolId, campus }: { schoolId: string; campus: Campus }) {
   const [state, action, pending] = useActionState(updateCampus.bind(null, schoolId, campus.campusId), empty);
   return (
@@ -59,7 +60,7 @@ export function CampusFold({ schoolId, campus }: { schoolId: string; campus: Cam
       <summary>
         <span className="a-fold-text">
             <b>{campus.campusName ?? "이름 없는 캠퍼스"}</b>
-            <small>{campus.region ?? "시·도 없음"} · 연결 동아리 {campus.clubCount}개</small>
+            <small>{campus.region ?? "시·도 없음"} · 연결 동아리 {campus.clubCount}개 · 학과 {campus.departmentCount}개</small>
         </span>
         <Chevron />
       </summary>
@@ -77,6 +78,13 @@ export function CampusFold({ schoolId, campus }: { schoolId: string; campus: Cam
         <Done state={state} />
         <Submit pending={pending} idle="저장" busy="저장하는 중" />
       </form>
+      <Link href={`/admin/schools/${encodeURIComponent(schoolId)}/campuses/${encodeURIComponent(campus.campusId)}`} className="a-row">
+        <span>
+          <b>학과 목록</b>
+          <small>학과 {campus.departmentCount}개 · 찾기, 더하기, 고치기</small>
+        </span>
+        <Chevron />
+      </Link>
     </details>
   );
 }

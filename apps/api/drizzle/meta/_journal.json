@@ -148,6 +148,13 @@
       "when": 1798867831985,
       "tag": "0020_school_list",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798881458372,
+      "tag": "0021_departments",
+      "breakpoints": true
     }
   ]
 }
